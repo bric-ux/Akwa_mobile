@@ -35,6 +35,10 @@ export interface CheckPaymentStatusParams {
   payment_provider?: 'stripe' | 'wave';
 }
 
+/** Message affiché quand un paiement est mis en vérification (montant reçu inférieur au prix). */
+export const PAYMENT_REVIEW_MESSAGE =
+  "Paiement reçu, en cours de vérification par notre équipe. Vous serez contacté rapidement : rien n'est perdu.";
+
 export interface CheckPaymentStatusResult {
   is_confirmed: boolean;
   payment_status?: string;
@@ -128,6 +132,15 @@ export async function checkPaymentStatus(
         payment_status: 'completed',
         booking_status: 'confirmed',
         booking_id: (directRow.reference_id as string) ?? booking_id,
+      };
+    }
+    // Paiement reçu mais mis en vérification (somme inférieure au prix attendu) : pas de réservation.
+    if (directRow && String(directRow.status).toLowerCase() === 'review') {
+      return {
+        is_confirmed: false,
+        payment_status: 'review',
+        booking_status: 'review',
+        error: PAYMENT_REVIEW_MESSAGE,
       };
     }
     // Pas encore en base : appeler l'API (même source, utile si latence webhook) puis renvoyer pending

@@ -23,7 +23,7 @@ import { useEmailService } from '../hooks/useEmailService';
 import { useIdentityVerification } from '../hooks/useIdentityVerification';
 import BookingIdentityAlert from './BookingIdentityAlert';
 import { supabase } from '../services/supabase';
-import { createCheckoutSession, checkPaymentStatus } from '../services/cardPaymentService';
+import { createCheckoutSession, checkPaymentStatus, PAYMENT_REVIEW_MESSAGE } from '../services/cardPaymentService';
 import { createWaveCheckoutSession, openWavePayment } from '../services/wavePaymentService';
 import { getCommissionRates } from '../lib/commissions';
 import CardPaymentSuccessView from './CardPaymentSuccessView';
@@ -1081,6 +1081,14 @@ const BookingModal: React.FC<BookingModalProps> = ({
       result = await checkStripePaymentCompleted(opts);
     }
     setCheckingStripeStatus(false);
+
+    // Paiement reçu mais mis en vérification par l'équipe : arrêter l'attente et prévenir.
+    if (result.payment_status === 'review') {
+      resetStripePendingState();
+      setLastPaymentStatus(null);
+      Alert.alert('Paiement en cours de vérification', result.error || PAYMENT_REVIEW_MESSAGE);
+      return;
+    }
 
     if (result.paid) {
       setCardPaymentSuccessSubtitle(
