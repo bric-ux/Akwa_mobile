@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, Image, StyleSheet } from 'react-native';
 import CurrencyBadge from './CurrencyBadge';
+import { akwaHomeLogo } from '../utils/brandLogo';
 
 interface HeaderProps {
   // Props supprimées - plus de cloche
@@ -13,7 +14,7 @@ export const Header: React.FC<HeaderProps> = () => {
       <View style={styles.headerContent}>
         <View style={styles.logoContainer}>
           <Image 
-            source={require('../../assets/icon.png')} 
+            source={akwaHomeLogo}
             style={styles.logo}
             resizeMode="contain"
           />
@@ -37,7 +38,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingVertical: 15,
+    paddingVertical: 13,
     backgroundColor: '#fff',
   },
   logoContainer: {
@@ -45,8 +46,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   logo: {
-    width: 40,
-    height: 40,
+    // 44 + 2 × 13 = 70 px : même hauteur de barre qu'avec l'ancien logo (40 + 2 × 15).
+    width: 44,
+    height: 44,
     marginRight: 10,
   },
   logoText: {

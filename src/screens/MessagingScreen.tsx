@@ -26,7 +26,7 @@ import MessageBubble from '../components/MessageBubble';
 import { useLanguage } from '../contexts/LanguageContext';
 import BottomNavigationBar from '../components/BottomNavigationBar';
 import GuestModePlaceholder from '../components/GuestModePlaceholder';
-import akwaHomeLogo from '../../assets/icon.png';
+import { akwaHomeLogo } from '../utils/brandLogo';
 import { useTabNotificationBadges } from '../contexts/TabNotificationBadgesContext';
 import {
   AKWAHOME_SUPPORT_READONLY,

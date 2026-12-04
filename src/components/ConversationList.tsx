@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Conversation } from '../types';
-import akwaHomeLogo from '../../assets/icon.png';
+import { akwaHomeLogo } from '../utils/brandLogo';
 import {
   AKWAHOME_SUPPORT_SUBTITLE,
   AKWAHOME_SUPPORT_TITLE,

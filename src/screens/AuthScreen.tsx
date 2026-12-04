@@ -1,4 +1,5 @@
 import React, { useState, useCallback } from 'react';
+import { akwaHomeLogo } from '../utils/brandLogo';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, KeyboardAvoidingView, Platform, Image, Linking, Keyboard } from 'react-native';
 import { ScrollView as GestureScrollView } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
@@ -538,7 +539,7 @@ const AuthScreen: React.FC = () => {
 
             <View style={styles.logoContainer}>
               <Image
-                source={require('../../assets/icon.png')}
+                source={akwaHomeLogo}
                 style={styles.logoImage}
                 resizeMode="contain"
               />
@@ -908,8 +909,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   logoImage: {
-    width: 80,
-    height: 80,
+    width: 104,
+    height: 104,
     marginBottom: 15,
   },
   logoText: {
