@@ -51,6 +51,12 @@ export function navigateFromPushData(
     return true;
   }
 
+  // Propriétaire (edge function host-booking-alerts) : gestion des réservations sur la réservation.
+  if (type === PUSH_TYPE_VEHICLE_BOOKING && data.bookingId && data.role === 'owner') {
+    navigationRef.navigate('HostVehicleBookings', { openBookingId: data.bookingId });
+    return true;
+  }
+
   if (type === PUSH_TYPE_VEHICLE_BOOKING && data.bookingId) {
     navigationRef.navigate('VehicleBookingDetails', { bookingId: data.bookingId });
     return true;

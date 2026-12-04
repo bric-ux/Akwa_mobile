@@ -129,6 +129,16 @@
               "scheme": "https",
               "host": "www.akwahome.com",
               "pathPrefix": "/host/bookings"
+            },
+            {
+              "scheme": "https",
+              "host": "akwahome.com",
+              "pathPrefix": "/vehicle-owner/bookings"
+            },
+            {
+              "scheme": "https",
+              "host": "www.akwahome.com",
+              "pathPrefix": "/vehicle-owner/bookings"
             }
           ],
           "category": [

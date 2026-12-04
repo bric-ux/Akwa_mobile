@@ -43,12 +43,14 @@ import { useTabNotificationBadges } from '../contexts/TabNotificationBadgesConte
 
 type HostVehicleBookingsRouteParams = {
   vehicleId?: string;
+  /** Notification / lien SMS : ouvrir directement cette réservation. */
+  openBookingId?: string;
 };
 
 const HostVehicleBookingsScreen: React.FC = () => {
   const navigation = useNavigation();
   const route = useRoute<RouteProp<{ HostVehicleBookings: HostVehicleBookingsRouteParams }, 'HostVehicleBookings'>>();
-  const { vehicleId } = route.params || {};
+  const { vehicleId, openBookingId } = route.params || {};
   const { t } = useLanguage();
   const { currency, rates } = useCurrency();
   const { getVehicleBookings, getAllOwnerBookings, updateBookingStatus, loading } = useVehicleBookings();
@@ -59,6 +61,7 @@ const HostVehicleBookingsScreen: React.FC = () => {
     useTabNotificationBadges();
   const { getPendingRequestsForOwner } = useVehicleBookingModifications();
   const [bookings, setBookings] = useState<VehicleBooking[]>([]);
+  const [bookingsLoaded, setBookingsLoaded] = useState(false);
   const [vehicles, setVehicles] = useState<any[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [modificationRequests, setModificationRequests] = useState<any[]>([]);
@@ -84,6 +87,25 @@ const HostVehicleBookingsScreen: React.FC = () => {
     penaltiesByBookingId: {},
   });
 
+  // Notification / lien SMS : sélectionner le véhicule, filtrer et ouvrir le détail.
+  useEffect(() => {
+    if (!openBookingId || !bookingsLoaded) return;
+    (navigation as any).setParams?.({ openBookingId: undefined });
+    const target = bookings.find((b) => b.id === openBookingId);
+    if (!target) {
+      Alert.alert('Réservation introuvable', 'Elle a peut-être été annulée ou a expiré.');
+      return;
+    }
+    if (target.vehicle?.id) setSelectedVehicleId(target.vehicle.id);
+    setSelectedFilter(target.status === 'pending' ? 'pending' : 'all');
+    if (target.status !== 'pending') {
+      // Les demandes en attente restent visibles dans la liste, avec Accepter / Refuser.
+      setSelectedBookingForDetails(target);
+      setDetailsModalVisible(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openBookingId, bookingsLoaded, bookings]);
+
   const loadBookings = async () => {
     try {
       // Charger les véhicules
@@ -99,6 +121,7 @@ const HostVehicleBookingsScreen: React.FC = () => {
         data = await getAllOwnerBookings();
       }
       setBookings(data);
+      setBookingsLoaded(true);
 
       if (user?.id && data.length > 0) {
         const ov = await fetchHostFinancialOverviewForBookings(

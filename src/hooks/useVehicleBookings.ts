@@ -782,13 +782,7 @@ export const useVehicleBookings = () => {
               }
             });
 
-            // Notification push au propriétaire (réservation véhicule confirmée)
-            sendPushToUser(
-              vehicleInfo.owner_id,
-              'Nouvelle réservation véhicule',
-              `${renterName} a réservé "${vehicleTitle}" du ${bookingData.startDate} au ${bookingData.endDate}.`,
-              { type: PUSH_TYPE_VEHICLE_BOOKING, bookingId: booking.id }
-            ).catch(() => {});
+            // Push + SMS au propriétaire : edge function host-booking-alerts (déclencheur sur vehicle_bookings).
 
             // Notification push au locataire (réservation auto-confirmée)
             sendPushToUser(
@@ -885,13 +879,7 @@ export const useVehicleBookings = () => {
               });
             }
 
-            // Notification push au propriétaire (demande de réservation véhicule)
-            sendPushToUser(
-              vehicleInfo.owner_id,
-              'Nouvelle demande de réservation véhicule',
-              `${renterName} souhaite réserver "${vehicleTitle}" du ${bookingData.startDate} au ${bookingData.endDate}.`,
-              { type: PUSH_TYPE_VEHICLE_BOOKING, bookingId: booking.id }
-            ).catch(() => {});
+            // Push + SMS au propriétaire : edge function host-booking-alerts (déclencheur sur vehicle_bookings).
           }
 
           if (__DEV__) console.log('✅ [useVehicleBookings] Emails de réservation envoyés');

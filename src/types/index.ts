@@ -384,7 +384,7 @@ export type RootStackParamList = {
   VehicleCalendar: { vehicleId: string };
   VehiclePricing: { vehicleId: string };
   VehicleReviews: { vehicleId: string };
-  HostVehicleBookings: { vehicleId?: string };
+  HostVehicleBookings: { vehicleId?: string; openBookingId?: string } | undefined;
   Penalties: { initialTab?: 'penalties' | 'commissions' } | undefined;
   DeclareDispute: undefined;
   AdminReferralPayouts: undefined;
