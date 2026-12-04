@@ -5,7 +5,7 @@ import { useEmailService } from './useEmailService';
 import { useIdentityVerification } from './useIdentityVerification';
 import { sendPushToUser } from '../services/pushNotificationService';
 import { notifyAdminsBookingChange, notifyAdminsNewBookingPush } from '../services/notifyAdminsBookingPush';
-import { PUSH_TYPE_PROPERTY_BOOKING } from '../services/pushNavigation';
+import { PUSH_TYPE_HOST_PROPERTY_BOOKING, PUSH_TYPE_PROPERTY_BOOKING } from '../services/pushNavigation';
 
 export interface BookingData {
   propertyId: string;
@@ -706,13 +706,8 @@ export const useBookings = () => {
               console.error('❌ [useBookings] Erreur envoi emails:', emailError);
               // Ne pas faire échouer la réservation si l'email échoue
             }
-            // Notification push à l'hôte (réservation directe confirmée)
-            sendPushToUser(
-              propertyInfo.host_id,
-              'Nouvelle réservation confirmée',
-              `${guestName} a réservé "${propertyInfo.title}" du ${bookingData.checkInDate} au ${bookingData.checkOutDate}.`,
-              { type: PUSH_TYPE_PROPERTY_BOOKING, bookingId: booking.id }
-            ).catch(() => {});
+            // Push à l'hôte : envoyé par le serveur (edge function host-booking-alerts),
+            // pour toutes les réservations (app, site, carte, Wave).
 
             // Notification push au voyageur (réservation auto-confirmée)
             sendPushToUser(
@@ -757,13 +752,7 @@ export const useBookings = () => {
               bookingData.paymentRate || undefined
             );
 
-            // Notification push à l'hôte (sur le téléphone, pas par mail)
-            sendPushToUser(
-              propertyInfo.host_id,
-              'Nouvelle demande de réservation',
-              `${guestName} souhaite réserver "${propertyInfo.title}" du ${bookingData.checkInDate} au ${bookingData.checkOutDate}.`,
-              { type: PUSH_TYPE_PROPERTY_BOOKING, bookingId: booking.id }
-            ).catch(() => {});
+            // Push à l'hôte + SMS avec lien direct + relances : serveur (host-booking-alerts).
 
             // Délai pour éviter le rate limit
             await new Promise(resolve => setTimeout(resolve, 600));
@@ -1100,7 +1089,7 @@ export const useBookings = () => {
         fullBooking.properties.host_id,
         'Réservation annulée',
         `Le voyageur a annulé sa réservation pour "${fullBooking.properties.title}".`,
-        { type: PUSH_TYPE_PROPERTY_BOOKING, bookingId: bookingId }
+        { type: PUSH_TYPE_HOST_PROPERTY_BOOKING, bookingId: bookingId }
       ).catch(() => {});
       notifyAdminsBookingChange({
         bookingId,

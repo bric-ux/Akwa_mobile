@@ -295,7 +295,8 @@ export type RootStackParamList = {
     /** true si l'utilisateur arrive depuis une fiche logement/véhicule (pas un lien partagé) */
     returnFromInternal?: boolean;
   };
-  HostBookings: undefined;
+  /** openBookingId : ouvre directement la réservation (notification / lien SMS). */
+  HostBookings: { openBookingId?: string } | undefined;
   HostReviews: undefined;
   Settings: undefined;
   HelpAssistant: undefined;

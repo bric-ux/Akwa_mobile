@@ -4,6 +4,8 @@ import type { RootStackParamList } from '../types';
 /** Types de `data.type` alignés avec sendPushToUser côté hooks */
 export const PUSH_TYPE_MESSAGE = 'message';
 export const PUSH_TYPE_PROPERTY_BOOKING = 'property_booking';
+/** Côté hôte : ouvre la gestion des réservations sur la réservation (edge function host-booking-alerts). */
+export const PUSH_TYPE_HOST_PROPERTY_BOOKING = 'host_property_booking';
 export const PUSH_TYPE_VEHICLE_BOOKING = 'vehicle_booking';
 export const PUSH_TYPE_HOTEL_BOOKING = 'hotel_booking';
 export const PUSH_TYPE_ADMIN_NEW_BOOKING = 'admin_new_booking';
@@ -36,6 +38,11 @@ export function navigateFromPushData(
       ...(data.propertyId ? { propertyId: data.propertyId } : {}),
       ...(data.vehicleId ? { vehicleId: data.vehicleId } : {}),
     });
+    return true;
+  }
+
+  if (type === PUSH_TYPE_HOST_PROPERTY_BOOKING && data.bookingId) {
+    navigationRef.navigate('HostBookings', { openBookingId: data.bookingId });
     return true;
   }
 

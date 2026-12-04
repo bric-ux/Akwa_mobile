@@ -45,6 +45,13 @@ function normalizeDeepLinkState(
   if (!state?.routes?.length) return state;
 
   const routes = state.routes.map((route) => {
+    if (route.name === 'HostBookings' && route.params && typeof route.params === 'object') {
+      // Lien SMS : /host/bookings?booking=ID
+      const { booking, ...rest } = route.params as Record<string, unknown>;
+      return typeof booking === 'string' && booking
+        ? { ...route, params: { ...rest, openBookingId: decodeURIComponent(booking) } }
+        : route;
+    }
     if (route.name !== 'HostProfile' || !route.params || typeof route.params !== 'object') {
       return route;
     }
@@ -75,6 +82,7 @@ export const appLinking: LinkingOptions<RootStackParamList> = {
     screens: {
       Home: '',
       Search: 'search',
+      HostBookings: 'host/bookings',
       HostProfile: {
         path: 'profil/:nameSlug/:hostId',
         parse: {

@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import { useNavigation, useFocusEffect, useRoute } from '@react-navigation/native';
 import { useHostBookings, HostBooking } from '../hooks/useHostBookings';
 import { useAuth } from '../services/AuthContext';
 import { useMyProperties } from '../hooks/useMyProperties';
@@ -52,6 +52,10 @@ const HostBookingsScreen: React.FC = () => {
   const [allProperties, setAllProperties] = useState<any[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedPropertyId, setSelectedPropertyId] = useState<string | null>(null);
+  // Ouverture directe depuis une notification ou un lien SMS (param openBookingId).
+  const route = useRoute();
+  const openBookingId = (route.params as { openBookingId?: string } | undefined)?.openBookingId;
+  const [bookingsLoaded, setBookingsLoaded] = useState(false);
   const [selectedFilter, setSelectedFilter] = useState<'all' | 'pending' | 'confirmed' | 'cancelled' | 'completed' | 'in_progress'>('all');
   const [cancellationDialogVisible, setCancellationDialogVisible] = useState(false);
   const [selectedBookingForCancellation, setSelectedBookingForCancellation] = useState<HostBooking | null>(null);
@@ -64,6 +68,25 @@ const HostBookingsScreen: React.FC = () => {
   const [selectedGuestId, setSelectedGuestId] = useState<string | null>(null);
   const [bookingDetailsModalVisible, setBookingDetailsModalVisible] = useState(false);
   const [selectedBookingForDetails, setSelectedBookingForDetails] = useState<HostBooking | null>(null);
+
+  // Notification / lien SMS : sélectionner le logement, filtrer sur le statut et ouvrir le détail.
+  useEffect(() => {
+    if (!openBookingId || !bookingsLoaded) return;
+    (navigation as any).setParams?.({ openBookingId: undefined });
+    const target = bookings.find((b) => b.id === openBookingId);
+    if (!target) {
+      Alert.alert(t('common.error'), 'Réservation introuvable : elle a peut-être été annulée ou a expiré.');
+      return;
+    }
+    if (target.properties?.id) setSelectedPropertyId(target.properties.id);
+    setSelectedFilter(target.status === 'pending' ? 'pending' : 'all');
+    if (target.status !== 'pending') {
+      // Les demandes en attente restent visibles dans la liste, avec Accepter / Refuser.
+      setSelectedBookingForDetails(target);
+      setBookingDetailsModalVisible(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openBookingId, bookingsLoaded, bookings]);
   const [messageModalVisible, setMessageModalVisible] = useState(false);
   const [messageModalData, setMessageModalData] = useState<{
     bookingId: string;
@@ -97,6 +120,7 @@ const HostBookingsScreen: React.FC = () => {
       const hostBookings = await getHostBookings();
       console.log('📦 [HostBookingsScreen] Réservations chargées:', hostBookings.length);
       setBookings(hostBookings);
+      setBookingsLoaded(true);
 
       if (user && hostBookings.length > 0) {
         const ov = await fetchHostFinancialOverviewForBookings(
