@@ -91,6 +91,12 @@ export function navigateFromPushData(
 
   if (type === PUSH_TYPE_ADMIN_MODERATION) {
     const screen = data.screen || 'Admin';
+    if (screen === 'AdminConversations') {
+      navigationRef.navigate('AdminConversations', {
+        ...(data.conversationId ? { conversationId: data.conversationId } : {}),
+      });
+      return true;
+    }
     if (screen === 'AdminMonthlyRental') {
       navigationRef.navigate('AdminMonthlyRental');
       return true;

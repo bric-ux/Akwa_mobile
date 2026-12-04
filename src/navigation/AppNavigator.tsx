@@ -117,6 +117,8 @@ import AdminWaveTestScreen from '../screens/AdminWaveTestScreen';
 import AdminMonthlyRentalScreen from '../screens/AdminMonthlyRentalScreen';
 import AdminHotelsScreen from '../screens/AdminHotelsScreen';
 import AdminFeatureFlagsScreen from '../screens/AdminFeatureFlagsScreen';
+import AdminConversationsScreen from '../screens/AdminConversationsScreen';
+import AdminPromoCampaignsScreen from '../screens/AdminPromoCampaignsScreen';
 import HostReviewsScreen from '../screens/HostReviewsScreen';
 import MyGuestReviewsScreen from '../screens/MyGuestReviewsScreen';
 import MyVehicleRenterReviewsScreen from '../screens/MyVehicleRenterReviewsScreen';
@@ -1319,6 +1321,16 @@ const AppNavigator = () => {
                 title: 'Visibilité produits',
                 headerShown: false
               }}
+            />
+            <Stack.Screen
+              name="AdminConversations"
+              component={AdminConversationsScreen}
+              options={{ title: 'Discussions', headerShown: false }}
+            />
+            <Stack.Screen
+              name="AdminPromoCampaigns"
+              component={AdminPromoCampaignsScreen}
+              options={{ title: 'Campagnes promo', headerShown: false }}
             />
             <Stack.Screen 
               name="EditProperty" 

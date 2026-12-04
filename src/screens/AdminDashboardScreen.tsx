@@ -456,6 +456,20 @@ const AdminDashboardScreen: React.FC = () => {
           icon: 'eye-outline',
           onPress: () => navigation.navigate('AdminFeatureFlags'),
         },
+        {
+          title: 'Campagnes promo',
+          description: 'Codes influenceurs, activation, statistiques',
+          icon: 'pricetag-outline',
+          route: 'AdminPromoCampaigns',
+          onPress: () => navigation.navigate('AdminPromoCampaigns'),
+        },
+        {
+          title: 'Discussions',
+          description: 'Alertes messagerie, consultation avec motif',
+          icon: 'chatbubbles-outline',
+          route: 'AdminConversations',
+          onPress: () => navigation.navigate('AdminConversations'),
+        },
       ],
     },
     {

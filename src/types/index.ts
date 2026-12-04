@@ -349,6 +349,8 @@ export type RootStackParamList = {
   AdminMonthlyRental: undefined;
   AdminHotels: undefined;
   AdminFeatureFlags: undefined;
+  AdminConversations: { conversationId?: string } | undefined;
+  AdminPromoCampaigns: undefined;
   EditProperty: { propertyId: string };
   PropertyCalendar: { propertyId: string };
   PropertyManagement: { propertyId: string }; // Gestion de propriété avec photos et options
