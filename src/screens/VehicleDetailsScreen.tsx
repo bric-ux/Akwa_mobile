@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { ReportLink } from '../components/ReportModal';
 import {
   View,
   Text,
@@ -715,6 +716,7 @@ const VehicleDetailsScreen: React.FC = () => {
             </View>
           </View>
 
+          {!isOwner ? <ReportLink targetType="vehicle" targetId={vehicle.id} /> : null}
         </View>
       </ScrollView>
 

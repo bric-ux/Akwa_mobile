@@ -118,6 +118,7 @@ import AdminMonthlyRentalScreen from '../screens/AdminMonthlyRentalScreen';
 import AdminHotelsScreen from '../screens/AdminHotelsScreen';
 import AdminFeatureFlagsScreen from '../screens/AdminFeatureFlagsScreen';
 import AdminConversationsScreen from '../screens/AdminConversationsScreen';
+import AdminReportsScreen from '../screens/AdminReportsScreen';
 import AdminPromoCampaignsScreen from '../screens/AdminPromoCampaignsScreen';
 import HostReviewsScreen from '../screens/HostReviewsScreen';
 import MyGuestReviewsScreen from '../screens/MyGuestReviewsScreen';
@@ -1326,6 +1327,11 @@ const AppNavigator = () => {
               name="AdminConversations"
               component={AdminConversationsScreen}
               options={{ title: 'Discussions', headerShown: false }}
+            />
+            <Stack.Screen
+              name="AdminReports"
+              component={AdminReportsScreen}
+              options={{ title: 'Signalements', headerShown: false }}
             />
             <Stack.Screen
               name="AdminPromoCampaigns"

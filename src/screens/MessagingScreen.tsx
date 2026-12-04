@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { ReportModal } from '../components/ReportModal';
 import {
   View,
   Text,
@@ -76,6 +77,7 @@ const MessagingScreen: React.FC = () => {
   const { refresh: refreshTabBadges } = useTabNotificationBadges();
 
   const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
   const [newMessage, setNewMessage] = useState('');
   const [showConversations, setShowConversations] = useState(true);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
@@ -557,6 +559,17 @@ const MessagingScreen: React.FC = () => {
               </Text>
             )}
           </View>
+          {!isAdminSupportConversation(selectedConversation) ? (
+            <TouchableOpacity onPress={() => setReportOpen(true)} hitSlop={10} style={{ padding: 8 }}>
+              <Ionicons name="flag-outline" size={20} color="#666" />
+            </TouchableOpacity>
+          ) : null}
+          <ReportModal
+            visible={reportOpen}
+            onClose={() => setReportOpen(false)}
+            targetType="conversation"
+            targetId={selectedConversation.id}
+          />
         </View>
 
         {/* Messages */}

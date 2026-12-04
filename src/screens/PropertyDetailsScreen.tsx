@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useCallback } from 'react';
+import { ReportLink } from '../components/ReportModal';
 import {
   View,
   Text,
@@ -811,6 +812,9 @@ const PropertyDetailsScreen: React.FC = () => {
           );
         })()}
 
+        {user?.id !== property.host_id ? (
+          <ReportLink targetType="property" targetId={property.id} />
+        ) : null}
       </View>
       </ScrollView>
 

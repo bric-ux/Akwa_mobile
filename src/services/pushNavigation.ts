@@ -94,6 +94,13 @@ export function navigateFromPushData(
     if (screen === 'AdminConversations') {
       navigationRef.navigate('AdminConversations', {
         ...(data.conversationId ? { conversationId: data.conversationId } : {}),
+        ...(data.tab === 'all' ? { tab: 'all' as const } : {}),
+      });
+      return true;
+    }
+    if (screen === 'AdminReports') {
+      navigationRef.navigate('AdminReports', {
+        ...(data.reportId ? { reportId: data.reportId } : {}),
       });
       return true;
     }

@@ -470,6 +470,13 @@ const AdminDashboardScreen: React.FC = () => {
           route: 'AdminConversations',
           onPress: () => navigation.navigate('AdminConversations'),
         },
+        {
+          title: 'Signalements',
+          description: 'Annonces et discussions signalées',
+          icon: 'flag-outline',
+          route: 'AdminReports',
+          onPress: () => navigation.navigate('AdminReports'),
+        },
       ],
     },
     {

@@ -73,6 +73,7 @@ const FLAG_LABEL: Record<string, string> = {
   email: 'E-mail',
   whatsapp: 'WhatsApp / externe',
   offsite_payment: 'Paiement hors plateforme',
+  user_report: 'Signalée par un utilisateur',
 };
 const LISTING_LABEL: Record<string, string> = { property: 'Résidence', vehicle: 'Véhicule', monthly: 'Bail' };
 
@@ -85,19 +86,28 @@ const fmt = (iso: string | null) => {
   })}`;
 };
 
+type PrefKey = 'new_conversation_alerts' | 'conversation_alerts' | 'report_alerts';
+type Prefs = Record<PrefKey, boolean>;
+const PREF_LABELS: Record<PrefKey, string> = {
+  new_conversation_alerts: 'Notif. nouvelles discussions',
+  conversation_alerts: 'Notif. messages suspects',
+  report_alerts: 'Notif. signalements',
+};
+
 const AdminConversationsScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const route = useRoute();
-  const openConversationId = (route.params as { conversationId?: string } | undefined)?.conversationId;
+  const routeParams = route.params as { conversationId?: string; tab?: string } | undefined;
+  const openConversationId = routeParams?.conversationId;
 
-  const [tab, setTab] = useState<'flagged' | 'all' | 'log'>('flagged');
+  const [tab, setTab] = useState<'flagged' | 'all' | 'log'>(routeParams?.tab === 'all' ? 'all' : 'flagged');
   const [search, setSearch] = useState('');
   const [rows, setRows] = useState<ConversationRow[]>([]);
   const [log, setLog] = useState<AccessRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
-  const [alertsOn, setAlertsOn] = useState<boolean | null>(null);
+  const [prefs, setPrefs] = useState<Prefs | null>(null);
 
   const [target, setTarget] = useState<ConversationRow | null>(null);
   const [reason, setReason] = useState('');
@@ -130,8 +140,12 @@ const AdminConversationsScreen: React.FC = () => {
   }, [load, search]);
 
   useEffect(() => {
-    rpc('admin_get_notification_preferences').then(({ data }: { data: { conversation_alerts?: boolean } | null }) =>
-      setAlertsOn(data?.conversation_alerts !== false)
+    rpc('admin_get_notification_preferences').then(({ data }: { data: Partial<Prefs> | null }) =>
+      setPrefs({
+        new_conversation_alerts: data?.new_conversation_alerts !== false,
+        conversation_alerts: data?.conversation_alerts !== false,
+        report_alerts: data?.report_alerts !== false,
+      })
     );
   }, []);
 
@@ -150,11 +164,13 @@ const AdminConversationsScreen: React.FC = () => {
     setRefreshing(false);
   };
 
-  const toggleAlerts = async (next: boolean) => {
-    setAlertsOn(next);
-    const { error } = await rpc('admin_set_conversation_alerts', { p_enabled: next });
+  const togglePref = async (key: PrefKey, next: boolean) => {
+    if (!prefs) return;
+    const previous = prefs;
+    setPrefs({ ...prefs, [key]: next });
+    const { error } = await rpc('admin_set_notification_preference', { p_key: key, p_enabled: next });
     if (error) {
-      setAlertsOn(!next);
+      setPrefs(previous);
       Alert.alert('Erreur', error.message);
     }
   };
@@ -237,16 +253,22 @@ const AdminConversationsScreen: React.FC = () => {
         <Text style={styles.intro}>
           Une conversation ne s'ouvre qu'avec un motif (CGU art. 3.21 bis) ; chaque ouverture est enregistrée.
         </Text>
-        <View style={styles.alertRow}>
-          <Ionicons name={alertsOn ? 'notifications' : 'notifications-off'} size={18} color={alertsOn ? ACCENT : '#999'} />
-          <Text style={styles.alertLabel}>Notifications d'alerte</Text>
-          <Switch
-            value={alertsOn !== false}
-            disabled={alertsOn === null}
-            onValueChange={toggleAlerts}
-            trackColor={{ true: ACCENT }}
-          />
-        </View>
+        {(Object.keys(PREF_LABELS) as PrefKey[]).map((key) => (
+          <View key={key} style={styles.alertRow}>
+            <Ionicons
+              name={prefs?.[key] !== false ? 'notifications' : 'notifications-off'}
+              size={18}
+              color={prefs?.[key] !== false ? ACCENT : '#999'}
+            />
+            <Text style={styles.alertLabel}>{PREF_LABELS[key]}</Text>
+            <Switch
+              value={prefs ? prefs[key] : true}
+              disabled={!prefs}
+              onValueChange={(v) => togglePref(key, v)}
+              trackColor={{ true: ACCENT }}
+            />
+          </View>
+        ))}
         <View style={styles.tabs}>
           {(
             [
@@ -411,7 +433,7 @@ const styles = StyleSheet.create({
   top: { padding: 16, paddingBottom: 8 },
   intro: { fontSize: 13, lineHeight: 19, color: '#666' },
   alertRow: {
-    marginTop: 12,
+    marginTop: 6,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,

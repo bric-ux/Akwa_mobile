@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { ReportLink } from '../components/ReportModal';
 import {
   View,
   Text,
@@ -262,6 +263,7 @@ const MonthlyRentalListingDetailScreen: React.FC = () => {
               onOpenVitrine={openOwnerVitrine}
             />
           ) : null}
+          {!isOwner ? <ReportLink targetType="monthly_listing" targetId={listing.id} label="Signaler cette annonce" /> : null}
         </View>
       </ScrollView>
       <View style={styles.footer}>
