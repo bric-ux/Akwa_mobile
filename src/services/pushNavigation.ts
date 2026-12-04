@@ -13,6 +13,8 @@ export const PUSH_TYPE_ADMIN_NEW_IDENTITY = 'admin_new_identity';
 export const PUSH_TYPE_ADMIN_MODERATION = 'admin_moderation_pending';
 export const PUSH_TYPE_MONTHLY_CANDIDATURE = 'monthly_candidature';
 export const PUSH_TYPE_ZIP_DAILY = 'zip_daily';
+/** Hôte / propriétaire : nouvel avis à lire et à traiter (edge function review-requests). */
+export const PUSH_TYPE_REVIEW_RECEIVED = 'review_received';
 
 /**
  * Navigation depuis le tap sur une notification (données Expo dans content.data).
@@ -38,6 +40,15 @@ export function navigateFromPushData(
       ...(data.propertyId ? { propertyId: data.propertyId } : {}),
       ...(data.vehicleId ? { vehicleId: data.vehicleId } : {}),
     });
+    return true;
+  }
+
+  if (type === PUSH_TYPE_REVIEW_RECEIVED) {
+    if (data.kind === 'vehicle' && data.vehicleId) {
+      navigationRef.navigate('VehicleReviews', { vehicleId: data.vehicleId });
+    } else {
+      navigationRef.navigate('HostReviews');
+    }
     return true;
   }
 
