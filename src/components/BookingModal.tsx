@@ -30,6 +30,7 @@ import CardPaymentSuccessView from './CardPaymentSuccessView';
 import AvailabilityCalendar from './AvailabilityCalendar';
 import { getAveragePriceForPeriod } from '../utils/priceCalculator';
 import { useLanguage } from '../contexts/LanguageContext';
+import { promoErrorMessage, quotePromo, reservePromo } from '../services/promoCodes';
 import { useSearchDatesContext } from '../contexts/SearchDatesContext';
 import { useCurrency } from '../hooks/useCurrency';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -58,7 +59,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
   onDatesChange,
 }) => {
   const { user } = useAuth();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { currency, rates, formatPrice: formatPriceCurrency, formatPriceForPayment, changeCurrency } = useCurrency();
   const { createBooking, loading } = useBookings();
   const { sendBookingRequestSent, sendBookingRequest } = useEmailService();
@@ -82,6 +83,9 @@ const BookingModal: React.FC<BookingModalProps> = ({
     discountPercentage?: number;
     discountAmount?: number;
     error?: string;
+    /** Code de campagne (influenceur) : remise fixe calculée par le serveur, payée par AkwaHome. */
+    isPromo?: boolean;
+    promoCode?: string;
   } | null>(null);
   const [validatingVoucher, setValidatingVoucher] = useState(false);
   const [showPaymentMethodModal, setShowPaymentMethodModal] = useState(false);
@@ -370,9 +374,25 @@ const BookingModal: React.FC<BookingModalProps> = ({
         .single();
 
       if (error || !data) {
+        // Pas un bon de parrainage : on essaie un code de campagne (influenceur).
+        const base = calculateTotal();
+        if (!checkIn || !checkOut || !base.nights || !base.amountBeforeCodes) {
+          setVoucherDiscount({ valid: false, error: promoErrorMessage({ ok: false, error: 'dates_required' }, language) });
+          return;
+        }
+        const quote = await quotePromo(code, base.amountBeforeCodes, base.nights);
+        if (!quote.ok) {
+          setVoucherDiscount({
+            valid: false,
+            error: quote.error === 'invalid' ? t('booking.voucherInvalid') : promoErrorMessage(quote, language),
+          });
+          return;
+        }
         setVoucherDiscount({
-          valid: false,
-          error: t('booking.voucherInvalid')
+          valid: true,
+          discountAmount: quote.discountAmount,
+          isPromo: true,
+          promoCode: quote.code,
         });
         return;
       }
@@ -462,8 +482,14 @@ const BookingModal: React.FC<BookingModalProps> = ({
     // Appliquer la réduction du code promotionnel si valide
     let finalTotal = pricing.finalTotal;
     let voucherDiscountAmount = 0;
+    // Remise d'un code de campagne : gardée à part (hors réduction hôte, hors net hôte).
+    let promoDiscountAmount = 0;
+    const amountBeforeCodes = pricing.finalTotal;
     
-    if (voucherDiscount?.valid && voucherDiscount.discountPercentage) {
+    if (voucherDiscount?.valid && voucherDiscount.isPromo) {
+      promoDiscountAmount = Math.max(0, Math.min(voucherDiscount.discountAmount || 0, finalTotal - 100));
+      finalTotal = finalTotal - promoDiscountAmount;
+    } else if (voucherDiscount?.valid && voucherDiscount.discountPercentage) {
       // Calculer la réduction sur le total (après toutes les autres réductions)
       voucherDiscountAmount = Math.round(finalTotal * (voucherDiscount.discountPercentage / 100));
       finalTotal = finalTotal - voucherDiscountAmount;
@@ -486,7 +512,9 @@ const BookingModal: React.FC<BookingModalProps> = ({
       fees: pricing.fees,
       finalTotal,
       voucherDiscountAmount,
-      voucherApplied: voucherDiscount?.valid || false
+      voucherApplied: (voucherDiscount?.valid && !voucherDiscount.isPromo) || false,
+      promoDiscountAmount,
+      amountBeforeCodes,
     };
   };
 
@@ -534,6 +562,45 @@ const BookingModal: React.FC<BookingModalProps> = ({
     }
 
     const pricing = calculateTotal();
+
+    /**
+     * Code de campagne : réservé juste avant le paiement / la réservation. Renvoie false (et
+     * prévient le voyageur) si le code ne s'applique plus ou si la remise a changé.
+     */
+    const reservePromoIfAny = async (checkoutToken: string | null): Promise<boolean> => {
+      if (!voucherDiscount?.valid || !voucherDiscount.isPromo || !voucherDiscount.promoCode) return true;
+      const reserved = await reservePromo({
+        code: voucherDiscount.promoCode,
+        amount: pricing.amountBeforeCodes,
+        nights: pricing.nights,
+        propertyId: property.id,
+        checkIn: formatDateForAPI(checkIn!),
+        checkOut: formatDateForAPI(checkOut!),
+        checkoutToken,
+      });
+      if (!reserved.ok) {
+        const msg = promoErrorMessage(reserved, language);
+        setVoucherDiscount({ valid: false, error: msg });
+        Alert.alert(language === 'en' ? 'Promo code' : 'Code promo', msg, [{ text: t('common.ok') }]);
+        return false;
+      }
+      if ((reserved.discountAmount || 0) !== pricing.promoDiscountAmount) {
+        setVoucherDiscount({ ...voucherDiscount, discountAmount: reserved.discountAmount });
+        Alert.alert(
+          language === 'en' ? 'Promo code' : 'Code promo',
+          language === 'en'
+            ? 'The promo discount has changed. Check the total and confirm again.'
+            : 'La remise du code promo a changé. Vérifiez le total puis confirmez à nouveau.',
+          [{ text: t('common.ok') }]
+        );
+        return false;
+      }
+      return true;
+    };
+    const promoPayload =
+      voucherDiscount?.valid && voucherDiscount.isPromo
+        ? { promoCode: voucherDiscount.promoCode, promoDiscount: pricing.promoDiscountAmount }
+        : {};
     const hostFeePercent = getCommissionRates('property', currency).hostFeePercent;
     const hostCommissionAmount = Math.round((pricing.pricing.totalPrice || 0) * (hostFeePercent / 100));
     const hostNetAmount =
@@ -630,7 +697,12 @@ const BookingModal: React.FC<BookingModalProps> = ({
       try {
         setOpeningStripe(true);
         const checkoutToken = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16));
+        if (!(await reservePromoIfAny(checkoutToken))) {
+          setOpeningStripe(false);
+          return;
+        }
         const body: Record<string, unknown> = {
+          ...promoPayload,
           checkout_token: checkoutToken,
           booking_type: 'property',
           payment_type: 'booking',
@@ -705,9 +777,14 @@ const BookingModal: React.FC<BookingModalProps> = ({
       try {
         setOpeningStripe(true);
         const checkoutToken = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16));
+        if (!(await reservePromoIfAny(checkoutToken))) {
+          setOpeningStripe(false);
+          return;
+        }
         // Montants métier toujours en XOF (Wave n’accepte que le FCFA).
         const waveAmountXof = Math.round(cardChargeAmount);
         const waveBody: Record<string, unknown> = {
+          ...promoPayload,
           checkout_token: checkoutToken,
           payment_type: 'booking',
           booking_type: 'property',
@@ -766,6 +843,9 @@ const BookingModal: React.FC<BookingModalProps> = ({
     }
 
     // Autres moyens de paiement : créer la réservation puis emails (useBookings)
+    if (!(await reservePromoIfAny(null))) {
+      return;
+    }
     const result = await createBooking({
       propertyId: property.id,
       checkInDate: formatDateForAPI(checkIn),
@@ -1125,7 +1205,17 @@ const BookingModal: React.FC<BookingModalProps> = ({
     return false;
   };
 
-  const { nights, pricing, fees, finalTotal } = calculateTotal();
+  const { nights, pricing, fees, finalTotal, amountBeforeCodes } = calculateTotal();
+
+  // La remise d'un code de campagne dépend du montant : on la redemande au serveur quand les
+  // dates ou les voyageurs changent (et on retente un code refusé faute de dates).
+  useEffect(() => {
+    if (!visible || !voucherCode.trim()) return;
+    if (voucherDiscount?.valid && !voucherDiscount.isPromo) return;
+    const timeoutId = setTimeout(() => validateVoucherCode(voucherCode), 400);
+    return () => clearTimeout(timeoutId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [amountBeforeCodes, nights]);
   // Paiement partiel : 100 % des frais de service au premier paiement, le reste (nuitées + ménage + taxes) en 50/50.
   const serviceFee = fees.serviceFee ?? 0;
   // Aligné web (propertyDraftCheckout) : le montant suit le choix utilisateur, pas allow_partial_payment.
