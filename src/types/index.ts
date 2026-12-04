@@ -363,7 +363,8 @@ export type RootStackParamList = {
     targetPath?: string;
     fromMode?: 'host' | 'traveler' | 'vehicle' | 'monthly_rental' | 'hotel';
   };
-  MyBookings: undefined;
+  /** reviewBookingId : ouvre le formulaire d'avis (push « Donner mon avis » de review-requests). */
+  MyBookings: { reviewBookingId?: string; reviewKind?: 'property' | 'vehicle' } | undefined;
   MyGuestReviews: undefined;
   MyVehicleRenterReviews: undefined;
   PropertyBookingDetails: { bookingId: string };

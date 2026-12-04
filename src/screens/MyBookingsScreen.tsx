@@ -82,6 +82,7 @@ const MyBookingsScreen: React.FC = () => {
   const [selectedVehicleBookingForReview, setSelectedVehicleBookingForReview] = useState<VehicleBooking | null>(null);
   const [canReviewMap, setCanReviewMap] = useState<Record<string, boolean>>({});
   const [canReviewVehicleMap, setCanReviewVehicleMap] = useState<Record<string, boolean>>({});
+  const [reviewMapsReady, setReviewMapsReady] = useState(false);
   const [cancellationDialogVisible, setCancellationDialogVisible] = useState(false);
   const [vehicleCancellationModalVisible, setVehicleCancellationModalVisible] = useState(false);
   const [selectedBookingForCancellation, setSelectedBookingForCancellation] = useState<Booking | null>(null);
@@ -217,6 +218,7 @@ const MyBookingsScreen: React.FC = () => {
         canReviewVehicleMapResult[bookingId] = canReview;
       });
       setCanReviewVehicleMap(canReviewVehicleMapResult);
+      setReviewMapsReady(true);
 
       // Charger les demandes de modification en attente pour les véhicules (optimisé avec Promise.all)
       const vehicleRequestsPromises = userVehicleBookings
@@ -256,6 +258,37 @@ const MyBookingsScreen: React.FC = () => {
       }
     }, [user, markGuestPropertyBookingsViewed, markGuestVehicleBookingsViewed])
   );
+
+  // Push « Donner mon avis » (review-requests) : ouvre le formulaire d'avis de la réservation.
+  const reviewParams = (route.params || {}) as { reviewBookingId?: string; reviewKind?: 'property' | 'vehicle' };
+  useEffect(() => {
+    const bookingId = reviewParams.reviewBookingId;
+    if (!bookingId || !reviewMapsReady) return;
+    (navigation as any).setParams({ reviewBookingId: undefined, reviewKind: undefined });
+
+    if (reviewParams.reviewKind === 'vehicle') {
+      const target = vehicleBookings.find((b) => b.id === bookingId);
+      if (!target) return;
+      setActiveTab('vehicles');
+      if (canReviewVehicleMap[bookingId] && target.vehicle?.id) {
+        setSelectedVehicleBookingForReview(target);
+        setVehicleReviewModalVisible(true);
+      } else {
+        Alert.alert(t('bookings.reviewAlreadyDone'));
+      }
+      return;
+    }
+
+    const target = bookings.find((b) => b.id === bookingId);
+    if (!target) return;
+    setActiveTab('properties');
+    if (canReviewMap[bookingId]) {
+      handleLeaveReview(target);
+    } else {
+      Alert.alert(t('bookings.reviewAlreadyDone'));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reviewParams.reviewBookingId, reviewMapsReady]);
 
   const handleRefresh = async () => {
     setRefreshing(true);

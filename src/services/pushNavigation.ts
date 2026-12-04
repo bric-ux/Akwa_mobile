@@ -41,6 +41,20 @@ export function navigateFromPushData(
     return true;
   }
 
+  // Demande d'avis après le séjour (edge function review-requests) : ouvre le formulaire d'avis.
+  // Les anciennes versions ignorent `action` et ouvrent le détail de la réservation.
+  if (
+    data.action === 'review' &&
+    data.bookingId &&
+    (type === PUSH_TYPE_PROPERTY_BOOKING || type === PUSH_TYPE_VEHICLE_BOOKING)
+  ) {
+    navigationRef.navigate('MyBookings', {
+      reviewBookingId: data.bookingId,
+      reviewKind: type === PUSH_TYPE_VEHICLE_BOOKING ? 'vehicle' : 'property',
+    });
+    return true;
+  }
+
   if (type === PUSH_TYPE_HOST_PROPERTY_BOOKING && data.bookingId) {
     navigationRef.navigate('HostBookings', { openBookingId: data.bookingId });
     return true;
