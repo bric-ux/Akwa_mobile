@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../services/supabase';
+import { PRIVATE_DOCUMENTS_BUCKET, privateDocumentPath } from '../lib/privateDocuments';
 import { notifyAdminsIdentityDocumentPush } from '../services/notifyAdminsIdentityPush';
 import { useAuth } from '../services/AuthContext';
 
@@ -149,7 +150,8 @@ export const useIdentityVerification = () => {
         .replace(/^_+|_+$/g, '') || 'document';
       const ext = isPdf ? 'pdf' : (originalName.split('.').pop() || 'jpg');
       const fileName = `${user.id}-${Date.now()}-${safeBase}.${ext}`.toLowerCase();
-      const filePath = `identity-documents/${fileName}`;
+      // Bucket privé : dossier = id utilisateur (contrôlé par les policies storage)
+      const filePath = privateDocumentPath(user.id, 'identity', fileName);
 
       // Récupérer les octets depuis l'URI local si présent (React Native compatible)
       let dataToUpload: any = file;
@@ -182,19 +184,13 @@ export const useIdentityVerification = () => {
       const contentType = isPdf ? 'application/pdf' : (file.type || 'image/jpeg');
 
       const { error: uploadError } = await supabase.storage
-        .from('property-images')
+        .from(PRIVATE_DOCUMENTS_BUCKET)
         .upload(filePath, dataToUpload, {
           contentType,
-          cacheControl: '3600',
           upsert: true,
         });
 
       if (uploadError) throw uploadError;
-
-      // Obtenir l'URL publique
-      const { data: { publicUrl } } = supabase.storage
-        .from('property-images')
-        .getPublicUrl(filePath);
 
       // Sauvegarder dans la base de données avec verified = null (en attente)
       const { data: insertedDoc, error: dbError } = await supabase
@@ -202,7 +198,8 @@ export const useIdentityVerification = () => {
         .insert({
           user_id: user.id,
           document_type: documentType,
-          document_url: publicUrl,
+          // Chemin dans le bucket privé (pas d'URL publique) ; affichage via URL signée
+          document_url: filePath,
           verified: null // null = en attente de validation admin
         })
         .select('id')
@@ -289,7 +286,7 @@ export const useIdentityVerification = () => {
       // Recharger le statut
       await checkIdentityStatus(true);
       
-      return publicUrl;
+      return filePath;
     } catch (error) {
       console.error('🔴 Erreur lors de l\'upload du document:', error);
       throw error;

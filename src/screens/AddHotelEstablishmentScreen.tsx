@@ -75,7 +75,7 @@ async function uploadHotelImage(uri: string, userId: string): Promise<string> {
     fileExt === 'png' ? 'image/png' : fileExt === 'gif' ? 'image/gif' : 'image/jpeg';
   const { error } = await supabase.storage
     .from('property-images')
-    .upload(fileName, new Uint8Array(arrayBuffer), { contentType, upsert: false });
+    .upload(fileName, new Uint8Array(arrayBuffer), { contentType, upsert: false, cacheControl: '31536000' });
   if (error) throw error;
   const {
     data: { publicUrl },

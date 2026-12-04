@@ -107,7 +107,7 @@ const AddMonthlyRentalListingScreen: React.FC = () => {
     if (!response.ok) throw new Error(`Erreur HTTP: ${response.status}`);
     const arrayBuffer = await response.arrayBuffer();
     const contentType = fileExt === 'png' ? 'image/png' : fileExt === 'gif' ? 'image/gif' : 'image/jpeg';
-    const { error } = await supabase.storage.from('property-images').upload(fileName, new Uint8Array(arrayBuffer), { contentType, upsert: false });
+    const { error } = await supabase.storage.from('property-images').upload(fileName, new Uint8Array(arrayBuffer), { contentType, upsert: false, cacheControl: '31536000' });
     if (error) throw error;
     const { data: { publicUrl } } = supabase.storage.from('property-images').getPublicUrl(fileName);
     return publicUrl;

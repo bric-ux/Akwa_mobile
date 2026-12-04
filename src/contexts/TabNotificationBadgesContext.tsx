@@ -206,26 +206,38 @@ export const TabNotificationBadgesProvider: React.FC<{
   useEffect(() => {
     if (!user?.id) return;
 
+    // Regroupe les rafales d'événements (une réservation peut générer plusieurs
+    // UPDATE d'affilée) en un seul rafraîchissement des 5 compteurs.
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRefresh = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        if (AppState.currentState !== 'active') return; // rafraîchi au retour au premier plan
+        void refresh();
+      }, 1500);
+    };
     const channel = supabase
       .channel(`tab-badges-${user.id}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'conversation_messages' },
-        () => refresh()
+        scheduleRefresh
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'bookings' },
-        () => refresh()
+        scheduleRefresh
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'vehicle_bookings' },
-        () => refresh()
+        scheduleRefresh
       )
       .subscribe();
 
     return () => {
+      if (timer) clearTimeout(timer);
       supabase.removeChannel(channel);
     };
   }, [user?.id, refresh]);

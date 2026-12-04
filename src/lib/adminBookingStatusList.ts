@@ -23,6 +23,9 @@ export type AdminBookingSummary = {
   paid: number;
   akwaFee: number;
   hostNet: number;
+  commissionBase: number | null;
+  taxes: number | null;
+  cleaningFee: number | null;
   modified: boolean;
 };
 
@@ -118,12 +121,38 @@ const emptyContacts = {
 async function feeByBooking(
   bookingType: 'property' | 'vehicle' | 'hotel',
   bookingIds: string[],
-): Promise<Map<string, { service: number; host: number; hostNet: number }>> {
-  const map = new Map<string, { service: number; host: number; hostNet: number }>();
+): Promise<
+  Map<
+    string,
+    {
+      service: number;
+      host: number;
+      hostNet: number;
+      total: number;
+      priceAfterDiscount: number;
+      taxes: number;
+      cleaningFee: number;
+    }
+  >
+> {
+  const map = new Map<
+    string,
+    {
+      service: number;
+      host: number;
+      hostNet: number;
+      total: number;
+      priceAfterDiscount: number;
+      taxes: number;
+      cleaningFee: number;
+    }
+  >();
   if (bookingIds.length === 0) return map;
   const { data } = await supabase
     .from('booking_calculation_details')
-    .select('booking_id, service_fee, host_commission, host_net_amount')
+    .select(
+      'booking_id, service_fee, host_commission, host_net_amount, total_price, price_after_discount, effective_taxes, effective_cleaning_fee',
+    )
     .eq('booking_type', bookingType)
     .in('booking_id', bookingIds);
   for (const row of data || []) {
@@ -132,9 +161,69 @@ async function feeByBooking(
       service: money(row.service_fee),
       host: money(row.host_commission),
       hostNet: money(row.host_net_amount),
+      total: money(row.total_price),
+      priceAfterDiscount: money(row.price_after_discount),
+      taxes: money(row.effective_taxes),
+      cleaningFee: money(row.effective_cleaning_fee),
     });
   }
   return map;
+}
+
+function resolveFinancials(
+  totalFromBooking: number,
+  hostNetFromBooking: number,
+  fee?: {
+    service: number;
+    host: number;
+    hostNet: number;
+    total: number;
+    priceAfterDiscount: number;
+    taxes: number;
+    cleaningFee: number;
+  },
+): {
+  total: number;
+  akwaFee: number;
+  hostNet: number;
+  commissionBase: number | null;
+  taxes: number | null;
+  cleaningFee: number | null;
+} {
+  const total = money(fee?.total && fee.total > 0 ? fee.total : totalFromBooking);
+  const candidateHostNet = money(
+    fee?.hostNet && fee.hostNet > 0 ? fee.hostNet : hostNetFromBooking,
+  );
+
+  // Safety for legacy/inconsistent rows: keep split inside total.
+  const safeHostNet = Math.max(0, Math.min(total, candidateHostNet));
+  const derivedAkwaFee = Math.max(0, total - safeHostNet);
+
+  if (!fee) {
+    return {
+      total,
+      akwaFee: derivedAkwaFee,
+      hostNet: safeHostNet,
+      commissionBase: null,
+      taxes: null,
+      cleaningFee: null,
+    };
+  }
+
+  const feeFromDetails = Math.max(0, money(fee.service + fee.host));
+  const mismatch = Math.abs(feeFromDetails + safeHostNet - total);
+
+  // If details mismatch with total, display coherent split from total.
+  const akwaFee = mismatch > 1 ? derivedAkwaFee : feeFromDetails;
+  const hostNet = Math.max(0, total - akwaFee);
+  return {
+    total,
+    akwaFee,
+    hostNet,
+    commissionBase: fee.priceAfterDiscount > 0 ? fee.priceAfterDiscount : null,
+    taxes: fee.taxes > 0 ? fee.taxes : 0,
+    cleaningFee: fee.cleaningFee > 0 ? fee.cleaningFee : 0,
+  };
 }
 
 function queryError(error: { message?: string } | null): never {
@@ -191,6 +280,7 @@ export async function fetchAdminBookingStatusList(
       const property = row.properties as { title?: string; host_id?: string } | null;
       const guest = contacts.get(row.guest_id);
       const host = property?.host_id ? contacts.get(property.host_id) : undefined;
+      const financials = resolveFinancials(money(row.total_price), money(row.host_net_amount), fee);
       return {
         id: row.id,
         guestName: guest?.name || 'Voyageur',
@@ -203,9 +293,12 @@ export async function fetchAdminBookingStatusList(
         nights: nightsBetween(row.check_in_date, row.check_out_date),
         checkIn: row.check_in_date,
         checkOut: row.check_out_date,
-        paid: money(row.total_price),
-        akwaFee: (fee?.service || 0) + (fee?.host || 0),
-        hostNet: fee?.hostNet || money(row.host_net_amount),
+        paid: financials.total,
+        akwaFee: financials.akwaFee,
+        hostNet: financials.hostNet,
+        commissionBase: financials.commissionBase,
+        taxes: financials.taxes,
+        cleaningFee: financials.cleaningFee,
         modified: mods.has(row.id),
       };
     });
@@ -240,6 +333,7 @@ export async function fetchAdminBookingStatusList(
         'Véhicule';
       const fee = fees.get(row.id);
       const span = nightsBetween(row.start_date, row.end_date);
+      const financials = resolveFinancials(money(row.total_price), money(row.host_net_amount), fee);
       return {
         id: row.id,
         guestName: contacts.get(row.renter_id)?.name || 'Locataire',
@@ -248,9 +342,12 @@ export async function fetchAdminBookingStatusList(
         nights: span > 0 ? span : Math.max(1, Number(row.rental_days) || 1),
         checkIn: row.start_date,
         checkOut: row.end_date,
-        paid: money(row.total_price),
-        akwaFee: (fee?.service || 0) + (fee?.host || 0),
-        hostNet: fee?.hostNet || money(row.host_net_amount),
+        paid: financials.total,
+        akwaFee: financials.akwaFee,
+        hostNet: financials.hostNet,
+        commissionBase: financials.commissionBase,
+        taxes: financials.taxes,
+        cleaningFee: financials.cleaningFee,
         modified: mods.has(row.id),
       };
     });
@@ -277,6 +374,7 @@ export async function fetchAdminBookingStatusList(
   ]);
   return rows.map((row) => {
     const fee = fees.get(row.id);
+    const financials = resolveFinancials(money(row.total_price), money(row.host_net_amount), fee);
     return {
       id: row.id,
       guestName: contacts.get(row.guest_id)?.name || 'Voyageur',
@@ -285,9 +383,12 @@ export async function fetchAdminBookingStatusList(
       nights: nightsBetween(row.check_in_date, row.check_out_date),
       checkIn: row.check_in_date,
       checkOut: row.check_out_date,
-      paid: money(row.total_price),
-      akwaFee: (fee?.service || 0) + (fee?.host || 0),
-      hostNet: fee?.hostNet || money(row.host_net_amount),
+      paid: financials.total,
+      akwaFee: financials.akwaFee,
+      hostNet: financials.hostNet,
+      commissionBase: financials.commissionBase,
+      taxes: financials.taxes,
+      cleaningFee: financials.cleaningFee,
       modified: false,
     };
   });

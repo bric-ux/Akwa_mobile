@@ -17,6 +17,7 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../services/AuthContext';
 import { supabase } from '../services/supabase';
+import { openDocument, privateDocumentPath, uploadPrivateDocument } from '../lib/privateDocuments';
 import { useMonthlyRentalCandidatures } from '../hooks/useMonthlyRentalCandidatures';
 import { MONTHLY_RENTAL_COLORS } from '../constants/colors';
 import { monthlyRentalDocumentLabel } from '../constants/monthlyRentalDocuments';
@@ -100,21 +101,14 @@ export default function MyMonthlyRentalCandidaturesScreen() {
       const asset = picked.assets[0];
       setUploadingId(candidatureId);
       const ext = asset.name?.split('.').pop() || 'bin';
-      const path = `monthly-candidatures/${user.id}/${candidatureId}/${docType}-${Date.now()}.${ext}`;
+      // Bucket privé : <userId>/monthly-candidatures/<candidatureId>/…
+      const path = privateDocumentPath(user.id, 'monthly-candidatures', candidatureId, `${docType}-${Date.now()}.${ext}`);
       const response = await fetch(asset.uri);
       const arrayBuffer = await response.arrayBuffer();
-      const { error: upErr } = await supabase.storage.from('property-images').upload(
-        path,
-        new Uint8Array(arrayBuffer),
-        {
-          upsert: true,
-          contentType: asset.mimeType || undefined,
-        },
-      );
-      if (upErr) throw upErr;
-      const { data: urlData } = supabase.storage.from('property-images').getPublicUrl(path);
+      await uploadPrivateDocument(path, new Uint8Array(arrayBuffer), asset.mimeType || undefined, true);
       const result = await appendDocuments(candidatureId, [
-        { type: docType, url: urlData.publicUrl, name: asset.name || docType },
+        // `url` contient le chemin privé (résolu en URL signée à l'ouverture)
+        { type: docType, url: path, name: asset.name || docType },
       ]);
       if (!result.success) throw new Error(result.error);
       Alert.alert(t('monthly.docSent'));
@@ -178,7 +172,7 @@ export default function MyMonthlyRentalCandidaturesScreen() {
         {Array.isArray(item.application_documents) && item.application_documents.length > 0 ? (
           <View style={styles.docsBlock}>
             {(item.application_documents || []).map((doc) => (
-              <TouchableOpacity key={`${doc.type}-${doc.url}`} onPress={() => Linking.openURL(doc.url)}>
+              <TouchableOpacity key={`${doc.type}-${doc.url}`} onPress={() => openDocument(doc.url)}>
                 <Text style={styles.docLink}>
                   {monthlyRentalDocumentLabel(doc.type)} — {doc.name}
                 </Text>

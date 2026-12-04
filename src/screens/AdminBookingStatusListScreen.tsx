@@ -126,9 +126,24 @@ const AdminBookingStatusListScreen: React.FC = () => {
                 {formatDay(item.checkIn)} → {formatDay(item.checkOut)} · {item.nights} nuit
                 {item.nights > 1 ? 's' : ''}
               </Text>
-              <Text style={styles.line}>Payé {formatFcfa(item.paid)}</Text>
+              <Text style={styles.line}>Total réservation {formatFcfa(item.paid)}</Text>
               <Text style={styles.line}>Frais AkwaHome {formatFcfa(item.akwaFee)}</Text>
               <Text style={styles.line}>Propriétaire {formatFcfa(item.hostNet)}</Text>
+              {item.commissionBase != null || item.taxes != null || item.cleaningFee != null ? (
+                <View style={styles.breakdown}>
+                  {item.commissionBase != null ? (
+                    <Text style={styles.breakdownLine}>
+                      Base commissionnable {formatFcfa(item.commissionBase)}
+                    </Text>
+                  ) : null}
+                  {item.taxes != null ? (
+                    <Text style={styles.breakdownLine}>Taxes {formatFcfa(item.taxes)}</Text>
+                  ) : null}
+                  {item.cleaningFee != null ? (
+                    <Text style={styles.breakdownLine}>Ménage {formatFcfa(item.cleaningFee)}</Text>
+                  ) : null}
+                </View>
+              ) : null}
               {service === 'residences' ? (
                 <View style={styles.contacts}>
                   <ContactLines
@@ -188,6 +203,14 @@ const styles = StyleSheet.create({
   listing: { marginTop: 2, fontSize: 13, color: '#334155' },
   meta: { marginTop: 4, fontSize: 12, color: '#64748b' },
   line: { marginTop: 2, fontSize: 13, color: '#0f172a' },
+  breakdown: {
+    marginTop: 6,
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: '#e2e8f0',
+    gap: 2,
+  },
+  breakdownLine: { fontSize: 12, color: '#475569' },
   contacts: {
     marginTop: 10,
     gap: 8,

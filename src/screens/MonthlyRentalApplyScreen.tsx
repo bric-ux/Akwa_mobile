@@ -18,6 +18,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { useAuth } from '../services/AuthContext';
 import { supabase } from '../services/supabase';
+import { openDocument, privateDocumentPath, uploadPrivateDocument } from '../lib/privateDocuments';
 import { useMonthlyRentalCandidatures } from '../hooks/useMonthlyRentalCandidatures';
 import { useToast } from '../contexts/ToastContext';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -141,21 +142,17 @@ export default function MonthlyRentalApplyScreen() {
     const ext =
       doc.name.split('.').pop()?.toLowerCase() ||
       (doc.mimeType?.includes('pdf') ? 'pdf' : 'jpg');
-    const fileName = `monthly-rental-docs/${user!.id}/${listingId}/${doc.type}-${Date.now()}.${ext}`;
+    // Bucket privé : <userId>/monthly-rental/<listingId>/… (lisible par le candidat, le propriétaire de l'annonce et le staff)
+    const fileName = privateDocumentPath(user!.id, 'monthly-rental', String(listingId), `${doc.type}-${Date.now()}.${ext}`);
     const response = await fetch(doc.uri);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const arrayBuffer = await response.arrayBuffer();
     const contentType =
       doc.mimeType ||
       (ext === 'pdf' ? 'application/pdf' : ext === 'png' ? 'image/png' : 'image/jpeg');
-    const { error } = await supabase.storage
-      .from('property-images')
-      .upload(fileName, new Uint8Array(arrayBuffer), { contentType, upsert: false });
-    if (error) throw error;
-    const {
-      data: { publicUrl },
-    } = supabase.storage.from('property-images').getPublicUrl(fileName);
-    return { type: doc.type, url: publicUrl, name: doc.name };
+    const path = await uploadPrivateDocument(fileName, new Uint8Array(arrayBuffer), contentType);
+    // `url` contient le chemin privé (résolu en URL signée à l'ouverture)
+    return { type: doc.type, url: path, name: doc.name };
   };
 
   const handleSubmit = async () => {
@@ -270,7 +267,7 @@ export default function MonthlyRentalApplyScreen() {
                 <TouchableOpacity
                   key={`${doc.type}-${doc.url}`}
                   style={styles.docRow}
-                  onPress={() => Linking.openURL(doc.url)}
+                  onPress={() => openDocument(doc.url)}
                 >
                   <Ionicons name="document-text-outline" size={18} color={MONTHLY_RENTAL_COLORS.primary} />
                   <Text style={styles.docRowText} numberOfLines={1}>

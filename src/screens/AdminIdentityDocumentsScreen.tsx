@@ -22,6 +22,7 @@ import type { RootStackParamList } from '../types';
 import { useAuth } from '../services/AuthContext';
 import { useOnboardingStaff } from '../hooks/useOnboardingStaff';
 import { supabase } from '../services/supabase';
+import { documentPathForType, resolveDocumentUrl, useResolvedDocumentUrl } from '../lib/privateDocuments';
 
 interface IdentityDocument {
   id: string;
@@ -56,6 +57,8 @@ const AdminIdentityDocumentsScreen: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'verified' | 'pending' | 'rejected'>('all');
   const [selectedDoc, setSelectedDoc] = useState<IdentityDocument | null>(null);
+  // URL signée si le document est dans le bucket privé (URL publique historique sinon)
+  const selectedDocUrl = useResolvedDocumentUrl(selectedDoc?.document_url);
   const [adminNotes, setAdminNotes] = useState('');
   const [verifying, setVerifying] = useState(false);
   const [showModal, setShowModal] = useState(false);
@@ -499,7 +502,7 @@ const AdminIdentityDocumentsScreen: React.FC = () => {
                 
                 {/* Détecter si c'est un PDF ou une image */}
                 {(() => {
-                  const docUrl = selectedDoc.document_url.toLowerCase();
+                  const docUrl = documentPathForType(selectedDoc.document_url);
                   const isPdf = docUrl.endsWith('.pdf') || 
                                 docUrl.includes('application/pdf') ||
                                 selectedDoc.document_type === 'pdf';
@@ -513,7 +516,11 @@ const AdminIdentityDocumentsScreen: React.FC = () => {
                           style={styles.pdfButton}
                           onPress={async () => {
                             try {
-                              const url = selectedDoc.document_url;
+                              const url = await resolveDocumentUrl(selectedDoc.document_url);
+                              if (!url) {
+                                Alert.alert('Erreur', "Impossible d'accéder au document");
+                                return;
+                              }
                               if (url.startsWith('file://')) {
                                 Alert.alert('Document local', "Ce document est local à l'appareil de l'utilisateur et n'a pas été synchronisé.");
                                 return;
@@ -536,9 +543,12 @@ const AdminIdentityDocumentsScreen: React.FC = () => {
                       </View>
                     );
                   }
+                  if (!selectedDocUrl) {
+                    return <ActivityIndicator size="large" style={styles.documentImage} />;
+                  }
                   return (
                     <Image
-                      source={{ uri: selectedDoc.document_url }}
+                      source={{ uri: selectedDocUrl }}
                       style={styles.documentImage}
                       resizeMode="contain"
                     />

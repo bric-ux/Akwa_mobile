@@ -25,6 +25,7 @@ import BookingIdentityAlert from './BookingIdentityAlert';
 import { supabase } from '../services/supabase';
 import { createCheckoutSession, checkPaymentStatus } from '../services/cardPaymentService';
 import { createWaveCheckoutSession, openWavePayment } from '../services/wavePaymentService';
+import { getCommissionRates } from '../lib/commissions';
 import CardPaymentSuccessView from './CardPaymentSuccessView';
 import AvailabilityCalendar from './AvailabilityCalendar';
 import { getAveragePriceForPeriod } from '../utils/priceCalculator';
@@ -533,6 +534,13 @@ const BookingModal: React.FC<BookingModalProps> = ({
     }
 
     const pricing = calculateTotal();
+    const hostFeePercent = getCommissionRates('property', currency).hostFeePercent;
+    const hostCommissionAmount = Math.round((pricing.pricing.totalPrice || 0) * (hostFeePercent / 100));
+    const hostNetAmount =
+      (pricing.pricing.totalPrice || 0) +
+      (pricing.fees.cleaningFee || 0) +
+      (pricing.fees.taxes || 0) -
+      hostCommissionAmount;
     
     // Extraire discountAmount et discountApplied depuis pricing.pricing
     const propertyDiscountAmount = pricing.pricing.discountAmount || 0;
@@ -651,6 +659,18 @@ const BookingModal: React.FC<BookingModalProps> = ({
           paymentPlan: effectivePaymentPlan,
           paymentCurrency: currency,
           paymentRate: currency === 'EUR' ? rates.EUR : undefined,
+          hostNetAmount,
+          hostCommission: hostCommissionAmount,
+          pricingSnapshot: {
+            basePrice: pricing.pricing.originalTotal || pricing.pricing.totalPrice || 0,
+            priceAfterDiscount: pricing.pricing.totalPrice || 0,
+            totalCleaningFee: pricing.fees.cleaningFee || 0,
+            totalTaxes: pricing.fees.taxes || 0,
+            serviceFee: pricing.fees.serviceFee || 0,
+            hostCommission: hostCommissionAmount,
+            hostNetAmount,
+            finalTotal: pricing.finalTotal,
+          },
         };
         if (currency === 'EUR' && rates.EUR) {
           body.currency = 'eur';
@@ -716,6 +736,18 @@ const BookingModal: React.FC<BookingModalProps> = ({
           paymentPlan: effectivePaymentPlan,
           paymentCurrency: currency,
           paymentRate: currency === 'EUR' ? rates.EUR : undefined,
+          hostNetAmount,
+          hostCommission: hostCommissionAmount,
+          pricingSnapshot: {
+            basePrice: pricing.pricing.originalTotal || pricing.pricing.totalPrice || 0,
+            priceAfterDiscount: pricing.pricing.totalPrice || 0,
+            totalCleaningFee: pricing.fees.cleaningFee || 0,
+            totalTaxes: pricing.fees.taxes || 0,
+            serviceFee: pricing.fees.serviceFee || 0,
+            hostCommission: hostCommissionAmount,
+            hostNetAmount,
+            finalTotal: pricing.finalTotal,
+          },
         };
         const waveResult = await createWaveCheckoutSession(waveBody);
         setPendingWaveCheckoutToken(waveResult.checkout_token ?? checkoutToken);

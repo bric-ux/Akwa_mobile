@@ -25,6 +25,7 @@ import {
 import { MONTHLY_RENTAL_COLORS } from '../constants/colors';
 import SimpleMessageModal from '../components/SimpleMessageModal';
 import { useLanguage } from '../contexts/LanguageContext';
+import { openDocument } from '../lib/privateDocuments';
 
 type RouteParams = { listingId: string };
 
@@ -210,7 +211,7 @@ const MonthlyRentalCandidaturesScreen: React.FC = () => {
             <TouchableOpacity
               key={`${doc.type}-${doc.url}`}
               style={styles.docLink}
-              onPress={() => Linking.openURL(doc.url)}
+              onPress={() => openDocument(doc.url)}
             >
               <Ionicons name="document-text-outline" size={16} color={MONTHLY_RENTAL_COLORS.primary} />
               <Text style={styles.docLinkText} numberOfLines={1}>

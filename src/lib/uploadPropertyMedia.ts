@@ -25,7 +25,7 @@ export async function uploadPropertyMediaToStorage(localUri: string): Promise<st
 
   const { error: uploadError } = await supabase.storage.from('property-images').upload(fileName, uint8Array, {
     contentType,
-    cacheControl: '3600',
+    cacheControl: '31536000',
     upsert: false,
   });
 
