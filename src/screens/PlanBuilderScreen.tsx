@@ -3,11 +3,11 @@ import {
   ActivityIndicator,
   Dimensions,
   Image,
+  ImageBackground,
   Linking,
   Modal,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   TouchableOpacity,
@@ -18,11 +18,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { useAuth } from '../services/AuthContext';
 import DateGuestsSelector from '../components/DateGuestsSelector';
+import DestinationSearchModal, { type DestinationSuggestion } from '../components/DestinationSearchModal';
 import { useVehicleBookings } from '../hooks/useVehicleBookings';
 import { getWebAppOrigin } from '../utils/shareListingLink';
 import {
   buildPlans,
   listPlanCities,
+  resolvePlanPlace,
   nightsBetween,
   type PlanCar,
   type PlanCity,
@@ -58,6 +60,9 @@ export default function PlanBuilderScreen() {
 
   const [cities, setCities] = useState<PlanCity[]>([]);
   const [cityId, setCityId] = useState('');
+  const [placeName, setPlaceName] = useState('');
+  const [placeError, setPlaceError] = useState<string | null>(null);
+  const [placeOpen, setPlaceOpen] = useState(false);
   const [checkIn, setCheckIn] = useState<string | undefined>(weekend.checkIn);
   const [checkOut, setCheckOut] = useState<string | undefined>(weekend.checkOut);
   const [adults, setAdults] = useState(4);
@@ -79,19 +84,34 @@ export default function PlanBuilderScreen() {
   const resultsY = useRef(0);
 
   useEffect(() => {
-    listPlanCities().then((list) => {
-      setCities(list);
-      if (list.length) setCityId((list.find((c) => c.name === 'Assinie') ?? list[0]).id);
-    });
+    listPlanCities().then(setCities);
   }, []);
 
   const people = adults + kids;
   const budget = Number(budgetText.replace(/\D/g, '')) || 0;
   const nights = checkIn && checkOut ? nightsBetween(checkIn, checkOut) : 0;
-  const currentCity = cities.find((c) => c.id === cityId)?.name ?? '';
+  const currentCity = placeName;
   const canSearch = !!cityId && nights >= 1 && people >= 1;
 
+  const pickPlace = async (s: DestinationSuggestion) => {
+    setPlaceOpen(false);
+    setPlaceName(s.text.split(',')[0]);
+    setPlaceError(null);
+    const r = await resolvePlanPlace(s);
+    if (r) {
+      setCityId(r.id);
+      setPlaceName(r.name);
+    } else {
+      setCityId('');
+      setPlaceError("Ce lieu n'est pas encore sur AkwaHome : choisissez une ville, une commune ou un quartier de la liste.");
+    }
+  };
+
   const search = async () => {
+    if (!cityId) {
+      setPlaceError(placeError ?? 'Choisissez où vous allez.');
+      return;
+    }
     if (!canSearch || !checkIn || !checkOut) return;
     setLoading(true);
     setPlans(null);
@@ -163,84 +183,125 @@ export default function PlanBuilderScreen() {
   const overBudget = searched?.budget && plans?.length ? Math.min(...plans.map((p) => p.total)) - searched.budget : 0;
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.topBar}>
-        <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12}>
-          <Ionicons name="chevron-back" size={26} color="#0f172a" />
-        </TouchableOpacity>
-        <Text style={styles.topTitle}>Monte ton Plan</Text>
-        <View style={{ width: 26 }} />
-      </View>
-
+    <SafeAreaView style={styles.safe} edges={[]}>
       <ScrollView ref={scrollRef} contentContainerStyle={{ paddingBottom: selected ? 190 : 40 }} keyboardShouldPersistTaps="handled">
         {/* Le projet */}
-        <View style={styles.project}>
-          <Text style={styles.sentence}>
-            Nous serons <Text style={styles.hl}>{people}</Text> à <Text style={styles.hl}>{currentCity || '…'}</Text>, du{' '}
-            <Text style={styles.hl}>{frDate(checkIn)}</Text> au <Text style={styles.hl}>{frDate(checkOut)}</Text>, avec{' '}
-            <Text style={styles.hl}>{budget ? fcfa(budget) : '…'}</Text> en tout, <Text style={styles.hl}>{withCar ? 'avec' : 'sans'}</Text>{' '}
-            voiture avec chauffeur.
-          </Text>
-
-          <Text style={styles.label}>Où ?</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-            {cities.map((c) => (
-              <TouchableOpacity key={c.id} onPress={() => setCityId(c.id)} style={[styles.chip, c.id === cityId && styles.chipOn]}>
-                <Text style={[styles.chipText, c.id === cityId && styles.chipTextOn]}>{c.name}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-
-          <Text style={styles.label}>Quand, et combien ?</Text>
-          <DateGuestsSelector
-            embedded
-            checkIn={checkIn}
-            checkOut={checkOut}
-            adults={adults}
-            children={kids}
-            babies={babies}
-            onDateGuestsChange={(d, g) => {
-              setCheckIn(d.checkIn);
-              setCheckOut(d.checkOut);
-              setAdults(g.adults);
-              setKids(g.children);
-              setBabies(g.babies);
-            }}
-          />
-
-          <Text style={styles.label}>Budget total</Text>
-          <View style={styles.budgetRow}>
-            <TextInput
-              value={budget ? budget.toLocaleString('fr-FR') : ''}
-              onChangeText={setBudgetText}
-              keyboardType="number-pad"
-              style={styles.budgetInput}
-              placeholder="400 000"
-            />
-            <Text style={styles.budgetUnit}>FCFA</Text>
+        <ImageBackground source={require('../../assets/images/plages-assinie.jpg')} style={styles.hero}>
+          <View style={styles.heroShade} />
+          <View style={[styles.topBar, { paddingTop: insets.top + 6 }]}>
+            <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12} style={styles.backBtn}>
+              <Ionicons name="chevron-back" size={22} color="#0f172a" />
+            </TouchableOpacity>
           </View>
-          <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-            {[200000, 400000, 800000].map((b) => (
-              <TouchableOpacity key={b} onPress={() => setBudgetText(String(b))} style={[styles.chip, budget === b && styles.chipOn]}>
-                <Text style={[styles.chipText, budget === b && styles.chipTextOn]}>{b / 1000}k</Text>
-              </TouchableOpacity>
-            ))}
+          <View style={styles.heroText}>
+            <Text style={styles.kicker}>Monte ton Plan</Text>
+            <Text style={styles.heroTitle}>Dites-nous où, quand et votre budget.</Text>
+            <Text style={styles.heroSub}>On vous propose le logement et la voiture avec chauffeur, prêts à réserver.</Text>
           </View>
+        </ImageBackground>
 
-          <View style={styles.carRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.carTitle}>Voiture avec chauffeur</Text>
-              <Text style={styles.small}>Elle vous attend à l'arrivée, jusqu'au départ.</Text>
-            </View>
-            <Switch value={withCar} onValueChange={setWithCar} trackColor={{ true: GREEN }} />
-          </View>
-
-          <TouchableOpacity onPress={search} disabled={!canSearch || loading} style={[styles.primary, (!canSearch || loading) && { opacity: 0.4 }]}>
-            {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Voir mes Plans</Text>}
+        <View style={styles.formCard}>
+          <TouchableOpacity onPress={() => setPlaceOpen(true)} activeOpacity={0.8} style={[styles.field, placeError && styles.fieldError]}>
+            <Text style={styles.fieldLabel}>
+              <Ionicons name="location-outline" size={12} /> OÙ ?
+            </Text>
+            <Text style={[styles.fieldValue, !placeName && styles.placeholder]} numberOfLines={1}>
+              {placeName || 'Ville, commune ou quartier'}
+            </Text>
           </TouchableOpacity>
-          {nights >= 1 && people > 0 && budget > 0 ? (
+          {placeError ? <Text style={styles.errorText}>{placeError}</Text> : null}
+          {!cityId && cities.length > 0 && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingTop: 8 }}>
+              {cities.slice(0, 6).map((c) => (
+                <TouchableOpacity
+                  key={c.id}
+                  onPress={() => {
+                    setCityId(c.id);
+                    setPlaceName(c.name);
+                    setPlaceError(null);
+                  }}
+                  style={styles.ideaChip}
+                >
+                  <Text style={styles.ideaText}>{c.name}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          )}
+
+          <View style={{ marginTop: 10 }}>
+            <DateGuestsSelector
+              embedded
+              checkIn={checkIn}
+              checkOut={checkOut}
+              adults={adults}
+              children={kids}
+              babies={babies}
+              onDateGuestsChange={(d, g) => {
+                setCheckIn(d.checkIn);
+                setCheckOut(d.checkOut);
+                setAdults(g.adults);
+                setKids(g.children);
+                setBabies(g.babies);
+              }}
+            />
+          </View>
+
+          <View style={[styles.field, { marginTop: 10 }]}>
+            <Text style={styles.fieldLabel}>
+              <Ionicons name="wallet-outline" size={12} /> BUDGET TOTAL
+            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+              <TextInput
+                value={budget ? budget.toLocaleString('fr-FR') : ''}
+                onChangeText={setBudgetText}
+                keyboardType="number-pad"
+                style={styles.budgetInput}
+                placeholder="400 000"
+              />
+              <Text style={styles.budgetUnit}>FCFA</Text>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
+              {[200000, 400000, 800000, 1500000].map((b) => (
+                <TouchableOpacity key={b} onPress={() => setBudgetText(String(b))} style={[styles.chip, budget === b && styles.chipOn]}>
+                  <Text style={[styles.chipText, budget === b && styles.chipTextOn]}>{b >= 1000000 ? `${b / 1000000} M`.replace('.', ',') : `${b / 1000}k`}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
+          <View style={[styles.field, styles.carField]}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.fieldLabel}>
+                <Ionicons name="car-outline" size={12} /> VOITURE AVEC CHAUFFEUR
+              </Text>
+              <Text style={styles.small}>Elle vous attend à l'arrivée.</Text>
+            </View>
+            <View style={styles.segment}>
+              {[
+                { v: true, l: 'Avec' },
+                { v: false, l: 'Sans' },
+              ].map((o) => (
+                <TouchableOpacity key={o.l} onPress={() => setWithCar(o.v)} style={[styles.segBtn, withCar === o.v && styles.segOn]}>
+                  <Text style={[styles.segText, withCar === o.v && styles.segTextOn]}>{o.l}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
+          <TouchableOpacity onPress={search} disabled={loading} activeOpacity={0.85} style={styles.primary}>
+            {loading ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <>
+                <Text style={styles.primaryText}>Voir mes Plans</Text>
+                <Ionicons name="arrow-forward" size={20} color="#fff" />
+              </>
+            )}
+          </TouchableOpacity>
+          {nights >= 1 && people > 0 ? (
             <Text style={[styles.small, { textAlign: 'center', marginTop: 8 }]}>
-              {nights} nuit{nights > 1 ? 's' : ''} · {fcfa(Math.round(budget / people))} par personne
+              {nights} nuit{nights > 1 ? 's' : ''} · {people} personne{people > 1 ? 's' : ''}
+              {budget ? ` · ${fcfa(Math.round(budget / people))} par personne` : ''}
             </Text>
           ) : null}
         </View>
@@ -419,6 +480,13 @@ export default function PlanBuilderScreen() {
         </View>
       )}
 
+      <DestinationSearchModal
+        visible={placeOpen}
+        initialQuery={placeName}
+        onClose={() => setPlaceOpen(false)}
+        onSelect={pickPlace}
+      />
+
       <Modal visible={!!gallery} animationType="fade" transparent onRequestClose={() => setGallery(null)}>
         <View style={styles.galleryBg}>
           <TouchableOpacity style={[styles.galleryClose, { top: insets.top + 10 }]} onPress={() => setGallery(null)} hitSlop={12}>
@@ -440,24 +508,44 @@ export default function PlanBuilderScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#fff' },
-  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 10 },
-  topTitle: { fontSize: 17, fontWeight: '700', color: '#0f172a' },
-  project: { backgroundColor: '#F7F5F0', padding: 16, gap: 4 },
-  sentence: { fontSize: 22, lineHeight: 32, color: '#0f172a', marginBottom: 6 },
-  hl: { color: GREEN, fontWeight: '700' },
-  label: { fontSize: 13, fontWeight: '700', color: '#475569', marginTop: 14, marginBottom: 6 },
+  hero: { paddingBottom: 56 },
+  heroShade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(15,23,42,0.62)' },
+  topBar: { paddingHorizontal: 14, paddingBottom: 6 },
+  backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.92)', alignItems: 'center', justifyContent: 'center' },
+  heroText: { paddingHorizontal: 18, paddingTop: 10 },
+  kicker: { color: 'rgba(255,255,255,0.75)', fontSize: 13, fontWeight: '600' },
+  heroTitle: { color: '#fff', fontSize: 28, lineHeight: 33, fontWeight: '800', marginTop: 4 },
+  heroSub: { color: 'rgba(255,255,255,0.85)', fontSize: 15, lineHeight: 21, marginTop: 8 },
+  formCard: {
+    marginTop: -40, marginHorizontal: 14, backgroundColor: '#fff', borderRadius: 20, padding: 12,
+    shadowColor: '#0f172a', shadowOpacity: 0.18, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 8,
+  },
+  field: { borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 11 },
+  fieldError: { borderColor: '#f87171' },
+  fieldLabel: { fontSize: 11, fontWeight: '700', color: '#64748b', letterSpacing: 0.5, marginBottom: 3 },
+  fieldValue: { fontSize: 16, fontWeight: '600', color: '#0f172a' },
+  placeholder: { color: '#94a3b8', fontWeight: '400' },
+  errorText: { color: '#b91c1c', fontSize: 12, marginTop: 6, marginLeft: 4 },
+  ideaChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: '#f1f5f9' },
+  ideaText: { fontSize: 13, color: '#0f172a', fontWeight: '600' },
+  carField: { marginTop: 10, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  segment: { flexDirection: 'row', backgroundColor: '#f1f5f9', borderRadius: 10, padding: 3 },
+  segBtn: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 8 },
+  segOn: { backgroundColor: '#fff', shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 3, elevation: 1 },
+  segText: { fontSize: 14, fontWeight: '700', color: '#64748b' },
+  segTextOn: { color: '#0f172a' },
   chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: '#cbd5e1', backgroundColor: '#fff' },
   chipOn: { backgroundColor: '#0f172a', borderColor: '#0f172a' },
   chipText: { fontSize: 14, color: '#0f172a', fontWeight: '600' },
   chipTextOn: { color: '#fff' },
-  budgetRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 10, borderWidth: 1, borderColor: '#e2e8f0' },
-  budgetInput: { flex: 1, fontSize: 20, fontWeight: '700', color: '#0f172a', paddingHorizontal: 14, paddingVertical: 12 },
-  budgetUnit: { paddingRight: 14, color: '#64748b', fontWeight: '600' },
-  carRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 10, padding: 12, marginTop: 14, gap: 10 },
-  carTitle: { fontSize: 15, fontWeight: '700', color: '#0f172a' },
+  budgetInput: { minWidth: 110, fontSize: 20, fontWeight: '700', color: '#0f172a', padding: 0 },
+  budgetUnit: { color: '#64748b', fontWeight: '600' },
   small: { fontSize: 13, color: '#64748b', lineHeight: 18 },
-  primary: { backgroundColor: '#0f172a', borderRadius: 10, paddingVertical: 15, alignItems: 'center', marginTop: 16 },
-  primaryText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  primary: {
+    backgroundColor: GREEN, borderRadius: 14, paddingVertical: 16, marginTop: 14, flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'center', gap: 8, shadowColor: GREEN, shadowOpacity: 0.45, shadowRadius: 10, shadowOffset: { width: 0, height: 6 }, elevation: 4,
+  },
+  primaryText: { color: '#fff', fontSize: 17, fontWeight: '800' },
   loadingBox: { alignItems: 'center', gap: 10, padding: 30 },
   empty: { padding: 24, alignItems: 'center', gap: 6 },
   emptyTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a', textAlign: 'center' },

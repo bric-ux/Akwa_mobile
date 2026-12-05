@@ -51,6 +51,37 @@ export async function listPlanCities(): Promise<PlanCity[]> {
     .sort((a, b) => b.count - a.count);
 }
 
+/** Le lieu choisi (ville, commune ou quartier) et tout ce qu'il contient. */
+async function areaOf(locationId: string): Promise<{ ids: string[]; name: string | null; type: string | null }> {
+  const { data } = await supabase.from('locations').select('id, parent_id, type, name');
+  const locs = (data ?? []) as Loc[];
+  const self = locs.find((l) => l.id === locationId);
+  const ids = new Set([locationId]);
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const l of locs) {
+      if (l.parent_id && ids.has(l.parent_id) && !ids.has(l.id)) {
+        ids.add(l.id);
+        changed = true;
+      }
+    }
+  }
+  return { ids: [...ids], name: self?.name ?? null, type: self?.type ?? null };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Suggestion de destination (récente, populaire, lieu) → lieu AkwaHome. Null si inconnu (ex. lieu de la carte). */
+export async function resolvePlanPlace(s: { id: string; text: string; type: string }): Promise<{ id: string; name: string } | null> {
+  if (UUID.test(s.id) && ['city', 'commune', 'neighborhood'].includes(s.type)) return { id: s.id, name: s.text };
+  const name = s.text.split(',')[0].trim();
+  if (!name) return null;
+  const { data } = await supabase.from('locations').select('id, name, type').ilike('name', name).limit(10);
+  const rank = (t: string | null) => (t === 'city' ? 0 : t === 'commune' ? 1 : t === 'neighborhood' ? 2 : 3);
+  const best = ((data ?? []) as { id: string; name: string; type: string | null }[]).sort((a, b) => rank(a.type) - rank(b.type))[0];
+  return best && rank(best.type) < 3 ? { id: best.id, name: best.name } : null;
+}
+
 export function nightsBetween(checkIn: string, checkOut: string) {
   return Math.round((Date.parse(`${checkOut}T00:00:00Z`) - Date.parse(`${checkIn}T00:00:00Z`)) / 86400000);
 }
@@ -98,7 +129,10 @@ export async function buildPlans(opts: {
 }): Promise<{ plans: ProposedPlan[]; stays: PlanStay[]; cars: PlanCar[]; cityName: string | null }> {
   const nights = nightsBetween(opts.checkIn, opts.checkOut);
   if (nights < 1) return { plans: [], stays: [], cars: [], cityName: null };
-  const { ids: cityIds, name: cityName } = await resolveCity(opts.cityId);
+  // Ville : toute la ville. Commune ou quartier : ce coin-là (les voitures viennent de toute la ville).
+  const [city, area] = await Promise.all([resolveCity(opts.cityId), areaOf(opts.cityId)]);
+  const cityIds = area.type === 'city' || !area.type ? city.ids : area.ids;
+  const cityName = area.type && area.type !== 'city' && area.name ? area.name : city.name;
 
   const staysPromise = (async () => {
     const { data } = await supabase
