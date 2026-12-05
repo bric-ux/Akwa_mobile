@@ -1,91 +1,93 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { HOME_EXPLORE_HORIZONTAL_GUTTER } from '../../constants/homeExploreLayout';
 
 type Props = { onPress: () => void };
 
-/** Accueil : met en avant le paiement à plusieurs et « Le Plan » (logement + voiture avec chauffeur). */
+const SHARES = [
+  { name: 'Awa', paid: 'Wave' },
+  { name: 'Koffi', paid: 'carte' },
+  { name: 'Mariam', paid: 'Wave' },
+  { name: 'Yao', paid: null },
+] as const;
+const SHARE = 95000;
+const fcfa = (n: number) => `${n.toLocaleString('fr-FR')} FCFA`;
+
+/** Accueil : payer à plusieurs / Le Plan, montré par une cagnotte d'exemple plutôt qu'expliqué. */
 export default function HomeGroupPlanBanner({ onPress }: Props) {
   const { t } = useLanguage();
-  const steps: { icon: keyof typeof Ionicons.glyphMap; title: string; desc: string }[] = [
-    { icon: 'home-outline', title: t('home.plan.step1'), desc: t('home.plan.step1Desc') },
-    { icon: 'car-sport-outline', title: t('home.plan.step2'), desc: t('home.plan.step2Desc') },
-    { icon: 'share-social-outline', title: t('home.plan.step3'), desc: t('home.plan.step3Desc') },
-  ];
+  const paidCount = SHARES.filter((s) => s.paid).length;
   return (
     <View style={styles.wrap}>
+      <Text style={styles.title}>{t('home.plan.title')}</Text>
+      <Text style={styles.desc}>{t('home.plan.desc')}</Text>
+      <Text style={styles.refund}>{t('home.plan.refund')}</Text>
+
       <View style={styles.card}>
-        <View style={styles.glow} />
-        <View style={styles.kicker}>
-          <View style={styles.dot} />
-          <Text style={styles.kickerText}>{t('home.plan.kicker').toUpperCase()}</Text>
+        <View style={styles.head}>
+          <Image source={require('../../../assets/images/plages-assinie.jpg')} style={styles.photo} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.small}>{t('home.plan.exOrganizer')}</Text>
+            <Text style={styles.cardTitle} numberOfLines={1}>{t('home.plan.exTitle')}</Text>
+            <Text style={styles.small} numberOfLines={1}>{t('home.plan.exItems')}</Text>
+          </View>
         </View>
-        <Text style={styles.title}>{t('home.plan.title')}</Text>
-        <Text style={styles.desc}>{t('home.plan.desc')}</Text>
-
-        <View style={styles.steps}>
-          {steps.map((s, i) => (
-            <View key={i} style={styles.step}>
-              <View style={styles.num}>
-                <Text style={styles.numText}>{i + 1}</Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <View style={styles.stepHead}>
-                  <Ionicons name={s.icon} size={14} color="#A5D6A7" />
-                  <Text style={styles.stepTitle}>{s.title}</Text>
-                </View>
-                <Text style={styles.stepDesc}>{s.desc}</Text>
-              </View>
-            </View>
-          ))}
+        <View style={styles.progressBox}>
+          <View style={styles.row}>
+            <Text style={styles.collected}>{fcfa(SHARE * paidCount)}</Text>
+            <Text style={styles.muted}>
+              {t('home.plan.exOf')} {fcfa(SHARE * SHARES.length)}
+            </Text>
+          </View>
+          <View style={styles.track}>
+            <View style={[styles.fill, { width: `${(paidCount / SHARES.length) * 100}%` }]} />
+          </View>
         </View>
-
-        <View style={styles.guarantee}>
-          <Ionicons name="shield-checkmark-outline" size={16} color="#A5D6A7" />
-          <Text style={styles.guaranteeText}>{t('home.plan.guarantee')}</Text>
-        </View>
-
-        <TouchableOpacity style={styles.cta} onPress={onPress} activeOpacity={0.85} accessibilityRole="button">
-          <Text style={styles.ctaText}>{t('home.plan.cta')}</Text>
-          <Ionicons name="arrow-forward" size={16} color="#14301A" />
-        </TouchableOpacity>
+        {SHARES.map((s, i) => (
+          <View key={s.name} style={[styles.row, styles.share, i === 0 && { borderTopWidth: 0 }]}>
+            <Text style={styles.name}>{s.name}</Text>
+            <Text style={styles.muted}>{fcfa(SHARE)}</Text>
+            <Text style={[styles.status, s.paid ? styles.paid : styles.waiting]}>
+              {s.paid ? `${t('home.plan.exPaid')} · ${s.paid}` : t('home.plan.exWaiting')}
+            </Text>
+          </View>
+        ))}
       </View>
+      <Text style={styles.caption}>{t('home.plan.exCaption')}</Text>
+
+      <TouchableOpacity onPress={onPress} accessibilityRole="button" style={styles.ctaWrap}>
+        <Text style={styles.cta}>{t('home.plan.cta')}</Text>
+      </TouchableOpacity>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { paddingHorizontal: HOME_EXPLORE_HORIZONTAL_GUTTER, paddingVertical: 16 },
-  card: { backgroundColor: '#14301A', borderRadius: 14, padding: 20, overflow: 'hidden' },
-  glow: {
-    position: 'absolute', right: -60, top: -60, width: 180, height: 180, borderRadius: 90,
-    backgroundColor: 'rgba(46,125,50,0.45)',
+  wrap: { paddingHorizontal: HOME_EXPLORE_HORIZONTAL_GUTTER, paddingVertical: 24 },
+  title: { fontSize: 22, lineHeight: 27, fontWeight: '800', color: '#0f172a' },
+  desc: { fontSize: 15, lineHeight: 22, color: '#475569', marginTop: 10 },
+  refund: { fontSize: 13, lineHeight: 19, color: '#64748b', marginTop: 8 },
+  card: {
+    marginTop: 18, backgroundColor: '#fff', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 6,
+    shadowColor: '#0f172a', shadowOpacity: 0.08, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 2,
   },
-  kicker: {
-    flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start',
-    backgroundColor: 'rgba(255,255,255,0.1)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 4,
-  },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#A5D6A7' },
-  kickerText: { color: '#A5D6A7', fontSize: 11, fontWeight: '800', letterSpacing: 1.2 },
-  title: { color: '#fff', fontSize: 24, fontWeight: '800', lineHeight: 29, marginTop: 12 },
-  desc: { color: 'rgba(255,255,255,0.82)', fontSize: 14, lineHeight: 20, marginTop: 8 },
-  steps: { gap: 8, marginTop: 16 },
-  step: {
-    flexDirection: 'row', gap: 12, padding: 12, borderRadius: 8,
-    backgroundColor: 'rgba(255,255,255,0.07)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
-  },
-  num: { width: 28, height: 28, borderRadius: 6, backgroundColor: '#2E7D32', alignItems: 'center', justifyContent: 'center' },
-  numText: { color: '#fff', fontWeight: '800', fontSize: 13 },
-  stepHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  stepTitle: { color: '#fff', fontWeight: '700', fontSize: 14 },
-  stepDesc: { color: 'rgba(255,255,255,0.7)', fontSize: 12, lineHeight: 17, marginTop: 2 },
-  guarantee: { flexDirection: 'row', gap: 8, marginTop: 14 },
-  guaranteeText: { flex: 1, color: 'rgba(255,255,255,0.72)', fontSize: 12, lineHeight: 17 },
-  cta: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    backgroundColor: '#fff', borderRadius: 8, paddingVertical: 12, marginTop: 16,
-  },
-  ctaText: { color: '#14301A', fontWeight: '700', fontSize: 15 },
+  head: { flexDirection: 'row', gap: 12, padding: 14, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  photo: { width: 52, height: 52 },
+  small: { fontSize: 12, color: '#64748b' },
+  cardTitle: { fontSize: 15, fontWeight: '700', color: '#0f172a', marginVertical: 1 },
+  progressBox: { paddingHorizontal: 14, paddingTop: 14, paddingBottom: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  collected: { fontSize: 14, fontWeight: '700', color: '#0f172a' },
+  muted: { fontSize: 13, color: '#64748b' },
+  track: { height: 6, backgroundColor: '#f1f5f9', marginTop: 8 },
+  fill: { height: 6, backgroundColor: '#2E7D32' },
+  share: { marginHorizontal: 14, paddingVertical: 10, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
+  name: { fontSize: 14, color: '#1e293b', width: 64 },
+  status: { fontSize: 13, width: 96, textAlign: 'right' },
+  paid: { color: '#2E7D32' },
+  waiting: { color: '#94a3b8' },
+  caption: { fontSize: 12, color: '#94a3b8', textAlign: 'center', marginTop: 10 },
+  ctaWrap: { alignSelf: 'flex-start', marginTop: 16, borderBottomWidth: 1, borderBottomColor: '#cbd5e1', paddingBottom: 3 },
+  cta: { fontSize: 15, fontWeight: '700', color: '#0f172a' },
 });
