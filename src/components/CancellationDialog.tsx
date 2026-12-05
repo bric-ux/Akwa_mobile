@@ -326,10 +326,16 @@ const CancellationDialog: React.FC<CancellationDialogProps> = ({
       ? cashCommissionMeta.amountDue
       : 0;
   const finalRefundAmount = Math.max(0, (refundAmount ?? 0) - commissionDeductUi);
-  /** Avant arrivée : espèces/virement pas encore remis à l’hôte → aucun remboursement à traiter (0 FCFA). */
-  const displayRefundAmount =
-    !guestPaidPlatformUi && !isPending && !hostAlreadyReceivedGuestCash ? 0 : finalRefundAmount;
-  const finalPenaltyAmount = Math.max(0, booking.total_price - displayRefundAmount);
+  /**
+   * Espèces / virement : tant que l'argent n'a pas été remis à l'hôte (demande en attente ou avant
+   * l'arrivée), le voyageur n'a rien payé → ni remboursement ni montant retenu.
+   */
+  const nothingPaidYet = !guestPaidPlatformUi && (isPending || !hostAlreadyReceivedGuestCash);
+  const displayRefundAmount = nothingPaidYet ? 0 : finalRefundAmount;
+  const finalPenaltyAmount = nothingPaidYet ? 0 : Math.max(0, booking.total_price - displayRefundAmount);
+  /** Le détail (nuits consommées + frais + commission) n'est affiché que s'il fait exactement le total retenu. */
+  const penaltyItemsMatch =
+    Math.abs(consumedNightsAmount + cancellationFeeAmount + commissionDeductUi - finalPenaltyAmount) <= 1;
 
   return (
     <Modal
@@ -385,7 +391,17 @@ const CancellationDialog: React.FC<CancellationDialogProps> = ({
             )}
 
             {/* Alerte de remboursement */}
-            {isPending ? (
+            {nothingPaidYet ? (
+              <View style={[styles.alert, styles.alertSuccess]}>
+                <Ionicons name="cash-outline" size={20} color="#4CAF50" />
+                <View style={styles.alertContent}>
+                  <Text style={styles.alertTitle}>Aucun paiement effectué</Text>
+                  <Text style={styles.alertText}>
+                    Paiement prévu en espèces ou par virement à l'arrivée : vous n'avez encore rien payé. L'annulation est sans frais et sans remboursement.
+                  </Text>
+                </View>
+              </View>
+            ) : isPending ? (
               <View style={[styles.alert, styles.alertInfo]}>
                 <Ionicons name="time-outline" size={20} color="#2196F3" />
                 <View style={styles.alertContent}>
@@ -434,9 +450,15 @@ const CancellationDialog: React.FC<CancellationDialogProps> = ({
                 <Text style={styles.financialLabel}>Prix total de la réservation :</Text>
                 <Text style={styles.financialValue}>{formatPrice(booking.total_price)}</Text>
               </View>
+              {nothingPaidYet && (
+                <View style={styles.financialRow}>
+                  <Text style={styles.financialLabel}>Déjà payé :</Text>
+                  <Text style={styles.financialValue}>{formatPrice(0)}</Text>
+                </View>
+              )}
               
               {finalPenaltyAmount > 0 && (
-                (consumedNightsAmount > 0 || cancellationFeeAmount > 0) ? (
+                penaltyItemsMatch && (consumedNightsAmount > 0 || cancellationFeeAmount > 0 || commissionDeductUi > 0) ? (
                   <>
                     {consumedNightsAmount > 0 && (
                       <View style={styles.financialRow}>
@@ -458,11 +480,21 @@ const CancellationDialog: React.FC<CancellationDialogProps> = ({
                         </Text>
                       </View>
                     )}
+                    {commissionDeductUi > 0 && (
+                      <View style={styles.financialRow}>
+                        <Text style={[styles.financialLabel, styles.penaltyLabel]}>
+                          Commission AkwaHome déjà réglée :
+                        </Text>
+                        <Text style={[styles.financialValue, styles.penaltyValue]}>
+                          -{formatPrice(commissionDeductUi)}
+                        </Text>
+                      </View>
+                    )}
                   </>
                 ) : (
                   <View style={styles.financialRow}>
                     <Text style={[styles.financialLabel, styles.penaltyLabel]}>
-                      Nuit(s) consommée(s) + Frais d'annulation :
+                      Montant non remboursé :
                     </Text>
                     <Text style={[styles.financialValue, styles.penaltyValue]}>
                       -{formatPrice(finalPenaltyAmount)}
@@ -478,7 +510,7 @@ const CancellationDialog: React.FC<CancellationDialogProps> = ({
             </View>
 
             {/* Détail transparent du calcul */}
-            {cancellationInfo.breakdown && (
+            {cancellationInfo.breakdown && !nothingPaidYet && (
               <View style={styles.breakdownSection}>
                 <Text style={styles.breakdownTitle}>Détail du calcul</Text>
                 <View style={styles.breakdownContent}>
@@ -515,7 +547,7 @@ const CancellationDialog: React.FC<CancellationDialogProps> = ({
               </View>
             )}
 
-            {cancellationInfo.refundTransparencyLines && cancellationInfo.refundTransparencyLines.length > 0 && (
+            {!nothingPaidYet && cancellationInfo.refundTransparencyLines && cancellationInfo.refundTransparencyLines.length > 0 && (
               <View style={styles.breakdownSection}>
                 <Text style={styles.breakdownTitle}>Comment le montant remboursé est obtenu</Text>
                 <Text style={styles.breakdownSubtitle}>
@@ -528,6 +560,18 @@ const CancellationDialog: React.FC<CancellationDialogProps> = ({
                       <Text style={[styles.breakdownValue, { flex: 1.2, textAlign: 'right' }]}>{line.value}</Text>
                     </View>
                   ))}
+                  {commissionDeductUi > 0 && (
+                    <>
+                      <View style={styles.breakdownRow}>
+                        <Text style={styles.breakdownLabel}>Commission AkwaHome déjà réglée (déduite)</Text>
+                        <Text style={[styles.breakdownValue, { flex: 1.2, textAlign: 'right' }]}>-{formatPrice(commissionDeductUi)}</Text>
+                      </View>
+                      <View style={styles.breakdownRow}>
+                        <Text style={styles.breakdownLabel}>Remboursement final</Text>
+                        <Text style={[styles.breakdownValue, { flex: 1.2, textAlign: 'right' }]}>{formatPrice(displayRefundAmount)}</Text>
+                      </View>
+                    </>
+                  )}
                 </View>
               </View>
             )}
@@ -548,18 +592,6 @@ const CancellationDialog: React.FC<CancellationDialogProps> = ({
                 </View>
               </View>
             )}
-            {!guestPaidPlatformUi && !isPending && !hostAlreadyReceivedGuestCash && finalRefundAmount > 0 && (
-              <View style={[styles.alert, styles.alertInfo]}>
-                <Ionicons name="cash-outline" size={20} color="#1565c0" />
-                <View style={styles.alertContent}>
-                  <Text style={styles.alertTitle}>Espèces / virement à l’arrivée</Text>
-                  <Text style={styles.alertText}>
-                    Vous n’avez en principe pas encore remis l’argent à l’hôte. Aucun remboursement n’est à traiter de ce côté ; l’annulation est enregistrée sans flux d’espèces.
-                  </Text>
-                </View>
-              </View>
-            )}
-
             {/* Description de la politique - utilise la politique réelle de la propriété */}
             <View style={styles.policySection}>
               <Text style={styles.policyTitle}>Politique d'annulation</Text>

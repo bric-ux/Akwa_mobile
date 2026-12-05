@@ -204,6 +204,7 @@ export const useBookingCancellation = () => {
               refundAmount = Math.round(0.5 * remainingNightsAmount);
               break;
             case 'strict':
+            case 'non_refundable':
               refundAmount = 0;
               break;
             default:
@@ -515,19 +516,20 @@ export const useBookingCancellation = () => {
           guestRefund = Math.max(0, guestRefund - commAmt);
         }
       }
-      // Espèces / virement : l’argent est remis à l’hôte à l’arrivée — avant le check-in, aucun remboursement à traiter.
-      if (
+      // Espèces / virement : l’argent est remis à l’hôte à l’arrivée. Demande en attente ou avant le
+      // check-in : le voyageur n’a rien payé → ni remboursement, ni montant retenu (pénalité 0).
+      const nothingPaidYet =
         !guestPaidPlatformPre &&
-        pmPre &&
-        status !== 'pending' &&
-        !hostHasReceivedGuestCashProperty({
-          check_in_date: checkInDate,
-          payment_method: pmPre,
-        })
-      ) {
+        !!pmPre &&
+        (status === 'pending' ||
+          !hostHasReceivedGuestCashProperty({
+            check_in_date: checkInDate,
+            payment_method: pmPre,
+          }));
+      if (nothingPaidYet) {
         guestRefund = 0;
       }
-      const penaltyAmount = Math.max(0, bookingTotalForCancel - guestRefund);
+      const penaltyAmount = nothingPaidYet ? 0 : Math.max(0, bookingTotalForCancel - guestRefund);
 
       // Mettre à jour la réservation
       const { data, error } = await supabase
