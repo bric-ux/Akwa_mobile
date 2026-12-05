@@ -24,6 +24,7 @@ import MessagingScreen from '../screens/MessagingScreen';
 import PropertyDetailsScreen from '../screens/PropertyDetailsScreen';
 import BookingScreen from '../screens/BookingScreen';
 import MyBookingsScreen from '../screens/MyBookingsScreen';
+import GroupPaymentScreen from '../screens/GroupPaymentScreen';
 import PropertyBookingDetailsScreen from '../screens/PropertyBookingDetailsScreen';
 import VehicleBookingDetailsScreen from '../screens/VehicleBookingDetailsScreen';
 import ProfileScreen from '../screens/ProfileScreen';
@@ -1055,6 +1056,11 @@ const AppNavigator = () => {
             title: 'Mes réservations',
             headerShown: false 
           }}
+        />
+        <Stack.Screen
+          name="GroupPayment"
+          component={GroupPaymentScreen}
+          options={{ title: 'Cagnotte', headerShown: false }}
         />
         <Stack.Screen 
           name="MyGuestReviews" 

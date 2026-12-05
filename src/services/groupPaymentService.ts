@@ -1,0 +1,128 @@
+/**
+ * Payer à plusieurs (cagnotte Wave) — appels à l'edge function group-payment (même serveur que le site).
+ */
+import { supabase } from './supabase';
+import { getWebAppOrigin } from '../utils/shareListingLink';
+
+export type GroupShareInput = { label: string; amount: number };
+
+export type GroupShare = {
+  id: string;
+  label: string | null;
+  amount: number;
+  is_organizer: boolean;
+  status: 'pending' | 'paid';
+  paid_by: string | null;
+};
+
+export type GroupPayment = {
+  code: string;
+  status: string;
+  status_reason: string | null;
+  deadline: string;
+  check_in_date: string;
+  check_out_date: string;
+  guests_count: number;
+  total_price: number;
+  paid_total: number;
+  is_organizer: boolean;
+  booking_id: string | null;
+  organizer_first_name: string;
+  property: { id: string; title: string; city: string; photo: string | null };
+  shares: GroupShare[];
+  just_paid: string | null;
+};
+
+export const GROUP_MIN_SHARE = 5000;
+export const GROUP_MAX_SHARES = 10;
+
+export const groupPaymentLink = (code: string) => `${getWebAppOrigin()}/payer/${code}`;
+
+async function callGroup<T = any>(body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke('group-payment', { body });
+  if (error) {
+    let message: string | null = null;
+    try {
+      const ctx = (error as { context?: { json?: () => Promise<{ error?: string }> } }).context;
+      if (ctx?.json) message = (await ctx.json())?.error ?? null;
+    } catch {
+      message = null;
+    }
+    throw new Error(message || 'Une erreur est survenue. Réessayez.');
+  }
+  if ((data as { error?: string })?.error) throw new Error((data as { error: string }).error);
+  return data as T;
+}
+
+export function createGroupPayment(booking: Record<string, unknown>, shares: GroupShareInput[]) {
+  return callGroup<{ wave_launch_url: string; code: string; link: string; deadline: string }>({
+    action: 'create',
+    booking,
+    shares,
+  });
+}
+
+export function getGroupPayment(code: string) {
+  return callGroup<GroupPayment>({ action: 'get', code });
+}
+
+export function payGroupShare(code: string, shareId: string, payerName: string, payerPhone: string) {
+  return callGroup<{ wave_launch_url: string }>({
+    action: 'pay',
+    code,
+    share_id: shareId,
+    payer_name: payerName,
+    payer_phone: payerPhone,
+  });
+}
+
+export function payGroupRemaining(code: string) {
+  return callGroup<{ wave_launch_url: string }>({ action: 'pay', code, remaining: true });
+}
+
+export function cancelGroupPayment(code: string) {
+  return callGroup<{ success: boolean }>({ action: 'cancel', code });
+}
+
+/** Cagnottes en cours de l'utilisateur (lecture directe, RLS : organisateur). */
+export async function listMyOpenGroupPayments(userId: string) {
+  const { data } = await supabase
+    .from('group_payments')
+    .select('code, status, deadline, total_price, check_in_date, check_out_date, properties(title)')
+    .eq('organizer_id', userId)
+    .in('status', ['collecting', 'complete', 'booking'])
+    .order('created_at', { ascending: false });
+  return (data || []) as Array<{
+    code: string;
+    status: string;
+    deadline: string;
+    total_price: number;
+    check_in_date: string;
+    check_out_date: string;
+    properties: { title?: string } | null;
+  }>;
+}
+
+/** Parts égales ; l'arrondi va sur la part de l'organisateur (la première). */
+export function equalShares(total: number, count: number, previous: GroupShareInput[] = []): GroupShareInput[] {
+  const n = Math.max(2, Math.min(GROUP_MAX_SHARES, count));
+  const base = Math.floor(total / n);
+  return Array.from({ length: n }, (_, i) => ({
+    label: previous[i]?.label ?? (i === 0 ? 'Moi' : ''),
+    amount: i === 0 ? total - base * (n - 1) : base,
+  }));
+}
+
+export function groupSharesError(total: number, shares: GroupShareInput[]): string | null {
+  if (shares.length < 2) return 'Il faut au moins 2 participants.';
+  if (shares.some((s) => !(s.amount >= GROUP_MIN_SHARE))) {
+    return `Chaque part doit être d'au moins ${GROUP_MIN_SHARE.toLocaleString('fr-FR')} FCFA.`;
+  }
+  const diff = Math.round(total - shares.reduce((a, s) => a + (Number(s.amount) || 0), 0));
+  if (diff !== 0) {
+    return diff > 0
+      ? `Il reste ${diff.toLocaleString('fr-FR')} FCFA à répartir.`
+      : `Les parts dépassent le total de ${(-diff).toLocaleString('fr-FR')} FCFA.`;
+  }
+  return null;
+}

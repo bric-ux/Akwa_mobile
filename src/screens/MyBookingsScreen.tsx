@@ -37,6 +37,7 @@ import { useTabNotificationBadges } from '../contexts/TabNotificationBadgesConte
 import { supabase } from '../services/supabase';
 import { HOTEL_COLORS } from '../constants/colors';
 import { useLanguage } from '../contexts/LanguageContext';
+import { listMyOpenGroupPayments } from '../services/groupPaymentService';
 
 type HotelBookingListItem = {
   id: string;
@@ -249,6 +250,16 @@ const MyBookingsScreen: React.FC = () => {
   };
 
   // Charger les réservations quand l'écran devient actif
+  // Cagnottes « payer à plusieurs » en cours (organisateur).
+  const [openGroups, setOpenGroups] = useState<Awaited<ReturnType<typeof listMyOpenGroupPayments>>>([]);
+  useFocusEffect(
+    React.useCallback(() => {
+      if (user?.id) {
+        listMyOpenGroupPayments(user.id).then(setOpenGroups).catch(() => setOpenGroups([]));
+      }
+    }, [user?.id])
+  );
+
   useFocusEffect(
     React.useCallback(() => {
       if (user) {
@@ -856,6 +867,25 @@ const MyBookingsScreen: React.FC = () => {
         <View style={styles.placeholder} />
       </View>
 
+      {openGroups.map((g) => (
+        <TouchableOpacity
+          key={g.code}
+          style={styles.groupBanner}
+          onPress={() => (navigation as any).navigate('GroupPayment', { code: g.code })}
+        >
+          <Ionicons name="people" size={20} color="#2E7D32" />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.groupBannerTitle} numberOfLines={1}>
+              Cagnotte en cours · {g.properties?.title || 'Logement'}
+            </Text>
+            <Text style={styles.groupBannerText}>
+              {g.status === 'collecting' ? 'Suivre les paiements et relancer vos amis' : 'Création de la réservation…'}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="#666" />
+        </TouchableOpacity>
+      ))}
+
       {/* Onglets */}
       <View style={styles.tabsContainer}>
         <TouchableOpacity
@@ -1052,6 +1082,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 20,
   },
+  groupBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginHorizontal: 16,
+    marginTop: 10,
+    padding: 12,
+    borderRadius: 10,
+    backgroundColor: '#e8f5e9',
+    borderWidth: 1,
+    borderColor: '#c8e6c9',
+  },
+  groupBannerTitle: { fontSize: 14, fontWeight: '700', color: '#1b5e20' },
+  groupBannerText: { fontSize: 12, color: '#2e7d32', marginTop: 2 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',

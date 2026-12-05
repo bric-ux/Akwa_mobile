@@ -6,6 +6,8 @@
 export const FEATURE_FLAG_KEYS = {
   monthlyRental: 'monthly_rental',
   hotel: 'hotel',
+  /** Payer à plusieurs (cagnotte Wave) — admins toujours, autres selon le flag. */
+  groupPayment: 'group_payment',
 } as const;
 
 export type FeatureFlagKey =
@@ -15,6 +17,7 @@ export type FeatureFlagKey =
 export const FEATURE_FLAG_DEFAULTS: Record<FeatureFlagKey, boolean> = {
   monthly_rental: false,
   hotel: false,
+  group_payment: false,
 };
 
 /**
@@ -30,6 +33,7 @@ export function applyExperimentalProductGate(
       ...flags,
       monthly_rental: true,
       hotel: true,
+      group_payment: true,
     };
   }
   return { ...flags };

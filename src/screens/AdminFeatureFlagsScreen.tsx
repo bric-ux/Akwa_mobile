@@ -39,6 +39,12 @@ const FLAG_META: FlagMeta[] = [
     description:
       'Si activé : tous les utilisateurs peuvent publier et voir le catalogue hôtels.',
   },
+  {
+    key: FEATURE_FLAG_KEYS.groupPayment,
+    label: 'Payer à plusieurs',
+    description:
+      'Si activé : tous les voyageurs peuvent réserver un logement avec une cagnotte Wave entre amis (sinon : admins seulement).',
+  },
 ];
 
 export default function AdminFeatureFlagsScreen() {

@@ -203,6 +203,10 @@ export function FeatureFlagsProvider({ children }: { children: ReactNode }) {
         label: 'Hôtels',
         description: 'Publication et catalogue hôtels.',
       },
+      group_payment: {
+        label: 'Payer à plusieurs',
+        description: 'Cagnotte Wave entre amis pour réserver un logement.',
+      },
     };
     const meta = defaults[key];
 

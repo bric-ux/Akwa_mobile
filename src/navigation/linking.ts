@@ -102,6 +102,10 @@ export const appLinking: LinkingOptions<RootStackParamList> = {
           propertyId: (propertyId: string) => decodeURIComponent(propertyId),
         },
       },
+      GroupPayment: {
+        path: 'payer/:code',
+        parse: { code: (code: string) => decodeURIComponent(code).toUpperCase() },
+      },
       VehicleDetails: {
         path: 'vehicles/:vehicleId',
         parse: {

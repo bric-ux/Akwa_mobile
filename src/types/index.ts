@@ -244,6 +244,7 @@ export interface SearchFilters {
 // Types de navigation
 export type RootStackParamList = {
   Home: undefined;
+  GroupPayment: { code: string };
   HostSpace: { screen?: keyof HostTabParamList } | undefined; // Navigation hôte avec onglets
   VehicleOwnerSpace: { screen?: keyof VehicleOwnerTabParamList } | undefined; // Navigation propriétaire de véhicule avec onglets
   MonthlyRentalOwnerSpace: { screen?: keyof MonthlyRentalTabParamList } | undefined; // Mode bail longue durée (gérer annonces + candidatures)

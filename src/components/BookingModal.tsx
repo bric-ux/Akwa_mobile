@@ -34,6 +34,16 @@ import { promoErrorMessage, quotePromo, reservePromo } from '../services/promoCo
 import { useSearchDatesContext } from '../contexts/SearchDatesContext';
 import { useCurrency } from '../hooks/useCurrency';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useNavigation } from '@react-navigation/native';
+import { useFeatureFlags } from '../contexts/FeatureFlagsContext';
+import GroupSharesEditor from './GroupSharesEditor';
+import {
+  GROUP_MIN_SHARE,
+  createGroupPayment,
+  equalShares,
+  groupSharesError,
+  type GroupShareInput,
+} from '../services/groupPaymentService';
 
 interface BookingModalProps {
   visible: boolean;
@@ -75,6 +85,11 @@ const BookingModal: React.FC<BookingModalProps> = ({
   const [showCalendar, setShowCalendar] = useState(false);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<'card' | 'wave' | 'cash' | null>(null);
   const [paymentPlan, setPaymentPlan] = useState<'full' | 'split'>('full');
+  /** Payer à plusieurs (cagnotte Wave). */
+  const [payTogether, setPayTogether] = useState(false);
+  const [groupShares, setGroupShares] = useState<GroupShareInput[]>([]);
+  const navigation = useNavigation<any>();
+  const { flags: featureFlags } = useFeatureFlags();
   const [effectivePrice, setEffectivePrice] = useState<number | null>(null);
   const [loadingPrice, setLoadingPrice] = useState(false);
   const [voucherCode, setVoucherCode] = useState('');
@@ -624,6 +639,60 @@ const BookingModal: React.FC<BookingModalProps> = ({
       originalTotal,
       finalTotal: pricing.finalTotal
     });
+
+    // Payer à plusieurs : cagnotte créée par le serveur, l'organisateur paie sa part sur Wave.
+    if (payTogether) {
+      if (identityLoading) {
+        Alert.alert(t('booking.identityChecking'), t('booking.identityCheckingDesc'));
+        return;
+      }
+      if (!hasUploadedIdentity) {
+        Alert.alert(t('booking.identityRequired'), t('booking.identityRequiredDesc'), [{ text: t('common.ok') }]);
+        return;
+      }
+      if (!isVerified && verificationStatus !== 'pending') {
+        Alert.alert(t('booking.identityPendingTitle'), t('booking.identityPendingDesc'), [{ text: t('common.ok') }]);
+        return;
+      }
+      if (voucherDiscount?.valid) {
+        Alert.alert(
+          'Code promo non disponible',
+          "Les codes promo et bons ne s'appliquent pas à une cagnotte. Retirez-le pour continuer.",
+        );
+        return;
+      }
+      const shareError = groupSharesError(pricing.finalTotal, groupShares);
+      if (shareError) {
+        Alert.alert('Parts à corriger', shareError);
+        return;
+      }
+      try {
+        setOpeningStripe(true);
+        const res = await createGroupPayment(
+          {
+            propertyId: property.id,
+            checkInDate: formatDateForAPI(checkIn!),
+            checkOutDate: formatDateForAPI(checkOut!),
+            guestsCount: totalGuests,
+            adultsCount: adults,
+            childrenCount: children,
+            infantsCount: infants,
+            totalPrice: pricing.finalTotal,
+            discountAmount: totalDiscountAmount,
+            messageToHost: message.trim() || undefined,
+          },
+          groupShares,
+        );
+        setOpeningStripe(false);
+        onClose();
+        navigation.navigate('GroupPayment', { code: res.code });
+        await openWavePayment(res.wave_launch_url);
+      } catch (groupErr) {
+        setOpeningStripe(false);
+        Alert.alert('Cagnotte', groupErr instanceof Error ? groupErr.message : 'Impossible de créer la cagnotte.');
+      }
+      return;
+    }
 
     // Paiement par carte ou Wave (résidence) : pas de résa en base avant paiement → checkout session puis redirection
     if (selectedPaymentMethod === 'card') {
@@ -1235,6 +1304,30 @@ const BookingModal: React.FC<BookingModalProps> = ({
     ? splitCardChargeAmount
     : fullCardChargeAmount;
   const canPayByCard = true; // Carte acceptée en CFA (XOF) et en EUR
+  /** Cagnotte : Wave en FCFA, au moins 2 parts de 5 000 FCFA, interrupteur group_payment. */
+  const canPayTogether =
+    !!featureFlags.group_payment && currency === 'XOF' && nights > 0 && finalTotal >= 2 * GROUP_MIN_SHARE;
+
+  // Si le total change (dates, voyageurs), on repart sur des parts égales.
+  useEffect(() => {
+    if (!payTogether) return;
+    if (!canPayTogether) {
+      setPayTogether(false);
+      setSelectedPaymentMethod(null);
+      return;
+    }
+    setGroupShares((prev) =>
+      Math.round(prev.reduce((a, x) => a + x.amount, 0)) === Math.round(finalTotal)
+        ? prev
+        : equalShares(finalTotal, prev.length || 2, prev),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finalTotal, payTogether, canPayTogether]);
+
+  // Fermeture de la fenêtre : on repart sans cagnotte.
+  useEffect(() => {
+    if (!visible) setPayTogether(false);
+  }, [visible]);
 
   if (showCardPaymentSuccess) {
     return (
@@ -1437,7 +1530,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
           </View>
 
           {/* Plan de paiement - Affiché uniquement si le bien autorise le paiement partiel (pas si null/non renseigné) */}
-          {checkIn && checkOut && nights > 0 && property.allow_partial_payment === true && (
+          {checkIn && checkOut && nights > 0 && property.allow_partial_payment === true && !payTogether && (
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>{t('booking.paymentPlan')}</Text>
               <View style={styles.paymentPlanContainer}>
@@ -1577,8 +1670,46 @@ const BookingModal: React.FC<BookingModalProps> = ({
             </View>
           )}
 
+          {/* Payer à plusieurs (cagnotte Wave) */}
+          {canPayTogether && !isPendingStripe && (
+            <View style={styles.section}>
+              <TouchableOpacity
+                style={[styles.paymentPlanOption, payTogether && styles.paymentPlanSelected]}
+                onPress={() => {
+                  if (payTogether) {
+                    setPayTogether(false);
+                    setSelectedPaymentMethod(null);
+                    return;
+                  }
+                  setPayTogether(true);
+                  setPaymentPlan('full');
+                  setSelectedPaymentMethod('wave');
+                  setGroupShares((prev) => (prev.length ? equalShares(finalTotal, prev.length, prev) : equalShares(finalTotal, 2)));
+                }}
+              >
+                <View style={styles.paymentPlanContent}>
+                  <Ionicons name="people-outline" size={24} color={payTogether ? '#2E7D32' : '#666'} />
+                  <View style={styles.paymentPlanInfo}>
+                    <Text style={[styles.paymentPlanTitle, payTogether && styles.paymentPlanTitleSelected]}>
+                      Payer à plusieurs
+                    </Text>
+                    <Text style={styles.paymentPlanDescription}>Chacun paie sa part avec Wave</Text>
+                  </View>
+                  <Ionicons
+                    name={payTogether ? 'checkmark-circle' : 'ellipse-outline'}
+                    size={20}
+                    color={payTogether ? '#2E7D32' : '#bbb'}
+                  />
+                </View>
+              </TouchableOpacity>
+              {payTogether && (
+                <GroupSharesEditor total={finalTotal} shares={groupShares} onChange={setGroupShares} />
+              )}
+            </View>
+          )}
+
           {/* Méthode de paiement - Affiché avant le résumé */}
-          {checkIn && checkOut && nights > 0 && (
+          {checkIn && checkOut && nights > 0 && !payTogether && (
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>{t('booking.paymentMethod')}</Text>
               <Text style={styles.paymentMethodHint}>{t('booking.clickToChoosePayment')}</Text>
@@ -1790,6 +1921,8 @@ const BookingModal: React.FC<BookingModalProps> = ({
                       ? (selectedPaymentMethod === 'wave' ? t('booking.openingWave') : t('booking.openingStripe'))
                     : isPendingStripe
                       ? (property.auto_booking ? t('booking.paymentPendingEllipsis') : t('booking.awaitingAcceptanceEllipsis'))
+                    : payTogether
+                      ? `Payer ma part · ${formatPayment(groupShares[0]?.amount ?? 0)}`
                     : selectedPaymentMethod === 'card'
                       ? property.auto_booking
                         ? t('booking.payAndConfirm')
