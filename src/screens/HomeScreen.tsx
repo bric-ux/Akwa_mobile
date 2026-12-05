@@ -15,6 +15,8 @@ import ImageCarousel from '../components/ImageCarousel';
 import HomeCategoryPills from '../components/home/HomeCategoryPills';
 import HomeStayTypeShelves from '../components/home/HomeStayTypeShelves';
 import ZipDailyCard from '../components/zip/ZipDailyCard';
+import HomeGroupPlanBanner from '../components/home/HomeGroupPlanBanner';
+import { useFeatureFlags } from '../contexts/FeatureFlagsContext';
 import MatchPredictionBanner from '../components/MatchPredictionBanner';
 import TeddyExploreFab from '../components/TeddyExploreFab';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -74,6 +76,8 @@ const HomeScreen: React.FC = () => {
   const [carouselBannerVisible, setCarouselBannerVisible] = useState(true);
   const carouselBannerVisibleRef = useRef(true);
   const [showDeferredHeaderContent, setShowDeferredHeaderContent] = useState(false);
+  const { flags: featureFlags } = useFeatureFlags();
+  const groupPaymentEnabled = !!featureFlags.group_payment;
 
   useEffect(() => {
     const task = runAfterInteractions(() => {
@@ -291,6 +295,9 @@ const HomeScreen: React.FC = () => {
   const listFooter = useMemo(
     () => (
       <>
+        {/* Payer à plusieurs / Le Plan : la fonctionnalité qui nous distingue */}
+        {groupPaymentEnabled ? <HomeGroupPlanBanner onPress={handleSearchPress} /> : null}
+
         {showDeferredHeaderContent ? (
           <>
             <MatchPredictionBanner />
@@ -399,7 +406,7 @@ const HomeScreen: React.FC = () => {
         </View>
       </>
     ),
-    [navigation, openKeyboxWhatsApp, bottomServiceCardSize, windowWidth, homeShelfRefreshKey, t, showDeferredHeaderContent],
+    [navigation, openKeyboxWhatsApp, bottomServiceCardSize, windowWidth, homeShelfRefreshKey, t, showDeferredHeaderContent, groupPaymentEnabled, handleSearchPress],
   );
   const scrollContentStyle = useMemo(
     () => [styles.scrollContent, { paddingBottom: BOTTOM_NAV_GAP }],
