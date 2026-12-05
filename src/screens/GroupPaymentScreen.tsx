@@ -23,6 +23,8 @@ import {
   groupPaymentLink,
   payGroupRemaining,
   payGroupShare,
+  paymentUrl,
+  type GroupPayMethod,
   type GroupPayment,
   type GroupShare,
 } from '../services/groupPaymentService';
@@ -40,12 +42,38 @@ function remainingLabel(deadline: string, now: number) {
   return h > 0 ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`;
 }
 
+function MethodPicker({ value, onChange }: { value: GroupPayMethod; onChange: (m: GroupPayMethod) => void }) {
+  return (
+    <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+      {(['wave', 'card'] as const).map((m) => (
+        <TouchableOpacity
+          key={m}
+          onPress={() => onChange(m)}
+          style={{
+            flex: 1,
+            borderWidth: 1,
+            borderColor: value === m ? '#2E7D32' : '#ddd',
+            borderRadius: 8,
+            paddingVertical: 10,
+            alignItems: 'center',
+          }}
+        >
+          <Text style={{ fontWeight: value === m ? '700' : '500', color: value === m ? '#111' : '#666' }}>
+            {m === 'wave' ? 'Wave' : 'Carte bancaire'}
+          </Text>
+        </TouchableOpacity>
+      ))}
+    </View>
+  );
+}
+
 export default function GroupPaymentScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const code = String(route.params?.code ?? '').toUpperCase();
   const [group, setGroup] = useState<GroupPayment | null>(null);
   const [loading, setLoading] = useState(true);
+  const [payMethod, setPayMethod] = useState<GroupPayMethod>('wave');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
@@ -94,14 +122,18 @@ export default function GroupPaymentScreen() {
 
   const link = groupPaymentLink(code);
   const collecting = group?.status === 'collecting';
+  const isVehicle = group?.booking_type === 'vehicle';
   const pct = group ? Math.min(100, Math.round((group.paid_total / group.total_price) * 100)) : 0;
   const remaining = group ? Math.max(0, group.total_price - group.paid_total) : 0;
 
-  const openWave = async (fn: () => Promise<{ wave_launch_url: string }>) => {
+  const openWave = async (fn: () => Promise<{ url?: string; wave_launch_url?: string; method?: GroupPayMethod }>) => {
     setBusy(true);
     try {
-      const { wave_launch_url } = await fn();
-      await openWavePayment(wave_launch_url);
+      const res = await fn();
+      const url = paymentUrl(res);
+      if (!url) throw new Error('Paiement indisponible.');
+      if (res.method === 'card') await Linking.openURL(url);
+      else await openWavePayment(url);
     } catch (e) {
       Alert.alert('Paiement', (e as Error).message);
     } finally {
@@ -113,7 +145,7 @@ export default function GroupPaymentScreen() {
     if (!group) return;
     try {
       await Share.share({
-        message: `On réserve « ${group.property.title} » du ${fmtDate(group.check_in_date)} au ${fmtDate(group.check_out_date)} ! Paie ta part avec Wave ici 👉 ${link}`,
+        message: `On ${isVehicle ? 'loue' : 'réserve'} « ${group.property.title} » du ${fmtDate(group.check_in_date)} au ${fmtDate(group.check_out_date)} ! Paie ta part (Wave ou carte) ici 👉 ${link}`,
       });
     } catch {
       /* partage annulé */
@@ -122,7 +154,7 @@ export default function GroupPaymentScreen() {
 
   const shareWhatsApp = async () => {
     if (!group) return;
-    const text = `On réserve « ${group.property.title} » ! Paie ta part avec Wave ici 👉 ${link}`;
+    const text = `On ${isVehicle ? 'loue' : 'réserve'} « ${group.property.title} » ! Paie ta part (Wave ou carte) ici 👉 ${link}`;
     const url = `whatsapp://send?text=${encodeURIComponent(text)}`;
     try {
       if (await Linking.canOpenURL(url)) await Linking.openURL(url);
@@ -133,7 +165,7 @@ export default function GroupPaymentScreen() {
   };
 
   const confirmCancel = () => {
-    Alert.alert('Annuler la cagnotte ?', 'Tous les participants qui ont payé seront remboursés sur Wave.', [
+    Alert.alert('Annuler la cagnotte ?', 'Tous les participants qui ont payé seront remboursés.', [
       { text: 'Non', style: 'cancel' },
       {
         text: 'Oui, annuler',
@@ -170,7 +202,7 @@ export default function GroupPaymentScreen() {
           <View style={{ flex: 1 }}>
             <Text style={styles.bannerTitle}>Cagnotte complète 🎉</Text>
             <Text style={styles.bannerText}>
-              La réservation est faite. Si l'hôte doit l'accepter, il a 24 h pour répondre ; sans accord, chacun est
+              La réservation est faite. Si {isVehicle ? 'le propriétaire' : "l'hôte"} doit l'accepter, il a 24 h pour répondre ; sans accord, chacun est
               remboursé automatiquement.
             </Text>
             {group.is_organizer && (
@@ -190,7 +222,7 @@ export default function GroupPaymentScreen() {
             <Text style={styles.bannerTitle}>Cagnotte fermée</Text>
             <Text style={styles.bannerText}>
               {group.status_reason || "La réservation n'a pas été faite."}{' '}
-              {group.status === 'refunded' ? 'Tous les paiements ont été remboursés.' : 'Chaque participant est remboursé sur Wave.'}
+              {group.status === 'refunded' ? 'Tous les paiements ont été remboursés.' : 'Chaque participant est remboursé (Wave ou carte).'}
             </Text>
           </View>
         </View>
@@ -233,8 +265,9 @@ export default function GroupPaymentScreen() {
               <Text style={styles.title}>{group.property.title}</Text>
               <Text style={styles.muted}>
                 {group.property.city ? `${group.property.city} · ` : ''}
-                {fmtDate(group.check_in_date)} → {fmtDate(group.check_out_date)} · {group.guests_count} voyageur
-                {group.guests_count > 1 ? 's' : ''}
+                {isVehicle
+                  ? `${fmtDate(group.check_in_date)}${group.check_out_date !== group.check_in_date ? ` → ${fmtDate(group.check_out_date)}` : ''} · location`
+                  : `${fmtDate(group.check_in_date)} → ${fmtDate(group.check_out_date)} · ${group.guests_count} voyageur${group.guests_count > 1 ? 's' : ''}`}
               </Text>
             </View>
           </View>
@@ -312,7 +345,7 @@ export default function GroupPaymentScreen() {
                 <TouchableOpacity
                   style={styles.primaryBtn}
                   disabled={busy}
-                  onPress={() => openWave(() => payGroupRemaining(code))}
+                  onPress={() => openWave(() => payGroupRemaining(code, payMethod))}
                 >
                   {busy ? (
                     <ActivityIndicator color="#fff" />
@@ -321,6 +354,7 @@ export default function GroupPaymentScreen() {
                   )}
                 </TouchableOpacity>
               )}
+              {remaining > 0 && <MethodPicker value={payMethod} onChange={setPayMethod} />}
               <TouchableOpacity style={styles.ghostBtn} disabled={busy} onPress={confirmCancel}>
                 <Text style={styles.ghostBtnText}>Annuler la cagnotte</Text>
               </TouchableOpacity>
@@ -328,8 +362,8 @@ export default function GroupPaymentScreen() {
           )}
 
           <Text style={[styles.muted, { marginTop: 16, fontSize: 12 }]}>
-            Paiement sécurisé par Wave. Si la cagnotte n'est pas complète à temps, si elle est annulée ou si l'hôte refuse,
-            chaque participant est remboursé sur son compte Wave.
+            Paiement sécurisé par Wave ou par carte. Si la cagnotte n'est pas complète à temps, si elle est annulée ou si{' '}
+            {isVehicle ? 'le propriétaire' : "l'hôte"} refuse, chaque participant est remboursé sur le moyen utilisé.
           </Text>
         </ScrollView>
       )}
@@ -354,16 +388,17 @@ export default function GroupPaymentScreen() {
               placeholder="07 12 34 56 78"
               placeholderTextColor="#999"
             />
+            <MethodPicker value={payMethod} onChange={setPayMethod} />
             <TouchableOpacity
-              style={[styles.waveBtn, (!payerName.trim() || payerPhone.replace(/\D/g, '').length < 8 || busy) && { opacity: 0.5 }]}
+              style={[styles.waveBtn, payMethod === 'card' && { backgroundColor: '#222' }, (!payerName.trim() || payerPhone.replace(/\D/g, '').length < 8 || busy) && { opacity: 0.5 }]}
               disabled={!payerName.trim() || payerPhone.replace(/\D/g, '').length < 8 || busy}
               onPress={() => {
                 const s = payShare;
                 setPayShare(null);
-                if (s) openWave(() => payGroupShare(code, s.id, payerName.trim(), payerPhone));
+                if (s) openWave(() => payGroupShare(code, s.id, payerName.trim(), payerPhone, payMethod));
               }}
             >
-              <Text style={styles.waveBtnText}>Payer avec Wave</Text>
+              <Text style={styles.waveBtnText}>{payMethod === 'card' ? 'Payer par carte' : 'Payer avec Wave'}</Text>
             </TouchableOpacity>
           </View>
         </View>

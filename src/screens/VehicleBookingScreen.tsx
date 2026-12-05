@@ -28,6 +28,15 @@ import { useAuth } from '../services/AuthContext';
 import { useIdentityVerification } from '../hooks/useIdentityVerification';
 import { useVehicleAvailabilityCalendar } from '../hooks/useVehicleAvailabilityCalendar';
 import { useCurrency } from '../hooks/useCurrency';
+import { useFeatureFlags } from '../contexts/FeatureFlagsContext';
+import GroupSharesEditor from '../components/GroupSharesEditor';
+import {
+  GROUP_MIN_SHARE,
+  equalShares,
+  groupSharesError,
+  type GroupPayMethod,
+  type GroupShareInput,
+} from '../services/groupPaymentService';
 import VehicleDateTimePickerModal from '../components/VehicleDateTimePickerModal';
 import { useSearchDatesContext } from '../contexts/SearchDatesContext';
 import { calculateTotalPrice, calculateFees, calculateVehiclePriceWithHours, DiscountConfig } from '../hooks/usePricing';
@@ -42,6 +51,7 @@ import { checkPaymentStatus } from '../services/cardPaymentService';
 import CardPaymentSuccessView from '../components/CardPaymentSuccessView';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useLanguage } from '../contexts/LanguageContext';
+import { openWavePayment } from '../services/wavePaymentService';
 
 type VehicleBookingRouteProp = RouteProp<RootStackParamList, 'VehicleBooking'>;
 
@@ -77,6 +87,10 @@ const VehicleBookingScreen: React.FC = () => {
   const [useDriver, setUseDriver] = useState<boolean | null>(null);
   const [isOutOfTownRental, setIsOutOfTownRental] = useState<boolean>(false);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<'card' | 'wave' | 'cash'>('card');
+  const [payTogether, setPayTogether] = useState(false);
+  const [groupShares, setGroupShares] = useState<GroupShareInput[]>([]);
+  const [groupMethod, setGroupMethod] = useState<GroupPayMethod>('wave');
+  const { flags: featureFlags } = useFeatureFlags();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const imageScrollViewRef = useRef<ScrollView>(null);
@@ -608,6 +622,18 @@ const VehicleBookingScreen: React.FC = () => {
   
   const securityDeposit = vehicle?.security_deposit || 0;
   const canPayByCard = currency === 'EUR' || currency === 'XOF';
+  const canPayTogether = !!featureFlags.group_payment && currency === 'XOF' && totalPrice >= 2 * GROUP_MIN_SHARE;
+  useEffect(() => {
+    if (!payTogether) return;
+    if (!canPayTogether) {
+      setPayTogether(false);
+      return;
+    }
+    setGroupShares((prev) => {
+      const sum = prev.reduce((a, x) => a + (Number(x.amount) || 0), 0);
+      return prev.length >= 2 && Math.round(sum) === Math.round(totalPrice) ? prev : equalShares(totalPrice, prev.length || 2, prev);
+    });
+  }, [totalPrice, payTogether, canPayTogether]);
   const [lastPaymentStatus, setLastPaymentStatus] = useState<{ payment_status: string; booking_status: string } | null>(null);
 
   const checkStripePaymentCompleted = useCallback(async (opts: { bookingId?: string; checkoutToken?: string; wave?: boolean }): Promise<{ paid: boolean; payment_status?: string; booking_status?: string; booking_id?: string; error?: string }> => {
@@ -958,6 +984,14 @@ const VehicleBookingScreen: React.FC = () => {
       }
     }
 
+    if (payTogether) {
+      const shareError = groupSharesError(totalPrice, groupShares);
+      if (shareError) {
+        Alert.alert('Parts à corriger', shareError);
+        return;
+      }
+    }
+
     await runVehicleBookingSubmit(currency, currency === 'EUR' ? rates.EUR : undefined);
   }
 
@@ -1001,6 +1035,7 @@ const VehicleBookingScreen: React.FC = () => {
         paymentMethod: selectedPaymentMethod,
         paymentCurrency: payCurrency,
         paymentRate: payRate,
+        group: payTogether ? { shares: groupShares, method: groupMethod } : undefined,
       });
       
       // Logs APRÈS l'appel pour confirmation
@@ -1008,6 +1043,22 @@ const VehicleBookingScreen: React.FC = () => {
         success: result.success,
         'useDriver passé': useDriverToPass,
       });
+
+      const groupCode = (result as { groupCode?: string }).groupCode;
+      if (result.success && groupCode) {
+        // Cagnotte créée : écran de suivi, puis paiement de sa part (Wave ou carte).
+        const url = result.checkoutUrl;
+        (navigation as any).navigate('GroupPayment', { code: groupCode });
+        if (url) {
+          if ((result as { paymentProvider?: string }).paymentProvider === 'stripe') await Linking.openURL(url);
+          else await openWavePayment(url);
+        }
+        return;
+      }
+      if (!result.success && payTogether) {
+        Alert.alert('Cagnotte', result.paymentInitError || 'Impossible de créer la cagnotte.');
+        return;
+      }
 
       if (result.success) {
         const isCardPayment = selectedPaymentMethod === 'card';
@@ -1531,9 +1582,10 @@ const VehicleBookingScreen: React.FC = () => {
                 key={method.value}
                 style={[
                   styles.paymentMethodOption,
-                  selectedPaymentMethod === method.value && styles.paymentMethodOptionSelected,
+                  !payTogether && selectedPaymentMethod === method.value && styles.paymentMethodOptionSelected,
                 ]}
                 onPress={() => {
+                  setPayTogether(false);
                   if (method.value === 'cash') {
                     setSelectedPaymentMethod('cash');
                     return;
@@ -1580,13 +1632,39 @@ const VehicleBookingScreen: React.FC = () => {
                 <Text style={[styles.paymentMethodOptionText, selectedPaymentMethod === method.value && styles.paymentMethodOptionTextSelected]}>
                   {method.label}{method.value !== 'card' ? ` • ${t('booking.recommended')}` : ''}
                 </Text>
-                {selectedPaymentMethod === method.value && <Ionicons name="checkmark-circle" size={20} color="#2E7D32" />}
+                {!payTogether && selectedPaymentMethod === method.value && <Ionicons name="checkmark-circle" size={20} color="#2E7D32" />}
               </TouchableOpacity>
             ))}
+            {canPayTogether && (
+              <TouchableOpacity
+                style={[styles.paymentMethodOption, payTogether && styles.paymentMethodOptionSelected]}
+                onPress={() => {
+                  setPayTogether(true);
+                  setGroupShares((prev) => (prev.length >= 2 ? prev : equalShares(totalPrice, 2)));
+                }}
+              >
+                <Ionicons name="people" size={24} color={payTogether ? '#2E7D32' : '#666'} />
+                <Text style={[styles.paymentMethodOptionText, payTogether && styles.paymentMethodOptionTextSelected]}>
+                  Payer à plusieurs
+                </Text>
+                {payTogether && <Ionicons name="checkmark-circle" size={20} color="#2E7D32" />}
+              </TouchableOpacity>
+            )}
           </View>
 
+          {payTogether && (
+            <GroupSharesEditor
+              total={totalPrice}
+              shares={groupShares}
+              onChange={setGroupShares}
+              method={groupMethod}
+              onMethodChange={setGroupMethod}
+              kind="vehicle"
+            />
+          )}
+
           {/* Carte bancaire: paiement uniquement via Stripe Checkout */}
-          {selectedPaymentMethod === 'card' && (
+          {!payTogether && selectedPaymentMethod === 'card' && (
             <View style={styles.paymentInfoContainer}>
                 <View style={styles.securityInfo}>
                   <Ionicons name="shield-checkmark" size={16} color="#10b981" />
@@ -1599,7 +1677,7 @@ const VehicleBookingScreen: React.FC = () => {
             </View>
           )}
 
-          {selectedPaymentMethod === 'wave' && (
+          {!payTogether && selectedPaymentMethod === 'wave' && (
             <View style={styles.paymentInfoContainer}>
               <View style={styles.securityInfo}>
                 <Ionicons name="phone-portrait" size={20} color="#8b5cf6" />
@@ -1613,7 +1691,7 @@ const VehicleBookingScreen: React.FC = () => {
           )}
 
           {/* Espèces */}
-          {selectedPaymentMethod === 'cash' && (
+          {!payTogether && selectedPaymentMethod === 'cash' && (
             <View style={styles.paymentInfoContainer}>
               <Text style={styles.paymentInfoTitle}>{t('booking.cashPayment')}</Text>
               <View style={styles.cashInfo}>
@@ -1795,6 +1873,8 @@ const VehicleBookingScreen: React.FC = () => {
                   ? t('booking.openingStripe')
                   : (pendingStripeBookingId || pendingStripeCheckoutToken)
                     ? (vehicle?.auto_booking ? t('booking.paymentPendingEllipsis') : t('booking.awaitingAcceptanceEllipsis'))
+                  : payTogether
+                  ? 'Créer la cagnotte et payer ma part'
                   : selectedPaymentMethod === 'card'
                   ? (vehicle?.auto_booking ? t('booking.payAndBook') : t('booking.payAndSendRequest'))
                   : (vehicle?.auto_booking ? t('vehicleBooking.bookNow') : t('vehicleBooking.sendRequest'))}

@@ -6,6 +6,7 @@ import {
   GROUP_MIN_SHARE,
   equalShares,
   groupSharesError,
+  type GroupPayMethod,
   type GroupShareInput,
 } from '../services/groupPaymentService';
 
@@ -13,11 +14,16 @@ type Props = {
   total: number;
   shares: GroupShareInput[];
   onChange: (shares: GroupShareInput[]) => void;
+  /** Moyen de paiement de sa propre part (les amis choisissent le leur). */
+  method?: GroupPayMethod;
+  onMethodChange?: (m: GroupPayMethod) => void;
+  kind?: 'property' | 'vehicle';
 };
 
 const fcfa = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} FCFA`;
 
-export default function GroupSharesEditor({ total, shares, onChange }: Props) {
+export default function GroupSharesEditor({ total, shares, onChange, method, onMethodChange, kind = 'property' }: Props) {
+  const who = kind === 'vehicle' ? 'le propriétaire' : "l'hôte";
   const error = groupSharesError(total, shares);
   const setCount = (n: number) => onChange(equalShares(total, n, shares));
   const update = (i: number, patch: Partial<GroupShareInput>) =>
@@ -29,9 +35,9 @@ export default function GroupSharesEditor({ total, shares, onChange }: Props) {
       <View style={styles.intro}>
         <Ionicons name="people" size={20} color="#2E7D32" />
         <Text style={styles.introText}>
-          Vous payez votre part maintenant, puis vous partagez un lien à vos amis. Chacun paie sa part avec Wave, sans
-          créer de compte. Quand tout est payé (sous 24 h), la demande part chez l'hôte. Si la cagnotte n'est pas
-          complète ou si l'hôte refuse, chacun est remboursé.
+          Vous payez votre part maintenant, puis vous partagez un lien à vos amis. Chacun paie sa part par Wave ou par
+          carte, sans créer de compte. Quand tout est payé (sous 24 h), la demande part chez {who}. Si la cagnotte
+          n'est pas complète ou si {who} refuse, chacun est remboursé.
         </Text>
       </View>
 
@@ -85,6 +91,32 @@ export default function GroupSharesEditor({ total, shares, onChange }: Props) {
         <Text style={styles.total}>Total : {fcfa(total)}</Text>
       </View>
       {error && <Text style={styles.error}>{error}</Text>}
+
+      {onMethodChange && (
+        <View style={{ borderTopWidth: 1, borderTopColor: '#eee', paddingTop: 10, gap: 8 }}>
+          <Text style={styles.countLabel}>Je paie ma part par</Text>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {(['wave', 'card'] as const).map((m) => (
+              <TouchableOpacity
+                key={m}
+                onPress={() => onMethodChange(m)}
+                style={{
+                  flex: 1,
+                  borderWidth: 1,
+                  borderColor: method === m ? '#2E7D32' : '#ddd',
+                  borderRadius: 8,
+                  paddingVertical: 10,
+                  alignItems: 'center',
+                }}
+              >
+                <Text style={{ fontWeight: method === m ? '700' : '500', color: method === m ? '#111' : '#666' }}>
+                  {m === 'wave' ? 'Wave' : 'Carte bancaire'}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+      )}
     </View>
   );
 }

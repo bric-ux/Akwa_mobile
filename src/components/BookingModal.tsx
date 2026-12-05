@@ -42,6 +42,8 @@ import {
   createGroupPayment,
   equalShares,
   groupSharesError,
+  paymentUrl,
+  type GroupPayMethod,
   type GroupShareInput,
 } from '../services/groupPaymentService';
 
@@ -87,6 +89,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
   const [paymentPlan, setPaymentPlan] = useState<'full' | 'split'>('full');
   /** Payer à plusieurs (cagnotte Wave). */
   const [payTogether, setPayTogether] = useState(false);
+  const [groupMethod, setGroupMethod] = useState<GroupPayMethod>('wave');
   const [groupShares, setGroupShares] = useState<GroupShareInput[]>([]);
   const navigation = useNavigation<any>();
   const { flags: featureFlags } = useFeatureFlags();
@@ -654,13 +657,6 @@ const BookingModal: React.FC<BookingModalProps> = ({
         Alert.alert(t('booking.identityPendingTitle'), t('booking.identityPendingDesc'), [{ text: t('common.ok') }]);
         return;
       }
-      if (voucherDiscount?.valid) {
-        Alert.alert(
-          'Code promo non disponible',
-          "Les codes promo et bons ne s'appliquent pas à une cagnotte. Retirez-le pour continuer.",
-        );
-        return;
-      }
       const shareError = groupSharesError(pricing.finalTotal, groupShares);
       if (shareError) {
         Alert.alert('Parts à corriger', shareError);
@@ -668,8 +664,18 @@ const BookingModal: React.FC<BookingModalProps> = ({
       }
       try {
         setOpeningStripe(true);
+        // Code promo : réservé pour la cagnotte (libéré si elle n'aboutit pas).
+        const isPromo = !!(voucherDiscount?.valid && voucherDiscount.isPromo && voucherDiscount.promoCode);
+        const promoToken = isPromo ? `gpromo_${Date.now()}_${Math.random().toString(36).slice(2, 10)}` : null;
+        if (isPromo && !(await reservePromoIfAny(promoToken))) {
+          setOpeningStripe(false);
+          return;
+        }
         const res = await createGroupPayment(
           {
+            voucherCode: voucherDiscount?.valid && !isPromo ? voucherCode.trim() : undefined,
+            promoCode: isPromo ? voucherDiscount!.promoCode : undefined,
+            promoToken: promoToken ?? undefined,
             propertyId: property.id,
             checkInDate: formatDateForAPI(checkIn!),
             checkOutDate: formatDateForAPI(checkOut!),
@@ -682,11 +688,14 @@ const BookingModal: React.FC<BookingModalProps> = ({
             messageToHost: message.trim() || undefined,
           },
           groupShares,
+          { method: groupMethod },
         );
         setOpeningStripe(false);
         onClose();
         navigation.navigate('GroupPayment', { code: res.code });
-        await openWavePayment(res.wave_launch_url);
+        const url = paymentUrl(res);
+        if (res.method === 'card') await Linking.openURL(url);
+        else await openWavePayment(url);
       } catch (groupErr) {
         setOpeningStripe(false);
         Alert.alert('Cagnotte', groupErr instanceof Error ? groupErr.message : 'Impossible de créer la cagnotte.');
@@ -1703,7 +1712,13 @@ const BookingModal: React.FC<BookingModalProps> = ({
                 </View>
               </TouchableOpacity>
               {payTogether && (
-                <GroupSharesEditor total={finalTotal} shares={groupShares} onChange={setGroupShares} />
+                <GroupSharesEditor
+                  total={finalTotal}
+                  shares={groupShares}
+                  onChange={setGroupShares}
+                  method={groupMethod}
+                  onMethodChange={setGroupMethod}
+                />
               )}
             </View>
           )}

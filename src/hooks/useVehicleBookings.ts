@@ -11,6 +11,7 @@ import { sendPushToUser } from '../services/pushNotificationService';
 import { notifyAdminsBookingChange, notifyAdminsNewBookingPush } from '../services/notifyAdminsBookingPush';
 import { PUSH_TYPE_VEHICLE_BOOKING } from '../services/pushNavigation';
 import { computeVehicleRentalDurationFromIso } from '../lib/vehicleRentalDuration';
+import { createGroupPayment, paymentUrl } from '../services/groupPaymentService';
 import { computeVehicleDriverFee } from '../lib/vehicleDriverFee';
 
 export type VehiclePaymentMethod = 'card' | 'wave' | 'cash';
@@ -38,6 +39,8 @@ export interface VehicleBookingData {
   paymentMethod?: VehiclePaymentMethod; // Moyen de paiement choisi par le voyageur
   paymentCurrency?: 'XOF' | 'EUR' | 'USD';
   paymentRate?: number;
+  /** Payer à plusieurs : la location est créée par le serveur quand la cagnotte est complète. */
+  group?: { shares: { label: string; amount: number }[]; method: 'wave' | 'card' };
 }
 
 export const useVehicleBookings = () => {
@@ -413,6 +416,37 @@ export const useVehicleBookings = () => {
         bookingInsert.discount_applied = discountApplied;
         bookingInsert.discount_amount = discountAmount;
         bookingInsert.original_total = originalTotal;
+      }
+
+      if (bookingData.group) {
+        // Parts recalculées si le total a bougé entre l'affichage et la validation.
+        const g = bookingData.group;
+        const sum = g.shares.reduce((a, x) => a + Math.round(Number(x.amount) || 0), 0);
+        const n = Math.max(2, g.shares.length);
+        const base = Math.floor(totalPrice / n);
+        const shares = Math.round(sum) === Math.round(totalPrice)
+          ? g.shares
+          : g.shares.map((x, i) => ({ label: x.label, amount: i === 0 ? totalPrice - base * (n - 1) : base }));
+        try {
+          const res = await createGroupPayment(
+            { ...bookingInsert, total_price: totalPrice, totalPrice },
+            shares,
+            { method: g.method, bookingType: 'vehicle' },
+          );
+          return {
+            success: true,
+            booking: null,
+            status: undefined,
+            checkoutUrl: paymentUrl(res),
+            paymentInitError: null,
+            checkoutToken: null,
+            paymentProvider: (res.method === 'card' ? 'stripe' : 'wave') as 'stripe' | 'wave',
+            groupCode: res.code,
+          };
+        } catch (err) {
+          const errMsg = err instanceof Error ? err.message : 'Impossible de créer la cagnotte.';
+          return { success: false, booking: null, status: undefined, checkoutUrl: null, paymentInitError: errMsg, checkoutToken: null, error: errMsg };
+        }
       }
 
       // Carte : créer uniquement la session Stripe (résa créée par le webhook après paiement).

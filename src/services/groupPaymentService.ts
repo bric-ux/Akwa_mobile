@@ -28,6 +28,9 @@ export type GroupPayment = {
   is_organizer: boolean;
   booking_id: string | null;
   organizer_first_name: string;
+  booking_type?: 'property' | 'vehicle';
+  start_datetime?: string | null;
+  end_datetime?: string | null;
   property: { id: string; title: string; city: string; photo: string | null };
   shares: GroupShare[];
   just_paid: string | null;
@@ -54,9 +57,21 @@ async function callGroup<T = any>(body: Record<string, unknown>): Promise<T> {
   return data as T;
 }
 
-export function createGroupPayment(booking: Record<string, unknown>, shares: GroupShareInput[]) {
-  return callGroup<{ wave_launch_url: string; code: string; link: string; deadline: string }>({
+export type GroupPayMethod = 'wave' | 'card';
+type PayResult = { url?: string; wave_launch_url?: string; method?: GroupPayMethod };
+
+/** URL de paiement (Wave ou Stripe) renvoyée par le serveur. */
+export const paymentUrl = (r: PayResult) => r.url ?? r.wave_launch_url ?? '';
+
+export function createGroupPayment(
+  booking: Record<string, unknown>,
+  shares: GroupShareInput[],
+  opts: { method?: GroupPayMethod; bookingType?: 'property' | 'vehicle' } = {},
+) {
+  return callGroup<PayResult & { wave_launch_url: string; code: string; link: string; deadline: string }>({
     action: 'create',
+    booking_type: opts.bookingType ?? 'property',
+    method: opts.method ?? 'wave',
     booking,
     shares,
   });
@@ -66,18 +81,19 @@ export function getGroupPayment(code: string) {
   return callGroup<GroupPayment>({ action: 'get', code });
 }
 
-export function payGroupShare(code: string, shareId: string, payerName: string, payerPhone: string) {
-  return callGroup<{ wave_launch_url: string }>({
+export function payGroupShare(code: string, shareId: string, payerName: string, payerPhone: string, method: GroupPayMethod = 'wave') {
+  return callGroup<PayResult>({
     action: 'pay',
     code,
+    method,
     share_id: shareId,
     payer_name: payerName,
     payer_phone: payerPhone,
   });
 }
 
-export function payGroupRemaining(code: string) {
-  return callGroup<{ wave_launch_url: string }>({ action: 'pay', code, remaining: true });
+export function payGroupRemaining(code: string, method: GroupPayMethod = 'wave') {
+  return callGroup<PayResult>({ action: 'pay', code, remaining: true, method });
 }
 
 export function cancelGroupPayment(code: string) {
