@@ -41,6 +41,8 @@ export interface VehicleBookingData {
   paymentRate?: number;
   /** Payer à plusieurs : la location est créée par le serveur quand la cagnotte est complète. */
   group?: { shares: { label: string; amount: number }[]; method: 'wave' | 'card' };
+  /** Calcule seulement la location (prix, disponibilité), sans rien réserver ni payer (Le Plan). */
+  quoteOnly?: boolean;
 }
 
 export const useVehicleBookings = () => {
@@ -82,9 +84,12 @@ export const useVehicleBookings = () => {
   }, []);
 
   const createBooking = useCallback(async (bookingData: VehicleBookingData) => {
+    const quoteOnly = bookingData.quoteOnly === true;
     try {
-      setLoading(true);
-      setError(null);
+      if (!quoteOnly) {
+        setLoading(true);
+        setError(null);
+      }
 
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
@@ -92,7 +97,9 @@ export const useVehicleBookings = () => {
       }
 
       // Vérifier si l'identité est vérifiée (même logique que le site web)
-      if (identityLoading) {
+      if (quoteOnly) {
+        // Pas de contrôle d'identité pour un simple calcul de prix.
+      } else if (identityLoading) {
         setError('Vérification de l\'identité en cours...');
         return { success: false, error: 'Vérification de l\'identité en cours...' };
       }
@@ -416,6 +423,10 @@ export const useVehicleBookings = () => {
         bookingInsert.discount_applied = discountApplied;
         bookingInsert.discount_amount = discountAmount;
         bookingInsert.original_total = originalTotal;
+      }
+
+      if (quoteOnly) {
+        return { success: true, booking: null, quote: { bookingInsert: { ...bookingInsert }, totalPrice } };
       }
 
       if (bookingData.group) {
@@ -940,11 +951,12 @@ export const useVehicleBookings = () => {
 
       return { success: true, booking, status: booking.status, checkoutUrl, paymentInitError };
     } catch (err: any) {
+      if (quoteOnly) return { success: false, error: err.message };
       console.error('Erreur lors de la création de la réservation:', err);
       setError(err.message || 'Erreur lors de la création de la réservation');
       return { success: false, error: err.message };
     } finally {
-      setLoading(false);
+      if (!quoteOnly) setLoading(false);
     }
   }, [hasUploadedIdentity, isVerified, identityLoading, currency, rates.EUR, rates.USD]);
 

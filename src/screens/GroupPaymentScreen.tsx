@@ -32,7 +32,7 @@ import { openWavePayment } from '../services/wavePaymentService';
 
 const fcfa = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} FCFA`;
 const fmtDate = (d: string) =>
-  new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'long' });
+  new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'long' });
 
 function remainingLabel(deadline: string, now: number) {
   const ms = new Date(deadline).getTime() - now;
@@ -145,7 +145,7 @@ export default function GroupPaymentScreen() {
     if (!group) return;
     try {
       await Share.share({
-        message: `On ${isVehicle ? 'loue' : 'réserve'} « ${group.property.title} » du ${fmtDate(group.check_in_date)} au ${fmtDate(group.check_out_date)} ! Paie ta part (Wave ou carte) ici 👉 ${link}`,
+        message: `On ${isVehicle ? 'loue' : 'réserve'} « ${group.property.title} »${group.vehicle ? ' + une voiture avec chauffeur' : ''} du ${fmtDate(group.check_in_date)} au ${fmtDate(group.check_out_date)} ! Paie ta part (Wave ou carte) ici 👉 ${link}`,
       });
     } catch {
       /* partage annulé */
@@ -202,7 +202,7 @@ export default function GroupPaymentScreen() {
           <View style={{ flex: 1 }}>
             <Text style={styles.bannerTitle}>Cagnotte complète 🎉</Text>
             <Text style={styles.bannerText}>
-              La réservation est faite. Si {isVehicle ? 'le propriétaire' : "l'hôte"} doit l'accepter, il a 24 h pour répondre ; sans accord, chacun est
+              La réservation est faite. Si {isVehicle ? 'le propriétaire' : group.vehicle ? "l'hôte ou le propriétaire de la voiture" : "l'hôte"} doit l'accepter, il a 24 h pour répondre ; sans accord, chacun est
               remboursé automatiquement.
             </Text>
             {group.is_organizer && (
@@ -271,6 +271,25 @@ export default function GroupPaymentScreen() {
               </Text>
             </View>
           </View>
+
+          {group.vehicle && (
+            <View style={[styles.card, { flexDirection: 'row' }]}>
+              {group.vehicle.photo && <Image source={{ uri: group.vehicle.photo }} style={{ width: 96, height: 80 }} />}
+              <View style={[styles.cardBody, { flex: 1 }]}>
+                <Text style={[styles.muted, { color: '#2E7D32', fontWeight: '700' }]}>LE PLAN · VOITURE INCLUSE</Text>
+                <Text style={{ fontSize: 15, fontWeight: '700', color: '#222' }} numberOfLines={1}>{group.vehicle.title}</Text>
+                <Text style={styles.muted}>
+                  {group.vehicle.with_driver ? 'Avec chauffeur · ' : ''}
+                  {fmtDate(group.vehicle.start_datetime ?? group.check_in_date)} → {fmtDate(group.vehicle.end_datetime ?? group.check_out_date)}
+                </Text>
+                {group.property_total ? (
+                  <Text style={styles.muted}>
+                    Logement {fcfa(group.property_total)} + voiture {fcfa(group.vehicle.total)}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
+          )}
 
           {renderStatus()}
 

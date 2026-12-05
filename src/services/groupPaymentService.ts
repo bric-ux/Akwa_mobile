@@ -28,7 +28,17 @@ export type GroupPayment = {
   is_organizer: boolean;
   booking_id: string | null;
   organizer_first_name: string;
-  booking_type?: 'property' | 'vehicle';
+  booking_type?: 'property' | 'vehicle' | 'plan';
+  property_total?: number | null;
+  vehicle?: {
+    id: string;
+    title: string;
+    photo: string | null;
+    start_datetime: string | null;
+    end_datetime: string | null;
+    with_driver: boolean;
+    total: number;
+  } | null;
   start_datetime?: string | null;
   end_datetime?: string | null;
   property: { id: string; title: string; city: string; photo: string | null };
@@ -66,13 +76,14 @@ export const paymentUrl = (r: PayResult) => r.url ?? r.wave_launch_url ?? '';
 export function createGroupPayment(
   booking: Record<string, unknown>,
   shares: GroupShareInput[],
-  opts: { method?: GroupPayMethod; bookingType?: 'property' | 'vehicle' } = {},
+  opts: { method?: GroupPayMethod; bookingType?: 'property' | 'vehicle' | 'plan'; vehicle?: Record<string, unknown> } = {},
 ) {
   return callGroup<PayResult & { wave_launch_url: string; code: string; link: string; deadline: string }>({
     action: 'create',
     booking_type: opts.bookingType ?? 'property',
     method: opts.method ?? 'wave',
     booking,
+    vehicle: opts.vehicle,
     shares,
   });
 }
