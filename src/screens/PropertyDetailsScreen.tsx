@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
 import PropertyPlanCars from '../components/PropertyPlanCars';
+import { SaveSheet } from '../components/trips/SaveSheet';
 import { useFeatureFlags } from '../contexts/FeatureFlagsContext';
 import { RootStackParamList } from '../types';
 import { useProperties } from '../hooks/useProperties';
@@ -261,8 +262,25 @@ const PropertyDetailsScreen: React.FC = () => {
     }
   }, [property, isFavoriteSync]);
 
+  const [saveOpen, setSaveOpen] = useState(false);
+  const toggleOwnFavorite = async () => {
+    if (!property) return;
+    try {
+      const newFavoriteState = await toggleFavorite(property.id);
+      setIsFavorited(newFavoriteState);
+    } catch (error: any) {
+      Alert.alert(t('common.error'), error.message || t('favorites.error'));
+    }
+  };
+
   const handleFavoritePress = async () => {
     if (!property) return;
+
+    // Cœur : enregistrer dans Mes favoris (privé) ou dans un voyage de groupe.
+    if (featureFlags.group_payment && property.property_type !== 'long_term_rental') {
+      requireAuthForFavorites(async () => setSaveOpen(true));
+      return;
+    }
 
     requireAuthForFavorites(async () => {
       try {
@@ -547,9 +565,9 @@ const PropertyDetailsScreen: React.FC = () => {
           </View>
         ) : null}
 
-        {/* Venir à plusieurs : organiser en groupe + voitures avec chauffeur (Le Plan) — même modèle que le site */}
+        {/* Le Plan : voitures avec chauffeur de la ville */}
         {featureFlags.group_payment && property.property_type !== 'long_term_rental' ? (
-          <PropertyPlanCars propertyId={property.id} propertyTitle={property.title} onPick={(vid) => handleBookNow(vid)} />
+          <PropertyPlanCars propertyId={property.id} onPick={(vid) => handleBookNow(vid)} />
         ) : null}
 
         {/* Règlement intérieur */}
@@ -878,6 +896,16 @@ const PropertyDetailsScreen: React.FC = () => {
           }}
         />
       )}
+
+      {property ? (
+        <SaveSheet
+          open={saveOpen}
+          target={{ propertyId: property.id, title: property.title }}
+          saved={isFavorited}
+          onToggleSaved={toggleOwnFavorite}
+          onClose={() => setSaveOpen(false)}
+        />
+      ) : null}
 
       {property ? (
         <Modal

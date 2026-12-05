@@ -1,12 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { listPlanCarsForProperty, type PlanCarTeaser } from '../services/planVehicles';
-import { AddToTripButton } from './trips/AddToTripSheet';
 
 type Props = {
   propertyId: string;
-  propertyTitle: string;
   onPick: (vehicleId: string) => void;
 };
 
@@ -14,10 +11,10 @@ const GREEN = '#2E7D32';
 const fcfa = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} FCFA`;
 
 /**
- * Fiche logement, section « Venir à plusieurs » (même modèle que le site) :
- * organiser le séjour en groupe, et voitures avec chauffeur de la ville à ajouter à la réservation (Le Plan).
+ * Fiche logement : voitures avec chauffeur de la ville à ajouter à la réservation (Le Plan).
+ * Même modèle que le site. (Organiser en groupe passe par le cœur : voir SaveSheet.)
  */
-export default function PropertyPlanCars({ propertyId, propertyTitle, onPick }: Props) {
+export default function PropertyPlanCars({ propertyId, onPick }: Props) {
   const [cars, setCars] = useState<PlanCarTeaser[] | null>(null);
   const [city, setCity] = useState<string | null>(null);
 
@@ -35,30 +32,12 @@ export default function PropertyPlanCars({ propertyId, propertyTitle, onPick }: 
     };
   }, [propertyId]);
 
+  if (!cars || cars.length === 0) return null;
   return (
     <View style={styles.wrap}>
-      <Text style={styles.title}>Venir à plusieurs</Text>
-
-      <AddToTripButton
-        target={{ propertyId, title: propertyTitle }}
-        style={styles.groupCard}
-        render={
-          <>
-            <View style={styles.groupIcon}>
-              <Text style={{ fontSize: 20 }}>🌴</Text>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.groupTitle}>Organiser en groupe</Text>
-              <Text style={styles.groupSub}>Invitez vos amis : vous choisissez ensemble et chacun paie sa part.</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={20} color="#94a3b8" />
-          </>
-        }
-      />
-
-      {cars && cars.length > 0 ? (
+      {cars.length > 0 ? (
         <>
-          <Text style={styles.subTitle}>Une voiture avec chauffeur{city ? ` à ${city}` : ''}</Text>
+          <Text style={styles.title}>Une voiture avec chauffeur{city ? ` à ${city}` : ''}</Text>
           <Text style={styles.desc}>Elle vous attend à l'arrivée et reste avec vous jusqu'au départ. Un seul paiement.</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingTop: 10 }}>
             {cars.map((c) => (
@@ -85,7 +64,7 @@ export default function PropertyPlanCars({ propertyId, propertyTitle, onPick }: 
 
 const styles = StyleSheet.create({
   wrap: { marginBottom: 25 },
-  title: { fontSize: 18, fontWeight: 'bold', color: '#2c3e50', marginBottom: 12 },
+  title: { fontSize: 18, fontWeight: 'bold', color: '#2c3e50' },
   groupCard: {
     flexDirection: 'row',
     alignItems: 'center',

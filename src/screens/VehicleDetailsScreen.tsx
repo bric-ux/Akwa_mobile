@@ -40,7 +40,8 @@ import { formatCardLocationLabel } from '../utils/locationLabel';
 import PropertyMap from '../components/PropertyMap';
 import VehiclePlanStays from '../components/VehiclePlanStays';
 import { useFeatureFlags } from '../contexts/FeatureFlagsContext';
-import { AddToTripButton } from '../components/trips/AddToTripSheet';
+import { SaveSheet } from '../components/trips/SaveSheet';
+import { useVehicleFavorites } from '../hooks/useVehicleFavorites';
 
 type VehicleDetailsRouteProp = RouteProp<RootStackParamList, 'VehicleDetails'>;
 
@@ -56,6 +57,9 @@ const VehicleDetailsScreen: React.FC = () => {
   const { t } = useLanguage();
   const { user } = useAuth();
   const { isOffline } = useNetwork();
+  // Cœur : Mes favoris (privé) ou un voyage de groupe.
+  const { toggleFavorite: toggleVehicleFavorite, isFavoriteSync: isVehicleFavorite } = useVehicleFavorites();
+  const [saveOpen, setSaveOpen] = useState(false);
   
   const [vehicle, setVehicle] = useState<Vehicle | null>(null);
   const [loading, setLoading] = useState(true);
@@ -264,6 +268,26 @@ const VehicleDetailsScreen: React.FC = () => {
               })()}
             </Text>
           </View>
+          <TouchableOpacity
+            style={[styles.headerShareButton, { marginRight: 8 }]}
+            onPress={() => {
+              if (!user) {
+                (navigation as any).navigate('Auth');
+                return;
+              }
+              setSaveOpen(true);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Enregistrer"
+          >
+            <View style={styles.backButtonCircle}>
+              <Ionicons
+                name={isVehicleFavorite(vehicle.id) ? 'heart' : 'heart-outline'}
+                size={20}
+                color={isVehicleFavorite(vehicle.id) ? '#e11d48' : '#1a1a1a'}
+              />
+            </View>
+          </TouchableOpacity>
           <TouchableOpacity
             style={styles.headerShareButton}
             onPress={handleShareVehicle}
@@ -649,15 +673,6 @@ const VehicleDetailsScreen: React.FC = () => {
             </View>
           </View>
 
-          {featureFlags.group_payment && !isOwner ? (
-            <AddToTripButton
-              target={{ vehicleId: vehicle.id, title: (vehicle as any).title || `${vehicle.brand || ''} ${vehicle.model || ''}`.trim() || 'Voiture' }}
-              label="Organiser en groupe"
-              style={{ marginHorizontal: 16, marginTop: 14, borderWidth: 1, borderColor: '#2E7D32', borderRadius: 14, paddingVertical: 13, alignItems: 'center', backgroundColor: 'rgba(46,125,50,0.06)' }}
-              textStyle={{ fontSize: 15, fontWeight: '700', color: '#2E7D32' }}
-            />
-          ) : null}
-
           {/* Le Plan : logements de la ville, la voiture sera ajoutée à la réservation */}
           {featureFlags.group_payment && (vehicle as any).with_driver === true && !isOwner ? (
             <VehiclePlanStays
@@ -781,6 +796,13 @@ const VehicleDetailsScreen: React.FC = () => {
           </SafeAreaView>
         </View>
       )}
+      <SaveSheet
+        open={saveOpen}
+        target={{ vehicleId: vehicle.id, title: (vehicle as any).title || `${vehicle.brand || ''} ${vehicle.model || ''}`.trim() || 'Voiture' }}
+        saved={isVehicleFavorite(vehicle.id)}
+        onToggleSaved={() => toggleVehicleFavorite(vehicle.id).catch(() => undefined)}
+        onClose={() => setSaveOpen(false)}
+      />
     </View>
   );
 };

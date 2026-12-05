@@ -6,7 +6,6 @@ import { useVehicleBookings } from '../../hooks/useVehicleBookings';
 import { quoteStays, type PlanStay } from '../../services/planBuilder';
 import { quotePlanVehicle } from '../../services/planVehicles';
 import {
-  addTripFavorites,
   cancelTripPot,
   chooseTrip,
   countdown,
@@ -288,19 +287,6 @@ export function TripShortlist({
           <TouchableOpacity style={[s.toolBtn, { backgroundColor: '#0f172a' }]} onPress={() => navigation.navigate('PlanBuilder', tripSearchParams(trip))}>
             <Ionicons name="search" size={16} color="#fff" />
             <Text style={[s.toolText, { color: '#fff' }]}>Chercher des idées</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={s.toolBtn}
-            disabled={busy === 'fav'}
-            onPress={() =>
-              act('fav', async () => {
-                const n = await addTripFavorites(trip.id);
-                if (!n) Alert.alert('Aucun nouveau favori', 'Ajoutez des logements à vos favoris (cœur) puis revenez.');
-              })
-            }
-          >
-            {busy === 'fav' ? <ActivityIndicator size="small" color="#0f172a" /> : <Ionicons name="heart-outline" size={16} color="#0f172a" />}
-            <Text style={s.toolText}>Mes favoris</Text>
           </TouchableOpacity>
         </View>
       )}
