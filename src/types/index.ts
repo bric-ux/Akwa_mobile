@@ -282,6 +282,8 @@ export type RootStackParamList = {
     babies?: number;
     /** Rouvrir la modale de réservation après connexion */
     openBookingModal?: boolean;
+    /** Le Plan : voiture avec chauffeur à présélectionner dans la réservation */
+    planVehicleId?: string;
   };
   Booking: { propertyId: string };
   MonthlyRentalListingDetail: { listingId: string }; // Détail annonce en bail longue durée (voyageur)

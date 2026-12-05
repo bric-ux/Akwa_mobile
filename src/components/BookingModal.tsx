@@ -60,6 +60,8 @@ interface BookingModalProps {
   initialChildren?: number;
   initialBabies?: number;
   onDatesChange?: (dates: { checkIn?: string; checkOut?: string; adults?: number; children?: number; babies?: number }) => void;
+  /** Le Plan : voiture à présélectionner (choisie sur la fiche logement ou venant d'une fiche voiture). */
+  initialPlanVehicleId?: string | null;
 }
 
 const BookingModal: React.FC<BookingModalProps> = ({ 
@@ -72,6 +74,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
   initialChildren,
   initialBabies,
   onDatesChange,
+  initialPlanVehicleId,
 }) => {
   const { user } = useAuth();
   const { t, language } = useLanguage();
@@ -652,7 +655,13 @@ const BookingModal: React.FC<BookingModalProps> = ({
     });
 
     // Payer à plusieurs : cagnotte créée par le serveur, l'organisateur paie sa part (Wave ou carte).
-    if (payTogether) {
+    // Le Plan payé seul : même circuit, avec une seule part.
+    const soloPlan = !!planVehicle && !payTogether;
+    if (soloPlan && selectedPaymentMethod !== 'wave' && selectedPaymentMethod !== 'card') {
+      Alert.alert('Le Plan', 'Choisissez Wave ou carte bancaire pour payer le logement et la voiture.');
+      return;
+    }
+    if (payTogether || soloPlan) {
       if (identityLoading) {
         Alert.alert(t('booking.identityChecking'), t('booking.identityCheckingDesc'));
         return;
@@ -665,7 +674,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
         Alert.alert(t('booking.identityPendingTitle'), t('booking.identityPendingDesc'), [{ text: t('common.ok') }]);
         return;
       }
-      const shareError = groupSharesError(pricing.finalTotal + (planVehicle?.quote.totalPrice ?? 0), groupShares);
+      const shareError = soloPlan ? null : groupSharesError(pricing.finalTotal + (planVehicle?.quote.totalPrice ?? 0), groupShares);
       if (shareError) {
         Alert.alert('Parts à corriger', shareError);
         return;
@@ -695,9 +704,9 @@ const BookingModal: React.FC<BookingModalProps> = ({
             discountAmount: totalDiscountAmount,
             messageToHost: message.trim() || undefined,
           },
-          groupShares,
+          soloPlan ? [{ label: 'Moi', amount: pricing.finalTotal + (planVehicle?.quote.totalPrice ?? 0) }] : groupShares,
           {
-            method: groupMethod,
+            method: soloPlan ? (selectedPaymentMethod === 'card' ? 'card' : 'wave') : groupMethod,
             bookingType: planVehicle ? 'plan' : 'property',
             vehicle: planVehicle ? { ...planVehicle.quote.bookingInsert, totalPrice: planVehicle.quote.totalPrice } : undefined,
           },
@@ -1330,7 +1339,9 @@ const BookingModal: React.FC<BookingModalProps> = ({
     !!featureFlags.group_payment && currency === 'XOF' && nights > 0 && finalTotal >= 2 * GROUP_MIN_SHARE;
 
   /** Total de la cagnotte : logement + voiture du Plan s'il y en a une. */
-  const groupTotal = finalTotal + (payTogether && planVehicle ? planVehicle.quote.totalPrice : 0);
+  const groupTotal = finalTotal + (planVehicle ? planVehicle.quote.totalPrice : 0);
+  /** Le Plan (voiture avec chauffeur) : proposé à tous, payé seul ou à plusieurs, en FCFA. */
+  const canOfferPlan = !!featureFlags.group_payment && currency === 'XOF' && nights > 0 && !!user?.id;
   const planCheckIn = checkIn && nights > 0 ? formatDateForAPI(checkIn) : '';
   const planCheckOut = checkOut && nights > 0 ? formatDateForAPI(checkOut) : '';
 
@@ -1353,7 +1364,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
   // Le Plan : voitures avec chauffeur disponibles pour ces dates.
   useEffect(() => {
     setPlanVehicle(null);
-    if (!payTogether || !user?.id || !planCheckIn || !planCheckOut) {
+    if (!visible || !canOfferPlan || !user?.id || !planCheckIn || !planCheckOut) {
       setPlanOptions(null);
       return;
     }
@@ -1365,15 +1376,29 @@ const BookingModal: React.FC<BookingModalProps> = ({
       checkOut: planCheckOut,
       userId: user.id,
       quote: quoteVehicle as never,
+      includeVehicleId: initialPlanVehicleId,
     })
-      .then((list) => !cancelled && setPlanOptions(list))
+      .then((list) => {
+        if (cancelled) return;
+        setPlanOptions(list);
+        const pre = initialPlanVehicleId ? list.find((v) => v.id === initialPlanVehicleId) : null;
+        if (pre) setPlanVehicle(pre);
+      })
       .catch(() => !cancelled && setPlanOptions([]))
       .finally(() => !cancelled && setPlanLoading(false));
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [payTogether, user?.id, property.id, planCheckIn, planCheckOut]);
+  }, [visible, canOfferPlan, user?.id, property.id, planCheckIn, planCheckOut, initialPlanVehicleId]);
+
+  // Le Plan payé seul : en entier, par Wave ou carte (pas d'espèces ni de paiement en deux fois).
+  useEffect(() => {
+    if (!planVehicle || payTogether) return;
+    if (paymentPlan !== 'full') setPaymentPlan('full');
+    if (selectedPaymentMethod === 'cash') setSelectedPaymentMethod(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planVehicle, payTogether, paymentPlan, selectedPaymentMethod]);
 
   // Fermeture de la fenêtre : on repart sans cagnotte.
   useEffect(() => {
@@ -1584,7 +1609,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
           </View>
 
           {/* Plan de paiement - Affiché uniquement si le bien autorise le paiement partiel (pas si null/non renseigné) */}
-          {checkIn && checkOut && nights > 0 && property.allow_partial_payment === true && !payTogether && (
+          {checkIn && checkOut && nights > 0 && property.allow_partial_payment === true && !payTogether && !planVehicle && (
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>{t('booking.paymentPlan')}</Text>
               <View style={styles.paymentPlanContainer}>
@@ -1724,6 +1749,20 @@ const BookingModal: React.FC<BookingModalProps> = ({
             </View>
           )}
 
+          {/* Le Plan : voiture avec chauffeur, payée seul ou à plusieurs */}
+          {canOfferPlan && !isPendingStripe && (
+            <View style={styles.section}>
+              <PlanVehiclePicker
+                options={planOptions}
+                loading={planLoading}
+                selectedId={planVehicle?.id ?? null}
+                onSelect={setPlanVehicle}
+                checkInLabel={checkIn ? checkIn.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : ''}
+                checkOutLabel={checkOut ? checkOut.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : ''}
+              />
+            </View>
+          )}
+
           {/* Payer à plusieurs (cagnotte) */}
           {canPayTogether && !isPendingStripe && (
             <View style={styles.section}>
@@ -1738,7 +1777,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
                   setPayTogether(true);
                   setPaymentPlan('full');
                   setSelectedPaymentMethod('wave');
-                  setGroupShares((prev) => (prev.length ? equalShares(finalTotal, prev.length, prev) : equalShares(finalTotal, 2)));
+                  setGroupShares((prev) => (prev.length ? equalShares(groupTotal, prev.length, prev) : equalShares(groupTotal, 2)));
                 }}
               >
                 <View style={styles.paymentPlanContent}>
@@ -1756,16 +1795,6 @@ const BookingModal: React.FC<BookingModalProps> = ({
                   />
                 </View>
               </TouchableOpacity>
-              {payTogether && (
-                <PlanVehiclePicker
-                  options={planOptions}
-                  loading={planLoading}
-                  selectedId={planVehicle?.id ?? null}
-                  onSelect={setPlanVehicle}
-                  checkInLabel={checkIn ? checkIn.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : ''}
-                  checkOutLabel={checkOut ? checkOut.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : ''}
-                />
-              )}
               {payTogether && (
                 <GroupSharesEditor
                   total={groupTotal}
@@ -1956,7 +1985,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
                           : formatPayment(finalTotal))}
                   </Text>
                 </View>
-                {payTogether && planVehicle && (
+                {planVehicle && (
                   <>
                     <View style={styles.priceRow}>
                       <Text style={styles.priceLabel}>Voiture avec chauffeur · {planVehicle.title}</Text>
@@ -2005,6 +2034,8 @@ const BookingModal: React.FC<BookingModalProps> = ({
                       ? (property.auto_booking ? t('booking.paymentPendingEllipsis') : t('booking.awaitingAcceptanceEllipsis'))
                     : payTogether
                       ? `Payer ma part · ${formatPayment(groupShares[0]?.amount ?? 0)}`
+                    : planVehicle && (selectedPaymentMethod === 'wave' || selectedPaymentMethod === 'card')
+                      ? `Payer le Plan · ${formatPayment(groupTotal)}`
                     : selectedPaymentMethod === 'card'
                       ? property.auto_booking
                         ? t('booking.payAndConfirm')
@@ -2154,7 +2185,8 @@ const BookingModal: React.FC<BookingModalProps> = ({
                 />
               </TouchableOpacity>
 
-              {/* Espèces */}
+              {/* Espèces (pas pour Le Plan : la voiture se paie en ligne) */}
+              {!planVehicle && (
               <TouchableOpacity
                 style={[
                   styles.paymentMethod,
@@ -2187,6 +2219,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
                   color={selectedPaymentMethod === 'cash' ? '#e67e22' : '#ccc'} 
                 />
               </TouchableOpacity>
+              )}
             </View>
           </ScrollView>
         </SafeAreaView>

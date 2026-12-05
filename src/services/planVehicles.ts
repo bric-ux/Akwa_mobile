@@ -25,7 +25,29 @@ type QuoteFn = (data: {
   quoteOnly: true;
 }) => Promise<{ success: boolean; quote?: PlanVehicleQuote }>;
 
-type Loc = { id: string; parent_id: string | null; type: string | null };
+type Loc = { id: string; parent_id: string | null; type: string | null; name?: string | null };
+
+/** Ville d'un emplacement (quartier → commune → ville) et tous ses sous-emplacements. */
+export async function resolveCity(locationId: string | null): Promise<{ ids: string[]; name: string | null }> {
+  if (!locationId) return { ids: [], name: null };
+  const { data } = await supabase.from('locations').select('id, parent_id, type, name');
+  const locs = (data ?? []) as Loc[];
+  const byId = new Map(locs.map((l) => [l.id, l]));
+  let city: Loc | undefined = byId.get(locationId);
+  for (let i = 0; i < 5 && city && city.type !== 'city' && city.parent_id; i++) city = byId.get(city.parent_id);
+  if (!city) return { ids: [locationId], name: null };
+  const ids = new Set([city.id]);
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const l of locs) {
+      if (l.parent_id && ids.has(l.parent_id) && !ids.has(l.id)) {
+        ids.add(l.id);
+        changed = true;
+      }
+    }
+  }
+  return { ids: [...ids], name: city.name ?? null };
+}
 
 async function cityLocationIds(locationId: string | null): Promise<string[]> {
   if (!locationId) return [];
@@ -60,6 +82,8 @@ export async function findPlanVehicles(opts: {
   userId: string;
   quote: QuoteFn;
   limit?: number;
+  /** Voiture choisie ailleurs (fiche voiture / fiche logement) : toujours incluse si elle est disponible. */
+  includeVehicleId?: string | null;
 }): Promise<PlanVehicle[]> {
   const { data: prop } = await supabase.from('properties').select('location_id').eq('id', opts.propertyId).maybeSingle();
   const cityIds = await cityLocationIds((prop as { location_id?: string | null } | null)?.location_id ?? null);
@@ -73,7 +97,20 @@ export async function findPlanVehicles(opts: {
     .limit(30);
   q = cityIds.length ? q.or(`location_id.in.(${cityIds.join(',')}),allow_out_of_town.eq.true`) : q.eq('allow_out_of_town', true);
   const { data: vehicles } = await q;
-  const list = (vehicles ?? []) as {
+  const rows = [...(vehicles ?? [])] as { id: string }[];
+  if (opts.includeVehicleId && !rows.some((v) => v.id === opts.includeVehicleId)) {
+    const { data: extra } = await supabase
+      .from('vehicles')
+      .select('id, title, brand, model, seats, images, location_id, allow_out_of_town, owner_id')
+      .eq('id', opts.includeVehicleId)
+      .eq('with_driver', true)
+      .eq('is_active', true)
+      .eq('is_approved', true)
+      .neq('owner_id', opts.userId)
+      .maybeSingle();
+    if (extra) rows.push(extra as { id: string });
+  }
+  const list = rows as unknown as {
     id: string; title: string | null; brand: string | null; model: string | null; seats: number | null;
     images: string[] | null; location_id: string | null;
   }[];
@@ -117,6 +154,85 @@ export async function findPlanVehicles(opts: {
   );
   return quoted
     .filter((x): x is PlanVehicle => !!x && x.quote.totalPrice > 0)
-    .sort((a, b) => Number(a.outOfTown) - Number(b.outOfTown) || a.quote.totalPrice - b.quote.totalPrice)
+    .sort(
+      (a, b) =>
+        Number(b.id === opts.includeVehicleId) - Number(a.id === opts.includeVehicleId) ||
+        Number(a.outOfTown) - Number(b.outOfTown) ||
+        a.quote.totalPrice - b.quote.totalPrice,
+    )
     .slice(0, opts.limit ?? 6);
+}
+
+async function firstPhotos(table: 'vehicle_photos', key: 'vehicle_id', ids: string[]) {
+  const { data } = await supabase.from(table).select(`${key}, url, display_order`).in(key, ids).order('display_order', { ascending: true });
+  const m = new Map<string, string>();
+  for (const p of (data ?? []) as Record<string, string>[]) if (!m.has(p[key])) m.set(p[key], p.url);
+  return m;
+}
+
+/** Fiche logement : voitures avec chauffeur de la ville (prix par jour, sans dates). */
+export type PlanCarTeaser = { id: string; title: string; photo: string | null; pricePerDay: number; seats: number | null };
+
+export async function listPlanCarsForProperty(propertyId: string, limit = 3) {
+  const { data: prop } = await supabase.from('properties').select('location_id').eq('id', propertyId).maybeSingle();
+  const { ids, name } = await resolveCity((prop as { location_id?: string | null } | null)?.location_id ?? null);
+  if (!ids.length) return { cars: [] as PlanCarTeaser[], cityName: name };
+  const { data } = await supabase
+    .from('vehicles')
+    .select('id, title, brand, model, seats, images, price_per_day')
+    .eq('with_driver', true)
+    .eq('is_active', true)
+    .eq('is_approved', true)
+    .in('location_id', ids)
+    .gt('price_per_day', 0)
+    .order('price_per_day', { ascending: true })
+    .limit(limit);
+  const list = (data ?? []) as {
+    id: string; title: string | null; brand: string | null; model: string | null; seats: number | null;
+    images: string[] | null; price_per_day: number;
+  }[];
+  if (!list.length) return { cars: [] as PlanCarTeaser[], cityName: name };
+  const photos = await firstPhotos('vehicle_photos', 'vehicle_id', list.map((v) => v.id));
+  const cars: PlanCarTeaser[] = list.map((v) => ({
+    id: v.id,
+    title: v.title || `${v.brand || ''} ${v.model || ''}`.trim() || 'Véhicule',
+    photo: photos.get(v.id) ?? v.images?.[0] ?? null,
+    pricePerDay: Number(v.price_per_day),
+    seats: v.seats,
+  }));
+  return { cars, cityName: name };
+}
+
+/** Fiche voiture : logements de la même ville. */
+export type PlanStayTeaser = { id: string; title: string; photo: string | null; pricePerNight: number; maxGuests: number | null };
+
+export async function listPlanStaysForVehicle(locationId: string | null, limit = 3) {
+  const { ids, name } = await resolveCity(locationId);
+  if (!ids.length) return { stays: [] as PlanStayTeaser[], cityName: name };
+  const { data } = await supabase
+    .from('properties')
+    .select('id, title, price_per_night, max_guests, images, rating, property_type, property_photos(url, display_order, is_main)')
+    .eq('is_active', true)
+    .eq('is_hidden', false)
+    .in('location_id', ids)
+    .neq('property_type', 'long_term_rental')
+    .gt('price_per_night', 0)
+    .order('rating', { ascending: false, nullsFirst: false })
+    .limit(limit);
+  const stays: PlanStayTeaser[] = ((data ?? []) as {
+    id: string; title: string; price_per_night: number; max_guests: number | null; images: string[] | null;
+    property_photos: { url: string; display_order: number | null; is_main: boolean | null }[] | null;
+  }[]).map((p) => {
+    const photos = [...(p.property_photos ?? [])].sort(
+      (a, b) => Number(!!b.is_main) - Number(!!a.is_main) || (a.display_order ?? 0) - (b.display_order ?? 0),
+    );
+    return {
+      id: p.id,
+      title: p.title,
+      photo: photos[0]?.url ?? p.images?.[0] ?? null,
+      pricePerNight: Number(p.price_per_night),
+      maxGuests: p.max_guests,
+    };
+  });
+  return { stays, cityName: name };
 }

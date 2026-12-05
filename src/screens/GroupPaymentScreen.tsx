@@ -380,6 +380,22 @@ export default function GroupPaymentScreen() {
             </View>
           )}
 
+          {!group.is_organizer && (group.just_paid === 'paid' || ['complete', 'booking', 'booked'].includes(group.status)) && (
+            <View style={{ marginTop: 20, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#eee' }}>
+              <Text style={{ fontSize: 16, fontWeight: '700', color: '#222' }}>Et votre prochain séjour ?</Text>
+              <Text style={[styles.muted, { marginTop: 4, lineHeight: 19 }]}>
+                Organisez-le comme {group.organizer_first_name || 'votre ami'} : un logement, une voiture avec chauffeur si
+                besoin, et chacun paie sa part depuis un lien.
+              </Text>
+              <TouchableOpacity
+                onPress={() => (navigation as any).navigate('Search')}
+                style={{ alignSelf: 'flex-start', marginTop: 10, borderBottomWidth: 1, borderBottomColor: '#bbb', paddingBottom: 2 }}
+              >
+                <Text style={{ fontSize: 14, fontWeight: '700', color: '#222' }}>Monter mon Plan</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
           <Text style={[styles.muted, { marginTop: 16, fontSize: 12 }]}>
             Paiement sécurisé par Wave ou par carte. Si la cagnotte n'est pas complète à temps, si elle est annulée ou si{' '}
             {isVehicle ? 'le propriétaire' : "l'hôte"} refuse, chaque participant est remboursé sur le moyen utilisé.

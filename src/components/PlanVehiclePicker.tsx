@@ -25,7 +25,7 @@ export default function PlanVehiclePicker({ options, loading, selectedId, onSele
           <Text style={styles.title}>Le Plan : ajoutez une voiture avec chauffeur</Text>
           <Text style={styles.text}>
             Pour tout le séjour, du {checkInLabel} au {checkOutLabel} (10 h), jours d'arrivée et de départ compris. Elle
-            entre dans la cagnotte. Si le logement ou la voiture est refusé, tout le monde est remboursé.
+            s'ajoute au total, à payer seul ou à plusieurs. Si le logement ou la voiture est refusé, vous êtes remboursé.
           </Text>
         </View>
       </View>

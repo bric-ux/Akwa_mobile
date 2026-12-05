@@ -38,6 +38,8 @@ import { classifyLoadError, type LoadFailureKind } from '../utils/loadError';
 import LoadErrorCard from '../components/LoadErrorCard';
 import { formatCardLocationLabel } from '../utils/locationLabel';
 import PropertyMap from '../components/PropertyMap';
+import VehiclePlanStays from '../components/VehiclePlanStays';
+import { useFeatureFlags } from '../contexts/FeatureFlagsContext';
 
 type VehicleDetailsRouteProp = RouteProp<RootStackParamList, 'VehicleDetails'>;
 
@@ -46,6 +48,7 @@ const { width } = Dimensions.get('window');
 const VehicleDetailsScreen: React.FC = () => {
   const route = useRoute<VehicleDetailsRouteProp>();
   const navigation = useNavigation();
+  const { flags: featureFlags } = useFeatureFlags();
   const { vehicleId } = route.params;
   const { getVehicleById } = useVehicles();
   const { formatPrice, refreshCurrency } = useCurrency();
@@ -644,6 +647,16 @@ const VehicleDetailsScreen: React.FC = () => {
               ) : null}
             </View>
           </View>
+
+          {/* Le Plan : logements de la ville, la voiture sera ajoutée à la réservation */}
+          {featureFlags.group_payment && (vehicle as any).with_driver === true && !isOwner ? (
+            <VehiclePlanStays
+              locationId={(vehicle as any).location_id ?? null}
+              onPick={(propertyId) =>
+                (navigation as any).navigate('PropertyDetails', { propertyId, planVehicleId: vehicle.id })
+              }
+            />
+          ) : null}
 
           {/* Description */}
           {vehicle.description ? (

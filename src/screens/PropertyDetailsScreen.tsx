@@ -16,6 +16,8 @@ import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
+import PropertyPlanCars from '../components/PropertyPlanCars';
+import { useFeatureFlags } from '../contexts/FeatureFlagsContext';
 import { RootStackParamList } from '../types';
 import { useProperties } from '../hooks/useProperties';
 import { useAuth } from '../services/AuthContext';
@@ -68,7 +70,11 @@ const PropertyDetailsScreen: React.FC = () => {
     children: routeChildren,
     babies: routeBabies,
     openBookingModal,
+    planVehicleId: routePlanVehicleId,
   } = route.params;
+  /** Le Plan : voiture choisie sur la fiche (ou venant d'une fiche voiture), présélectionnée dans la réservation. */
+  const [planVehicleId, setPlanVehicleId] = useState<string | null>(routePlanVehicleId ?? null);
+  const { flags: featureFlags } = useFeatureFlags();
   const { getPropertyById } = useProperties();
   const { user } = useAuth();
   const { toggleFavorite, isFavoriteSync, loading: favoriteLoading } = useFavorites();
@@ -280,7 +286,9 @@ const PropertyDetailsScreen: React.FC = () => {
     navigation.setParams({ openBookingModal: undefined } as never);
   }, [user, property, openBookingModal, navigation]);
 
-  const handleBookNow = () => {
+  const handleBookNow = (pickedVehicleId?: string) => {
+    const planId = pickedVehicleId ?? planVehicleId ?? undefined;
+    if (pickedVehicleId) setPlanVehicleId(pickedVehicleId);
     log('📅 PropertyDetailsScreen - handleBookNow appelé avec dates:', {
       checkIn,
       checkOut,
@@ -300,6 +308,7 @@ const PropertyDetailsScreen: React.FC = () => {
           children: routeChildren ?? searchDates.children,
           babies: routeBabies ?? searchDates.babies,
           openBookingModal: true,
+          planVehicleId: planId,
         },
       });
       return;
@@ -533,6 +542,11 @@ const PropertyDetailsScreen: React.FC = () => {
               </TouchableOpacity>
             ) : null}
           </View>
+        ) : null}
+
+        {/* Le Plan : voitures avec chauffeur de la ville */}
+        {featureFlags.group_payment && property.property_type !== 'long_term_rental' ? (
+          <PropertyPlanCars propertyId={property.id} onPick={(vid) => handleBookNow(vid)} />
         ) : null}
 
         {/* Règlement intérieur */}
@@ -835,7 +849,7 @@ const PropertyDetailsScreen: React.FC = () => {
           style={styles.contactButton}
           openInStack
         />
-        <TouchableOpacity style={styles.bookButton} onPress={handleBookNow} activeOpacity={0.88}>
+        <TouchableOpacity style={styles.bookButton} onPress={() => handleBookNow()} activeOpacity={0.88}>
           <Text style={styles.bookButtonText} numberOfLines={1}>{t('property.reserve')}</Text>
         </TouchableOpacity>
       </View>
@@ -851,6 +865,7 @@ const PropertyDetailsScreen: React.FC = () => {
           initialAdults={adults}
           initialChildren={children}
           initialBabies={babies}
+          initialPlanVehicleId={planVehicleId}
           onDatesChange={(dates) => {
             // Sauvegarder les dates dans le context (qui les sauvegarde aussi dans AsyncStorage)
             saveSearchDates(dates);
