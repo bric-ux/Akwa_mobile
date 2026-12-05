@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { useAuth } from '../../services/AuthContext';
@@ -18,14 +18,22 @@ export function AddToTripSheet({ target, onClose }: { target: TripTarget | null;
   const [busy, setBusy] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
+  // Chargé à l'ouverture seulement : la fiche se redessine souvent (nouvel objet target à chaque fois),
+  // ce qui relançait le chargement en boucle (fenêtre qui clignote, « ✓ Voir » effacé).
+  const isOpen = !!target && !!user;
+  const targetKey = target ? `${target.propertyId ?? ''}|${target.vehicleId ?? ''}` : '';
   useEffect(() => {
-    if (!target || !user) return;
+    if (!isOpen) return;
+    let cancelled = false;
     setTrips(null);
     setDone(null);
     listMyTrips()
-      .then((l) => setTrips(l.filter((t) => t.status === 'planning' || t.status === 'paying')))
-      .catch(() => setTrips([]));
-  }, [target, user?.id]);
+      .then((l) => !cancelled && setTrips(l.filter((t) => t.status === 'planning' || t.status === 'paying')))
+      .catch(() => !cancelled && setTrips([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, targetKey, user?.id]);
 
   const add = async (t: TripSummary) => {
     if (!target) return;
@@ -42,9 +50,10 @@ export function AddToTripSheet({ target, onClose }: { target: TripTarget | null;
   };
 
   return (
-    <Modal visible={!!target && !!user} transparent animationType="slide" onRequestClose={onClose}>
-      <TouchableOpacity activeOpacity={1} style={s.bg} onPress={onClose}>
-        <TouchableOpacity activeOpacity={1} style={s.sheet}>
+    <Modal visible={isOpen} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+      <View style={s.bg}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Fermer" />
+        <View style={s.sheet}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
             <View style={{ flex: 1 }}>
               <Text style={s.title}>Organiser en groupe</Text>
@@ -111,18 +120,20 @@ export function AddToTripSheet({ target, onClose }: { target: TripTarget | null;
               </Text>
             </ScrollView>
           )}
-        </TouchableOpacity>
-      </TouchableOpacity>
+        </View>
+      </View>
     </Modal>
   );
 }
 
 /** Bouton « 🌴 Voyage » (connexion demandée si besoin). */
-export function AddToTripButton({ target, style, textStyle, label = 'Ajouter au voyage' }: {
+export function AddToTripButton({ target, style, textStyle, label = 'Ajouter au voyage', render }: {
   target: TripTarget;
   style?: object;
   textStyle?: object;
   label?: string;
+  /** Contenu du bouton à la place du libellé « 🌴 … ». */
+  render?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const { user } = useAuth();
@@ -139,7 +150,7 @@ export function AddToTripButton({ target, style, textStyle, label = 'Ajouter au 
           setOpen(true);
         }}
       >
-        <Text style={textStyle}>🌴 {label}</Text>
+        {render ?? <Text style={textStyle}>🌴 {label}</Text>}
       </TouchableOpacity>
       <AddToTripSheet target={open ? target : null} onClose={() => setOpen(false)} />
     </>
@@ -148,7 +159,7 @@ export function AddToTripButton({ target, style, textStyle, label = 'Ajouter au 
 
 const s = StyleSheet.create({
   bg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  sheet: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 34 },
+  sheet: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 34, maxHeight: '85%' },
   title: { fontSize: 18, fontWeight: '800', color: '#0f172a' },
   small: { fontSize: 12, color: '#64748b' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 14, padding: 10 },

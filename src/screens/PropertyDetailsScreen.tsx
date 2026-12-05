@@ -52,7 +52,6 @@ import { classifyLoadError, type LoadFailureKind } from '../utils/loadError';
 import LoadErrorCard from '../components/LoadErrorCard';
 import { getPropertyCardLocationLabel } from '../utils/locationLabel';
 import { hostReplyPhrase } from '../lib/hostReplyTime';
-import { AddToTripButton } from '../components/trips/AddToTripSheet';
 
 type PropertyDetailsRouteProp = RouteProp<RootStackParamList, 'PropertyDetails'>;
 
@@ -548,19 +547,9 @@ const PropertyDetailsScreen: React.FC = () => {
           </View>
         ) : null}
 
-        {/* Voyage de groupe : proposer ce logement au groupe */}
+        {/* Venir à plusieurs : organiser en groupe + voitures avec chauffeur (Le Plan) — même modèle que le site */}
         {featureFlags.group_payment && property.property_type !== 'long_term_rental' ? (
-          <AddToTripButton
-            target={{ propertyId: property.id, title: property.title }}
-            label="Organiser en groupe"
-            style={{ marginHorizontal: 16, marginTop: 14, borderWidth: 1, borderColor: '#2E7D32', borderRadius: 14, paddingVertical: 13, alignItems: 'center', backgroundColor: 'rgba(46,125,50,0.06)' }}
-            textStyle={{ fontSize: 15, fontWeight: '700', color: '#2E7D32' }}
-          />
-        ) : null}
-
-        {/* Le Plan : voitures avec chauffeur de la ville */}
-        {featureFlags.group_payment && property.property_type !== 'long_term_rental' ? (
-          <PropertyPlanCars propertyId={property.id} onPick={(vid) => handleBookNow(vid)} />
+          <PropertyPlanCars propertyId={property.id} propertyTitle={property.title} onPick={(vid) => handleBookNow(vid)} />
         ) : null}
 
         {/* Règlement intérieur */}
