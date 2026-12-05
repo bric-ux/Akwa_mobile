@@ -286,8 +286,27 @@ export type RootStackParamList = {
     planVehicleId?: string;
     /** « Monte ton Plan » : ouvrir la réservation en cagnotte partagée à N */
     planShares?: number;
+    /** Plan partagé (code à 4 chiffres) d'où vient la réservation */
+    planShareCode?: string;
   };
-  PlanBuilder: undefined;
+  PlanBuilder:
+    | {
+        cityId?: string;
+        placeName?: string;
+        checkIn?: string;
+        checkOut?: string;
+        guests?: number;
+        budget?: number;
+      }
+    | undefined;
+  PlanShare: { code?: string; join?: boolean };
+  Trips:
+    | {
+        create?: boolean;
+        prefill?: { cityId?: string; placeName?: string; checkIn?: string; checkOut?: string; guests?: number; budget?: number };
+      }
+    | undefined;
+  Trip: { id: string; invite?: boolean };
   Booking: { propertyId: string };
   MonthlyRentalListingDetail: { listingId: string }; // Détail annonce en bail longue durée (voyageur)
   MonthlyRentalApply: { listingId: string; listingTitle: string };

@@ -76,7 +76,13 @@ export const paymentUrl = (r: PayResult) => r.url ?? r.wave_launch_url ?? '';
 export function createGroupPayment(
   booking: Record<string, unknown>,
   shares: GroupShareInput[],
-  opts: { method?: GroupPayMethod; bookingType?: 'property' | 'vehicle' | 'plan'; vehicle?: Record<string, unknown> } = {},
+  opts: {
+    method?: GroupPayMethod;
+    bookingType?: 'property' | 'vehicle' | 'plan';
+    vehicle?: Record<string, unknown>;
+    /** Plan partagé (code à 4 chiffres) : la cagnotte y est rattachée. */
+    planShareCode?: string | null;
+  } = {},
 ) {
   return callGroup<PayResult & { wave_launch_url: string; code: string; link: string; deadline: string }>({
     action: 'create',
@@ -85,6 +91,7 @@ export function createGroupPayment(
     booking,
     vehicle: opts.vehicle,
     shares,
+    plan_share_code: opts.planShareCode ?? undefined,
   });
 }
 

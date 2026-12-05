@@ -72,6 +72,7 @@ const PropertyDetailsScreen: React.FC = () => {
     openBookingModal,
     planVehicleId: routePlanVehicleId,
     planShares,
+    planShareCode,
   } = route.params;
   /** Le Plan : voiture choisie sur la fiche (ou venant d'une fiche voiture), présélectionnée dans la réservation. */
   const [planVehicleId, setPlanVehicleId] = useState<string | null>(routePlanVehicleId ?? null);
@@ -868,6 +869,7 @@ const PropertyDetailsScreen: React.FC = () => {
           initialBabies={babies}
           initialPlanVehicleId={planVehicleId}
           initialGroupShares={planShares ?? null}
+          planShareCode={planShareCode ?? null}
           onDatesChange={(dates) => {
             // Sauvegarder les dates dans le context (qui les sauvegarde aussi dans AsyncStorage)
             saveSearchDates(dates);

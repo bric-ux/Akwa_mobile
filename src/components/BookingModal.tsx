@@ -64,6 +64,8 @@ interface BookingModalProps {
   initialPlanVehicleId?: string | null;
   /** « Monte ton Plan » : ouvrir directement en cagnotte partagée à N. */
   initialGroupShares?: number | null;
+  /** Plan partagé par code : la cagnotte créée y est rattachée. */
+  planShareCode?: string | null;
 }
 
 const BookingModal: React.FC<BookingModalProps> = ({ 
@@ -78,6 +80,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
   onDatesChange,
   initialPlanVehicleId,
   initialGroupShares,
+  planShareCode,
 }) => {
   const { user } = useAuth();
   const { t, language } = useLanguage();
@@ -712,6 +715,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
             method: soloPlan ? (selectedPaymentMethod === 'card' ? 'card' : 'wave') : groupMethod,
             bookingType: planVehicle ? 'plan' : 'property',
             vehicle: planVehicle ? { ...planVehicle.quote.bookingInsert, totalPrice: planVehicle.quote.totalPrice } : undefined,
+            planShareCode,
           },
         );
         setOpeningStripe(false);

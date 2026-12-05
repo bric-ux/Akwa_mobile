@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Dimensions,
   Image,
   ImageBackground,
@@ -15,14 +16,15 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import { useAuth } from '../services/AuthContext';
 import DateGuestsSelector from '../components/DateGuestsSelector';
 import DestinationSearchModal, { type DestinationSuggestion } from '../components/DestinationSearchModal';
 import { useVehicleBookings } from '../hooks/useVehicleBookings';
-import { getWebAppOrigin } from '../utils/shareListingLink';
+import { PlanShareSheet, planShareMessage } from './PlanShareScreen';
 import {
   buildPlans,
+  createPlanShare,
   listPlanCities,
   resolvePlanPlace,
   nightsBetween,
@@ -59,16 +61,18 @@ export default function PlanBuilderScreen() {
   const weekend = useMemo(nextWeekend, []);
 
   const [cities, setCities] = useState<PlanCity[]>([]);
-  const [cityId, setCityId] = useState('');
-  const [placeName, setPlaceName] = useState('');
+  const route = useRoute<any>();
+  const pre = route.params ?? {};
+  const [cityId, setCityId] = useState<string>(pre.cityId ?? '');
+  const [placeName, setPlaceName] = useState<string>(pre.placeName ?? '');
   const [placeError, setPlaceError] = useState<string | null>(null);
   const [placeOpen, setPlaceOpen] = useState(false);
-  const [checkIn, setCheckIn] = useState<string | undefined>(weekend.checkIn);
-  const [checkOut, setCheckOut] = useState<string | undefined>(weekend.checkOut);
-  const [adults, setAdults] = useState(4);
+  const [checkIn, setCheckIn] = useState<string | undefined>(pre.checkIn ?? weekend.checkIn);
+  const [checkOut, setCheckOut] = useState<string | undefined>(pre.checkOut ?? weekend.checkOut);
+  const [adults, setAdults] = useState<number>(pre.guests ?? 4);
   const [kids, setKids] = useState(0);
   const [babies, setBabies] = useState(0);
-  const [budgetText, setBudgetText] = useState('400000');
+  const [budgetText, setBudgetText] = useState(String(pre.budget ?? 400000));
   const [withCar, setWithCar] = useState(true);
 
   const [loading, setLoading] = useState(false);
@@ -172,12 +176,27 @@ export default function PlanBuilderScreen() {
     navigation.navigate('PropertyDetails', params);
   };
 
-  const shareToGroup = () => {
+  // « Au groupe » : le Plan reçoit un code à 4 chiffres et sa propre page.
+  const [shareCode, setShareCode] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const shareToGroup = async () => {
     if (!selected || !searched) return;
-    const text = `On part à ${cityName} du ${frDate(searched.checkIn)} au ${frDate(searched.checkOut)} ? J'ai trouvé « ${selected.stay.title} »${
-      selected.car ? ` + ${selected.car.title} avec chauffeur` : ''
-    } : ${fcfa(selectedTotal)}, soit ${fcfa(perPerson)} chacun. 👉 ${getWebAppOrigin()}/le-plan/monter`;
-    Linking.openURL(`https://wa.me/?text=${encodeURIComponent(text)}`);
+    setSharing(true);
+    try {
+      setShareCode(
+        await createPlanShare({
+          propertyId: selected.stay.id,
+          vehicleId: selected.car?.id ?? null,
+          checkIn: searched.checkIn,
+          checkOut: searched.checkOut,
+          guests: searched.people,
+        }),
+      );
+    } catch {
+      Alert.alert('Partage impossible', 'Réessayez dans un instant.');
+    } finally {
+      setSharing(false);
+    }
   };
 
   const overBudget = searched?.budget && plans?.length ? Math.min(...plans.map((p) => p.total)) - searched.budget : 0;
@@ -194,7 +213,13 @@ export default function PlanBuilderScreen() {
             </TouchableOpacity>
           </View>
           <View style={styles.heroText}>
-            <Text style={styles.kicker}>Monte ton Plan</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <Text style={styles.kicker}>Monte ton Plan</Text>
+              <TouchableOpacity onPress={() => navigation.navigate('PlanShare', {})} style={styles.codeLink}>
+                <Ionicons name="keypad-outline" size={13} color="#fff" />
+                <Text style={styles.codeLinkText}>J'ai un code</Text>
+              </TouchableOpacity>
+            </View>
             <Text style={styles.heroTitle}>Dites-nous où, quand et votre budget.</Text>
             <Text style={styles.heroSub}>On vous propose le logement et la voiture avec chauffeur, prêts à réserver.</Text>
           </View>
@@ -250,7 +275,7 @@ export default function PlanBuilderScreen() {
             <Text style={styles.fieldLabel}>
               <Ionicons name="wallet-outline" size={12} /> BUDGET TOTAL
             </Text>
-            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+            <View style={styles.budgetBox}>
               <TextInput
                 value={budget ? budget.toLocaleString('fr-FR') : ''}
                 onChangeText={setBudgetText}
@@ -259,6 +284,7 @@ export default function PlanBuilderScreen() {
                 placeholder="400 000"
               />
               <Text style={styles.budgetUnit}>FCFA</Text>
+              <Ionicons name="pencil" size={15} color="#94a3b8" style={{ marginLeft: 'auto' }} />
             </View>
             <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
               {[200000, 400000, 800000, 1500000].map((b) => (
@@ -328,6 +354,25 @@ export default function PlanBuilderScreen() {
                 {plans.length} Plan{plans.length > 1 ? 's' : ''} pour vous à {cityName}
               </Text>
               <Text style={styles.small}>Prix réels, frais compris.</Text>
+              <TouchableOpacity
+                style={styles.groupLink}
+                onPress={() =>
+                  navigation.navigate('Trips', {
+                    create: true,
+                    prefill: {
+                      cityId,
+                      placeName: cityName,
+                      checkIn: searched.checkIn,
+                      checkOut: searched.checkOut,
+                      guests: searched.people,
+                      budget: searched.budget || undefined,
+                    },
+                  })
+                }
+              >
+                <Ionicons name="people" size={18} color="#fff" />
+                <Text style={styles.groupLinkText}>Organiser ce voyage à plusieurs</Text>
+              </TouchableOpacity>
               {overBudget > 0 && (
                 <View style={styles.warn}>
                   <Text style={styles.warnText}>
@@ -463,7 +508,7 @@ export default function PlanBuilderScreen() {
             </View>
           </View>
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-            <TouchableOpacity onPress={shareToGroup} style={[styles.barBtn, { borderColor: '#25D366' }]}>
+            <TouchableOpacity onPress={shareToGroup} disabled={sharing} style={[styles.barBtn, { borderColor: '#25D366' }, sharing && { opacity: 0.6 }]}>
               <Text style={[styles.barBtnText, { color: '#128C7E' }]}>Au groupe</Text>
             </TouchableOpacity>
             <TouchableOpacity onPress={() => pay('solo')} style={styles.barBtn}>
@@ -478,6 +523,26 @@ export default function PlanBuilderScreen() {
             </TouchableOpacity>
           </View>
         </View>
+      )}
+
+      {shareCode && selected && searched && (
+        <PlanShareSheet
+          code={shareCode}
+          message={planShareMessage({
+            code: shareCode,
+            city: cityName,
+            checkIn: searched.checkIn,
+            checkOut: searched.checkOut,
+            total: selectedTotal,
+            guests: searched.people,
+          })}
+          onClose={() => setShareCode(null)}
+          onOpen={() => {
+            const c = shareCode;
+            setShareCode(null);
+            navigation.navigate('PlanShare', { code: c });
+          }}
+        />
       )}
 
       <DestinationSearchModal
@@ -538,6 +603,17 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: '#0f172a', borderColor: '#0f172a' },
   chipText: { fontSize: 14, color: '#0f172a', fontWeight: '600' },
   chipTextOn: { color: '#fff' },
+  groupLink: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#0f172a', borderRadius: 12,
+    paddingVertical: 12, marginTop: 12,
+  },
+  groupLinkText: { color: '#fff', fontWeight: '700', fontSize: 14 },
+  budgetBox: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: '#cbd5e1', backgroundColor: '#f8fafc',
+    borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8,
+  },
+  codeLink: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderColor: 'rgba(255,255,255,0.5)', borderRadius: 14, paddingHorizontal: 10, paddingVertical: 3 },
+  codeLinkText: { color: '#fff', fontSize: 12, fontWeight: '700' },
   budgetInput: { minWidth: 110, fontSize: 20, fontWeight: '700', color: '#0f172a', padding: 0 },
   budgetUnit: { color: '#64748b', fontWeight: '600' },
   small: { fontSize: 13, color: '#64748b', lineHeight: 18 },

@@ -10,6 +10,8 @@ export type PlanVehicle = {
   title: string;
   seats: number | null;
   photo: string | null;
+  /** Photos de la fiche (colonne images). */
+  images?: string[];
   outOfTown: boolean;
   quote: PlanVehicleQuote;
 };
@@ -150,6 +152,7 @@ export async function findPlanVehicles(opts: {
           title: v.title || `${v.brand || ''} ${v.model || ''}`.trim() || 'Véhicule',
           seats: v.seats,
           photo: photoOf.get(v.id) ?? v.images?.[0] ?? null,
+          images: v.images ?? [],
           outOfTown,
           quote: r.quote,
         } as PlanVehicle;

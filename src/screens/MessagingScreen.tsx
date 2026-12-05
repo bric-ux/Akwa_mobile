@@ -479,6 +479,17 @@ const MessagingScreen: React.FC = () => {
         </TouchableOpacity>
       </View>
 
+      <TouchableOpacity style={styles.tripsEntry} onPress={() => (navigation as any).navigate('Trips')}>
+        <View style={styles.tripsIcon}>
+          <Text style={{ fontSize: 20 }}>🌴</Text>
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.tripsTitle}>Voyages de groupe</Text>
+          <Text style={styles.tripsSub} numberOfLines={1}>Invitez vos amis, choisissez ensemble, chacun paie sa part</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color="#94a3b8" />
+      </TouchableOpacity>
+
       <ConversationList
         conversations={conversations}
         onSelectConversation={handleSelectConversation}
@@ -662,6 +673,13 @@ const MessagingScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
+  tripsEntry: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 12, marginTop: 8, marginBottom: 4, padding: 12,
+    borderRadius: 16, backgroundColor: 'rgba(46,125,50,0.07)', borderWidth: 1, borderColor: 'rgba(46,125,50,0.2)',
+  },
+  tripsIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#2E7D32', alignItems: 'center', justifyContent: 'center' },
+  tripsTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a' },
+  tripsSub: { fontSize: 13, color: '#475569', marginTop: 1 },
   container: {
     flex: 1,
     backgroundColor: '#f8f9fa',

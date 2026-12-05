@@ -86,11 +86,12 @@ export function nightsBetween(checkIn: string, checkOut: string) {
   return Math.round((Date.parse(`${checkOut}T00:00:00Z`) - Date.parse(`${checkIn}T00:00:00Z`)) / 86400000);
 }
 
-const PROPERTY_FIELDS =
+const PROPERTY_FIELDS_BASE =
   'id, title, price_per_night, max_guests, bedrooms, images, rating, review_count, location_label, property_type, ' +
   'cleaning_fee, service_fee, taxes, free_cleaning_min_days, minimum_nights, discount_enabled, discount_min_nights, ' +
   'discount_percentage, long_stay_discount_enabled, long_stay_discount_min_nights, long_stay_discount_percentage, ' +
   'property_photos(url, display_order, is_main)';
+const PROPERTY_FIELDS = 'location_id, ' + PROPERTY_FIELDS_BASE;
 
 async function stayTotal(p: Record<string, any>, checkIn: string, checkOut: string, nights: number) {
   const avg = await getAveragePriceForPeriod(p.id, checkIn, checkOut, Number(p.price_per_night) || 0);
@@ -115,6 +116,120 @@ async function isAvailable(propertyId: string, checkIn: string, checkOut: string
   return !((data ?? []) as { start_date: string; end_date: string }[]).some(
     (r) => checkIn < String(r.end_date).slice(0, 10) && checkOut > String(r.start_date).slice(0, 10),
   );
+}
+
+/** Toutes les photos, sans doublon ni vide (tables de photos + colonne images). */
+export function mergePhotos(...lists: (string[] | null | undefined)[]) {
+  const out: string[] = [];
+  for (const l of lists) for (const u of l ?? []) if (u && typeof u === 'string' && !out.includes(u)) out.push(u);
+  return out;
+}
+
+async function toStay(p: Record<string, any>, checkIn: string, checkOut: string, nights: number): Promise<PlanStay | null> {
+  if (!(await isAvailable(p.id, checkIn, checkOut))) return null;
+  const photos = mergePhotos(
+    [...((p.property_photos ?? []) as { url: string; display_order: number | null; is_main: boolean | null }[])]
+      .sort((a, b) => Number(!!b.is_main) - Number(!!a.is_main) || (a.display_order ?? 0) - (b.display_order ?? 0))
+      .map((x) => x.url),
+    p.images,
+  );
+  return {
+    id: p.id,
+    title: p.title,
+    photos,
+    rating: p.rating ?? null,
+    reviewCount: p.review_count ?? 0,
+    maxGuests: p.max_guests,
+    bedrooms: p.bedrooms ?? null,
+    locationLabel: p.location_label ?? null,
+    total: await stayTotal(p, checkIn, checkOut, nights),
+    nights,
+  };
+}
+
+async function carPhotos(ids: string[]) {
+  const m = new Map<string, string[]>();
+  if (!ids.length) return m;
+  const { data } = await supabase
+    .from('vehicle_photos')
+    .select('vehicle_id, url, display_order')
+    .in('vehicle_id', ids)
+    .order('display_order', { ascending: true });
+  for (const p of (data ?? []) as { vehicle_id: string; url: string }[]) m.set(p.vehicle_id, [...(m.get(p.vehicle_id) ?? []), p.url]);
+  return m;
+}
+
+/** « Au groupe » : enregistre le Plan et renvoie son code à 4 chiffres. */
+export async function createPlanShare(opts: { propertyId: string; vehicleId: string | null; checkIn: string; checkOut: string; guests: number }) {
+  const { data, error } = await supabase.rpc('create_plan_share' as never, {
+    p_property_id: opts.propertyId,
+    p_vehicle_id: opts.vehicleId ?? null,
+    p_check_in: opts.checkIn,
+    p_check_out: opts.checkOut,
+    p_guests: opts.guests,
+  } as never);
+  if (error || !data) throw error ?? new Error('no code');
+  return String(data);
+}
+
+export type SharedPlan = {
+  code: string;
+  checkIn: string;
+  checkOut: string;
+  guests: number;
+  stay: PlanStay | null;
+  stayTaken: boolean;
+  car: PlanCar | null;
+  vehicleId: string | null;
+  groupCode: string | null;
+  groupStatus: string | null;
+  cityName: string | null;
+};
+
+/** Plan partagé : relu par son code, prix recalculés au jour. */
+export async function loadSharedPlan(code: string, userId: string, quote: QuoteFn): Promise<SharedPlan | null> {
+  const { data } = await supabase.rpc('get_plan_share' as never, { p_code: code } as never);
+  const row = ((data ?? []) as {
+    code: string; property_id: string; vehicle_id: string | null; check_in: string; check_out: string; guests: number;
+    group_code: string | null; group_status: string | null;
+  }[])[0];
+  if (!row) return null;
+  const nights = nightsBetween(row.check_in, row.check_out);
+  const { data: prop } = await supabase.from('properties').select(PROPERTY_FIELDS).eq('id', row.property_id).maybeSingle();
+  const p = prop as Record<string, any> | null;
+  const [stay, car, city] = await Promise.all([
+    p ? toStay(p, row.check_in, row.check_out, nights) : Promise.resolve(null),
+    (async () => {
+      if (!row.vehicle_id) return null;
+      const list = await findPlanVehicles({
+        propertyId: row.property_id,
+        checkIn: row.check_in,
+        checkOut: row.check_out,
+        userId,
+        quote,
+        includeVehicleId: row.vehicle_id,
+        limit: 30,
+      });
+      const v = list.find((x) => x.id === row.vehicle_id);
+      if (!v) return null;
+      const photos = await carPhotos([v.id]);
+      return { ...v, photos: mergePhotos(photos.get(v.id), v.images, v.photo ? [v.photo] : []) } as PlanCar;
+    })().catch(() => null),
+    p?.location_id ? resolveCity(p.location_id) : Promise.resolve({ ids: [] as string[], name: null }),
+  ]);
+  return {
+    code: row.code,
+    checkIn: row.check_in,
+    checkOut: row.check_out,
+    guests: row.guests,
+    stay,
+    stayTaken: !!p && !stay,
+    car,
+    vehicleId: row.vehicle_id,
+    groupCode: row.group_code,
+    groupStatus: row.group_status,
+    cityName: city.name,
+  };
 }
 
 export async function buildPlans(opts: {
@@ -148,24 +263,7 @@ export async function buildPlans(opts: {
       .limit(40);
     const rows = ((data ?? []) as Record<string, any>[]).filter((p) => !p.minimum_nights || p.minimum_nights <= nights);
     const out = await Promise.all(
-      rows.map(async (p) => {
-        if (!(await isAvailable(p.id, opts.checkIn, opts.checkOut))) return null;
-        const photos = [...((p.property_photos ?? []) as { url: string; display_order: number | null; is_main: boolean | null }[])]
-          .sort((a, b) => Number(!!b.is_main) - Number(!!a.is_main) || (a.display_order ?? 0) - (b.display_order ?? 0))
-          .map((x) => x.url);
-        return {
-          id: p.id,
-          title: p.title,
-          photos: photos.length ? photos : (p.images ?? []),
-          rating: p.rating ?? null,
-          reviewCount: p.review_count ?? 0,
-          maxGuests: p.max_guests,
-          bedrooms: p.bedrooms ?? null,
-          locationLabel: p.location_label ?? null,
-          total: await stayTotal(p, opts.checkIn, opts.checkOut, nights),
-          nights,
-        } as PlanStay;
-      }),
+      rows.map((p) => toStay(p, opts.checkIn, opts.checkOut, nights)),
     );
     return out.filter((s): s is PlanStay => !!s && s.total > 0);
   })();
@@ -191,7 +289,7 @@ export async function buildPlans(opts: {
       for (const p of (data ?? []) as { vehicle_id: string; url: string }[]) photos.set(p.vehicle_id, [...(photos.get(p.vehicle_id) ?? []), p.url]);
     }
     return list
-      .map((v) => ({ ...v, photos: photos.get(v.id) ?? (v.photo ? [v.photo] : []) }))
+      .map((v) => ({ ...v, photos: mergePhotos(photos.get(v.id), v.images, v.photo ? [v.photo] : []) }))
       .sort(
         (a, b) =>
           Number((b.seats ?? 0) >= opts.people) - Number((a.seats ?? 0) >= opts.people) ||

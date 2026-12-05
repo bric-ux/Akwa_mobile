@@ -102,6 +102,10 @@ export const appLinking: LinkingOptions<RootStackParamList> = {
           propertyId: (propertyId: string) => decodeURIComponent(propertyId),
         },
       },
+      PlanShare: {
+        path: 'plan/:code',
+        parse: { code: (code: string) => decodeURIComponent(code).replace(/\D/g, '').slice(0, 4) },
+      },
       GroupPayment: {
         path: 'payer/:code',
         parse: { code: (code: string) => decodeURIComponent(code).toUpperCase() },
