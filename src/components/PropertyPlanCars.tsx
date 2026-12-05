@@ -4,6 +4,8 @@ import { listPlanCarsForProperty, type PlanCarTeaser } from '../services/planVeh
 
 type Props = {
   propertyId: string;
+  /** Emplacement du logement (déjà chargé par la fiche) : chargement plus rapide. */
+  locationId?: string | null;
   onPick: (vehicleId: string) => void;
 };
 
@@ -14,13 +16,13 @@ const fcfa = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} FCFA`;
  * Fiche logement : voitures avec chauffeur de la ville à ajouter à la réservation (Le Plan).
  * Même modèle que le site. (Organiser en groupe passe par le cœur : voir SaveSheet.)
  */
-export default function PropertyPlanCars({ propertyId, onPick }: Props) {
+export default function PropertyPlanCars({ propertyId, locationId, onPick }: Props) {
   const [cars, setCars] = useState<PlanCarTeaser[] | null>(null);
   const [city, setCity] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    listPlanCarsForProperty(propertyId)
+    listPlanCarsForProperty(propertyId, 3, locationId)
       .then((r) => {
         if (cancelled) return;
         setCars(r.cars);
@@ -30,7 +32,7 @@ export default function PropertyPlanCars({ propertyId, onPick }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [propertyId]);
+  }, [propertyId, locationId]);
 
   if (!cars || cars.length === 0) return null;
   return (

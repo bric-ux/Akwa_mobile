@@ -25,7 +25,6 @@ export default function HomeGroupPlanBanner({ onPress }: Props) {
         <ImageBackground source={require('../../../assets/images/plan-plage-assinie.jpg')} style={styles.photo} imageStyle={{ borderRadius: 16 }}>
           <View style={styles.shade} />
           <View style={styles.panel}>
-            <Text style={styles.organizer}>{t('home.plan.exOrganizer')}</Text>
             <Text style={styles.cardTitle}>{t('home.plan.exTitle')}</Text>
             <Text style={styles.items} numberOfLines={1}>
               {t('home.plan.exItems')}

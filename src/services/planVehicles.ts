@@ -29,11 +29,27 @@ type QuoteFn = (data: {
 
 type Loc = { id: string; parent_id: string | null; type: string | null; name?: string | null };
 
+/** Liste des lieux chargée une seule fois par visite (partagée par les fiches, Le Plan, les suggestions). */
+let locationsPromise: Promise<Loc[]> | null = null;
+function loadLocations(): Promise<Loc[]> {
+  if (!locationsPromise) {
+    locationsPromise = Promise.resolve(supabase.from('locations').select('id, parent_id, type, name'))
+      .then(({ data, error }) => {
+        if (error) throw error;
+        return (data ?? []) as Loc[];
+      })
+      .catch((e) => {
+        locationsPromise = null;
+        throw e;
+      });
+  }
+  return locationsPromise;
+}
+
 /** Ville d'un emplacement (quartier → commune → ville) et tous ses sous-emplacements. */
 export async function resolveCity(locationId: string | null): Promise<{ ids: string[]; name: string | null }> {
   if (!locationId) return { ids: [], name: null };
-  const { data } = await supabase.from('locations').select('id, parent_id, type, name');
-  const locs = (data ?? []) as Loc[];
+  const locs = await loadLocations();
   const byId = new Map(locs.map((l) => [l.id, l]));
   let city: Loc | undefined = byId.get(locationId);
   for (let i = 0; i < 5 && city && city.type !== 'city' && city.parent_id; i++) city = byId.get(city.parent_id);
@@ -53,8 +69,7 @@ export async function resolveCity(locationId: string | null): Promise<{ ids: str
 
 async function cityLocationIds(locationId: string | null): Promise<string[]> {
   if (!locationId) return [];
-  const { data } = await supabase.from('locations').select('id, parent_id, type');
-  const locs = (data ?? []) as Loc[];
+  const locs = await loadLocations();
   const byId = new Map(locs.map((l) => [l.id, l]));
   let city: Loc | undefined = byId.get(locationId);
   for (let i = 0; i < 5 && city && city.type !== 'city' && city.parent_id; i++) city = byId.get(city.parent_id);
@@ -205,23 +220,26 @@ export async function quotePlanVehicle(opts: {
   }
 }
 
-async function firstPhotos(table: 'vehicle_photos', key: 'vehicle_id', ids: string[]) {
-  const { data } = await supabase.from(table).select(`${key}, url, display_order`).in(key, ids).order('display_order', { ascending: true });
-  const m = new Map<string, string>();
-  for (const p of (data ?? []) as Record<string, string>[]) if (!m.has(p[key])) m.set(p[key], p.url);
-  return m;
-}
-
 /** Fiche logement : voitures avec chauffeur de la ville (prix par jour, sans dates). */
 export type PlanCarTeaser = { id: string; title: string; photo: string | null; pricePerDay: number; seats: number | null };
 
-export async function listPlanCarsForProperty(propertyId: string, limit = 3) {
-  const { data: prop } = await supabase.from('properties').select('location_id').eq('id', propertyId).maybeSingle();
-  const { ids, name } = await resolveCity((prop as { location_id?: string | null } | null)?.location_id ?? null);
+export async function listPlanCarsForProperty(
+  propertyId: string,
+  limit = 3,
+  /** Emplacement du logement déjà connu par la fiche : évite une requête. */
+  knownLocationId?: string | null,
+) {
+  let locationId = knownLocationId ?? null;
+  if (!locationId) {
+    const { data: prop } = await supabase.from('properties').select('location_id').eq('id', propertyId).maybeSingle();
+    locationId = (prop as { location_id?: string | null } | null)?.location_id ?? null;
+  }
+  const { ids, name } = await resolveCity(locationId);
   if (!ids.length) return { cars: [] as PlanCarTeaser[], cityName: name };
+  // Photos dans la même requête (un seul aller-retour pour les voitures).
   const { data } = await supabase
     .from('vehicles')
-    .select('id, title, brand, model, seats, images, price_per_day')
+    .select('id, title, brand, model, seats, images, price_per_day, vehicle_photos(url, display_order)')
     .eq('with_driver', true)
     .eq('is_active', true)
     .eq('is_approved', true)
@@ -229,19 +247,21 @@ export async function listPlanCarsForProperty(propertyId: string, limit = 3) {
     .gt('price_per_day', 0)
     .order('price_per_day', { ascending: true })
     .limit(limit);
-  const list = (data ?? []) as {
+  const list = (data ?? []) as unknown as {
     id: string; title: string | null; brand: string | null; model: string | null; seats: number | null;
     images: string[] | null; price_per_day: number;
+    vehicle_photos: { url: string; display_order: number | null }[] | null;
   }[];
-  if (!list.length) return { cars: [] as PlanCarTeaser[], cityName: name };
-  const photos = await firstPhotos('vehicle_photos', 'vehicle_id', list.map((v) => v.id));
-  const cars: PlanCarTeaser[] = list.map((v) => ({
-    id: v.id,
-    title: v.title || `${v.brand || ''} ${v.model || ''}`.trim() || 'Véhicule',
-    photo: photos.get(v.id) ?? v.images?.[0] ?? null,
-    pricePerDay: Number(v.price_per_day),
-    seats: v.seats,
-  }));
+  const cars: PlanCarTeaser[] = list.map((v) => {
+    const first = [...(v.vehicle_photos ?? [])].sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0))[0];
+    return {
+      id: v.id,
+      title: v.title || `${v.brand || ''} ${v.model || ''}`.trim() || 'Véhicule',
+      photo: first?.url ?? v.images?.[0] ?? null,
+      pricePerDay: Number(v.price_per_day),
+      seats: v.seats,
+    };
+  });
   return { cars, cityName: name };
 }
 

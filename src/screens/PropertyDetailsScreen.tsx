@@ -558,11 +558,6 @@ const PropertyDetailsScreen: React.FC = () => {
         ) : null}
 
 
-        {/* Le Plan : voitures avec chauffeur de la ville, à ajouter à la réservation */}
-        {featureFlags.group_payment && property.property_type !== 'long_term_rental' ? (
-          <PropertyPlanCars propertyId={property.id} onPick={(vid) => handleBookNow(vid)} />
-        ) : null}
-
         {/* Règlement intérieur */}
         {(() => {
           const hasRules = property.check_in_time || property.check_out_time || property.house_rules;
@@ -858,6 +853,15 @@ const PropertyDetailsScreen: React.FC = () => {
                 babies,
               })
             }
+          />
+        ) : null}
+
+        {/* Le Plan : voitures avec chauffeur de la ville, sous les autres logements */}
+        {featureFlags.group_payment && property.property_type !== 'long_term_rental' ? (
+          <PropertyPlanCars
+            propertyId={property.id}
+            locationId={(property as any).location_id ?? (property as any).location?.id ?? null}
+            onPick={(vid) => handleBookNow(vid)}
           />
         ) : null}
 
