@@ -145,6 +145,7 @@ async function toStay(p: Record<string, any>, checkIn: string, checkOut: string,
     locationLabel: p.location_label ?? null,
     total: await stayTotal(p, checkIn, checkOut, nights),
     nights,
+    raw: p,
   };
 }
 
@@ -403,5 +404,6 @@ export async function suggestStays(opts: {
     locationLabel: p.location_label ?? null,
     total: Number(p.price_per_night) || 0,
     nights: 0,
+    raw: p,
   }));
 }

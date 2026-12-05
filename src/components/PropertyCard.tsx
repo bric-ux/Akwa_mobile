@@ -37,6 +37,9 @@ import {
 import ExploreShelfPhotoCard from './ExploreShelfPhotoCard';
 
 const CAROUSEL_HEIGHT = 200;
+/** Carte réduite (largeur 240) : même format 3:2 que les résultats. */
+export const COMPACT_CARD_WIDTH = 240;
+const COMPACT_IMAGE_HEIGHT = Math.round(COMPACT_CARD_WIDTH / 1.5);
 const SCREEN_W = Dimensions.get('window').width;
 
 interface PropertyCardProps {
@@ -45,6 +48,8 @@ interface PropertyCardProps {
   variant?: 'grid' | 'list';
   /** Liste dans un carrousel horizontal (sans grandes marges gauche/droite). */
   horizontalShelf?: boolean;
+  /** Même carte que les résultats, en plus petit (fiche logement : « Ces logements pourraient vous intéresser »). */
+  compact?: boolean;
 }
 
 const PropertyCardInner: React.FC<PropertyCardProps> = ({
@@ -52,6 +57,7 @@ const PropertyCardInner: React.FC<PropertyCardProps> = ({
   onPress,
   variant = 'grid',
   horizontalShelf = false,
+  compact = false,
 }) => {
   const { requireAuthForFavorites } = useAuthRedirect();
   const { toggleFavorite, isFavoriteSync, loading: favoriteLoading } = useFavorites();
@@ -240,63 +246,63 @@ const PropertyCardInner: React.FC<PropertyCardProps> = ({
     const ratingValue = Number(property.rating) || 0;
 
     return (
-      <View style={styles.listCardOuter}>
-        <View style={[styles.listImageWrap, { height: LIST_CARD_IMAGE_HEIGHT }]}>
+      <View style={[styles.listCardOuter, compact && styles.cOuter]}>
+        <View style={[styles.listImageWrap, compact && styles.cImageWrap, { height: compact ? COMPACT_IMAGE_HEIGHT : LIST_CARD_IMAGE_HEIGHT }]}>
           <CardImageStrip
             urls={galleryUrls.filter(Boolean)}
-            height={LIST_CARD_IMAGE_HEIGHT}
+            height={compact ? COMPACT_IMAGE_HEIGHT : LIST_CARD_IMAGE_HEIGHT}
             onPress={handlePropertyPress}
             recyclingKey={`${property.id}-list`}
           />
 
           <Pressable
-            style={styles.listFavoriteButton}
+            style={[styles.listFavoriteButton, compact && styles.cFavorite]}
             onPress={handleFavoritePress}
             disabled={favoriteLoading}
             hitSlop={8}
           >
             <Ionicons
               name={isFavorited ? 'heart' : 'heart-outline'}
-              size={18}
+              size={compact ? 16 : 18}
               color={isFavorited ? '#e74c3c' : '#1f2937'}
             />
           </Pressable>
 
           {hasPromo ? (
-            <View style={styles.listPromoBadge}>
-              <Text style={styles.listPromoText}>
+            <View style={[styles.listPromoBadge, compact && styles.cPromo]}>
+              <Text style={[styles.listPromoText, compact && { fontSize: 10 }]}>
                 −{property.discount_percentage}% dès {property.discount_min_nights} nuits
               </Text>
             </View>
           ) : null}
 
           {hasReviews ? (
-            <View style={styles.listRatingBadge}>
-              <Ionicons name="star" size={12} color="#f59e0b" />
-              <Text style={styles.listRatingText}>{ratingValue.toFixed(1)}</Text>
+            <View style={[styles.listRatingBadge, compact && styles.cRating]}>
+              <Ionicons name="star" size={compact ? 11 : 12} color="#f59e0b" />
+              <Text style={[styles.listRatingText, compact && { fontSize: 11 }]}>{ratingValue.toFixed(1)}</Text>
             </View>
           ) : null}
         </View>
 
         <TouchableOpacity onPress={handlePropertyPress} activeOpacity={0.9}>
-          <View style={styles.listMeta}>
+          <View style={[styles.listMeta, compact && styles.cMeta]}>
             {locationLabel ? (
               <View style={styles.listLocationRow}>
-                <Ionicons name="location" size={14} color="#2E7D32" />
-                <Text style={styles.listLocationText} numberOfLines={2}>
+                <Ionicons name="location" size={compact ? 12 : 14} color="#2E7D32" />
+                <Text style={[styles.listLocationText, compact && styles.cLocation]} numberOfLines={compact ? 1 : 2}>
                   {locationLabel}
                 </Text>
               </View>
             ) : null}
 
-            <Text style={styles.listTitle} numberOfLines={2}>
+            <Text style={[styles.listTitle, compact && styles.cTitle]} numberOfLines={compact ? 1 : 2}>
               {cardTitle}
             </Text>
 
             <View style={styles.listPriceBlock}>
-              <Text style={styles.listPrice}>
+              <Text style={[styles.listPrice, compact && { fontSize: 14 }]}>
                 {formatPrice(effectiveNightPrice)}
-                <Text style={styles.listPriceUnit}>{t('search.perNight')}</Text>
+                <Text style={[styles.listPriceUnit, compact && { fontSize: 12 }]}>{t('search.perNight')}</Text>
               </Text>
               {metaBits.length > 0 ? (
                 <Text style={styles.listMetaBits} numberOfLines={1}>
@@ -445,6 +451,15 @@ const styles = StyleSheet.create({
     elevation: 5,
     backgroundColor: 'transparent',
   },
+  // Carte réduite (compact)
+  cOuter: { marginHorizontal: 0, marginBottom: 0, width: COMPACT_CARD_WIDTH, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.12, shadowRadius: 8, elevation: 3 },
+  cImageWrap: { borderRadius: 16 },
+  cFavorite: { top: 8, right: 8, width: 32, height: 32, borderRadius: 16 },
+  cPromo: { top: 8, left: 8, paddingHorizontal: 8, paddingVertical: 3 },
+  cRating: { bottom: 8, right: 8, paddingHorizontal: 6, paddingVertical: 3 },
+  cMeta: { marginTop: 8, gap: 4 },
+  cLocation: { fontSize: 12, lineHeight: 16 },
+  cTitle: { fontSize: 14, lineHeight: 19 },
   listImageWrap: {
     position: 'relative',
     width: '100%',
