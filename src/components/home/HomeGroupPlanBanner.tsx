@@ -22,7 +22,7 @@ export default function HomeGroupPlanBanner({ onPress }: Props) {
       <Text style={styles.desc}>{t('home.plan.short')}</Text>
 
       <TouchableOpacity activeOpacity={0.92} onPress={onPress} style={styles.card}>
-        <ImageBackground source={require('../../../assets/images/plages-assinie.jpg')} style={styles.photo} imageStyle={{ borderRadius: 16 }}>
+        <ImageBackground source={require('../../../assets/images/plan-plage-assinie.jpg')} style={styles.photo} imageStyle={{ borderRadius: 16 }}>
           <View style={styles.shade} />
           <View style={styles.panel}>
             <Text style={styles.organizer}>{t('home.plan.exOrganizer')}</Text>

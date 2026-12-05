@@ -186,7 +186,7 @@ export default function PlanBuilderScreen() {
     <SafeAreaView style={styles.safe} edges={[]}>
       <ScrollView ref={scrollRef} contentContainerStyle={{ paddingBottom: selected ? 190 : 40 }} keyboardShouldPersistTaps="handled">
         {/* Le projet */}
-        <ImageBackground source={require('../../assets/images/plages-assinie.jpg')} style={styles.hero}>
+        <ImageBackground source={require('../../assets/images/plan-plage-assinie.jpg')} style={styles.hero}>
           <View style={styles.heroShade} />
           <View style={[styles.topBar, { paddingTop: insets.top + 6 }]}>
             <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12} style={styles.backBtn}>
