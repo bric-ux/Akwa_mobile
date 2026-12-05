@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { akwaHomeLogo } from '../utils/brandLogo';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, KeyboardAvoidingView, Platform, Image, Linking, Keyboard } from 'react-native';
 import { ScrollView as GestureScrollView } from 'react-native-gesture-handler';
@@ -35,7 +35,7 @@ const AuthScreen: React.FC = () => {
   const route = useRoute<AuthScreenRouteProp>();
   const { t } = useLanguage();
   const { returnTo, returnParams, mode: authModeParam } = route.params || {};
-  const { signIn, signUp } = useAuth();
+  const { signIn, signUp, user: sessionUser, loading: sessionLoading } = useAuth();
   const { monthlyRental } = useFeatureFlags();
   const { showToast } = useToast();
 
@@ -280,6 +280,21 @@ const AuthScreen: React.FC = () => {
 
     leaveAuthForExplorer();
   }, [navigation, returnTo, returnParams, leaveAuthForExplorer]);
+
+  // Déjà connecté en arrivant ici (retour arrière, ancien écran) : pas d'écran de connexion, on repart.
+  const arrivalChecked = useRef(false);
+  useEffect(() => {
+    if (sessionLoading || arrivalChecked.current) return;
+    arrivalChecked.current = true;
+    if (!sessionUser) return;
+    if (returnTo && returnTo !== 'Auth') {
+      navigateAfterLogin();
+    } else if (navigation.canGoBack()) {
+      navigation.goBack();
+    } else {
+      leaveAuthForExplorer();
+    }
+  }, [sessionLoading, sessionUser, returnTo, navigateAfterLogin, navigation, leaveAuthForExplorer]);
 
   const handleEmailVerificationSuccess = () => {
     setShowEmailVerification(false);

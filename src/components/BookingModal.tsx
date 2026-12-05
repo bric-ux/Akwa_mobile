@@ -564,7 +564,21 @@ const BookingModal: React.FC<BookingModalProps> = ({
 
   const handleSubmit = async () => {
     if (!user) {
-      Alert.alert(t('common.error'), t('booking.loginRequired'));
+      // Connexion demandée en cours de route : on revient sur la fiche, fenêtre rouverte, même saisie.
+      onClose();
+      navigation.navigate('Auth', {
+        returnTo: 'PropertyDetails',
+        returnParams: {
+          propertyId: property.id,
+          checkIn: checkIn ? formatDateForAPI(checkIn) : undefined,
+          checkOut: checkOut ? formatDateForAPI(checkOut) : undefined,
+          adults,
+          children,
+          babies: infants,
+          openBookingModal: true,
+          planVehicleId: planVehicle?.id ?? undefined,
+        },
+      });
       return;
     }
 
