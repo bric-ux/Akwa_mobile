@@ -146,11 +146,10 @@ export function TripShortlist({
 
   const propertyItems = (items ?? []).filter((i) => i.kind === 'property');
   const vehicleItems = (items ?? []).filter((i) => i.kind === 'vehicle');
-  // Classement : le plus voté d'abord (à égalité, le plus ancien).
+  // Le plus voté d'abord (à égalité, le plus ancien).
   const rank = (list: TripItem[]) => [...list].sort((a, b) => b.votes - a.votes || a.created_at.localeCompare(b.created_at));
   const shownKind = propertyItems.length === 0 && vehicleItems.length > 0 ? 'vehicle' : kind;
   const ranked = rank(shownKind === 'property' ? propertyItems : vehicleItems);
-  const leader = ranked[0];
   const voterCount = new Set((items ?? []).flatMap((i) => (i.voters ? i.voters.split(', ') : []))).size;
 
   const isChosen = (it: TripItem) => (it.property_id ? it.property_id === trip.chosen_property_id : it.vehicle_id === trip.chosen_vehicle_id);
@@ -167,404 +166,241 @@ export function TripShortlist({
     it.property_id
       ? navigation.navigate('PropertyDetails', { propertyId: it.property_id })
       : navigation.navigate('VehicleDetails', { vehicleId: it.vehicle_id });
-
   const meta = (it: TripItem) =>
     [
       it.subtitle,
       it.capacity ? (it.kind === 'property' ? `${it.capacity} pers.` : `${it.capacity} places`) : null,
-      it.kind === 'vehicle' ? (it.with_driver ? 'avec chauffeur' : 'sans chauffeur') : null,
+      it.kind === 'vehicle' ? (it.with_driver ? 'Avec chauffeur' : 'Sans chauffeur') : null,
     ]
       .filter(Boolean)
       .join(' · ');
 
-  /** Bulletins : une pastille par membre, pleine s'il a voté pour cette idée, en pointillés sinon. */
-  const ballots = (it: TripItem, size = 26, dark = false) => {
-    const names = new Set(it.voters ? it.voters.split(', ') : []);
+  const priceLine = (it: TripItem) => {
+    if (!hasDates)
+      return it.unit_price ? (
+        <Text style={v.price}>
+          À partir de <Text style={v.priceStrong}>{tripFcfa(it.unit_price)}</Text> / {it.kind === 'property' ? 'nuit' : 'jour'}
+        </Text>
+      ) : null;
+    const p = prices[it.id];
+    if (!p || p.loading) return <View style={v.pricePh} />;
+    if (p.total == null) return <Text style={[v.price, { color: '#b45309' }]}>Indisponible à vos dates</Text>;
     return (
-      <View style={{ flexDirection: 'row' }}>
-        {members.slice(0, 8).map((m, i) => {
-          const voted = m.user_id === userId ? it.my_vote : names.has(m.first_name);
-          return (
-            <View
-              key={m.user_id}
-              style={[
-                v.ballot,
-                { width: size, height: size, borderRadius: size / 2, marginLeft: i > 0 ? -6 : 0 },
-                voted
-                  ? { backgroundColor: memberColor(m.user_id), borderWidth: 2, borderColor: dark ? 'rgba(0,0,0,0.4)' : '#fff' }
-                  : { borderWidth: 1.5, borderStyle: 'dashed', borderColor: dark ? 'rgba(255,255,255,0.6)' : '#cbd5e1', backgroundColor: dark ? 'transparent' : '#fff' },
-              ]}
-            >
-              {voted && m.avatar_url ? (
-                <Image source={{ uri: m.avatar_url }} style={{ width: '100%', height: '100%' }} />
-              ) : (
-                <Text style={{ fontSize: size * 0.42, fontWeight: '800', color: voted ? '#fff' : dark ? 'rgba(255,255,255,0.7)' : '#94a3b8' }}>
-                  {m.first_name.slice(0, 1).toUpperCase()}
-                </Text>
-              )}
-            </View>
-          );
-        })}
+      <View>
+        <Text style={v.price}>
+          <Text style={v.priceStrong}>{tripFcfa(p.total / people)}</Text> par personne
+        </Text>
+        <Text style={v.total}>{tripFcfa(p.total)} au total</Text>
       </View>
     );
   };
 
-  const voteButton = (it: TripItem, big = false) => (
-    <TouchableOpacity
-      disabled={!open}
-      onPress={() => vote(it)}
-      activeOpacity={0.8}
-      style={[v.vote, big && v.voteBig, it.my_vote ? { backgroundColor: GOLD } : { backgroundColor: big ? '#fff' : '#0f172a' }]}
-    >
-      <Ionicons name={it.my_vote ? 'thumbs-up' : 'thumbs-up-outline'} size={big ? 16 : 14} color={it.my_vote ? GOLD_INK : big ? '#0f172a' : '#fff'} />
-      <Text style={[v.voteText, big && { fontSize: 14 }, { color: it.my_vote ? GOLD_INK : big ? '#0f172a' : '#fff' }]}>
-        {it.my_vote ? 'Mon vote' : 'Voter'}
-      </Text>
-    </TouchableOpacity>
-  );
-
-  const stamp = (style: object, fontSize = 13) => (
-    <View pointerEvents="none" style={[v.stamp, style]}>
-      <Text style={[v.stampText, { fontSize }]}>RETENU</Text>
-    </View>
-  );
-
-  const price = (it: TripItem, light = false) => {
-    const muted = light ? 'rgba(255,255,255,0.7)' : '#64748b';
-    const strong = light ? '#fff' : '#0f172a';
-    if (!hasDates) {
-      if (!it.unit_price) return null;
-      return (
-        <View>
-          <Text style={[v.priceSub, { color: muted }]}>dès</Text>
-          <Text style={[v.priceMain, { color: strong }]}>
-            {tripFcfa(it.unit_price)}
-            <Text style={[v.priceUnit, { color: muted }]}> / {it.kind === 'property' ? 'nuit' : 'jour'}</Text>
-          </Text>
-        </View>
-      );
-    }
-    const p = prices[it.id];
-    if (!p || p.loading) return <ActivityIndicator size="small" color={light ? '#fff' : GREEN} />;
-    if (p.total == null) return <Text style={{ fontSize: 13, fontWeight: '700', color: light ? '#fcd34d' : '#b45309' }}>Plus libre à vos dates</Text>;
+  /** Membres qui ont voté pour l'idée (petits avatars superposés). */
+  const voterFaces = (it: TripItem) => {
+    const names = new Set(it.voters ? it.voters.split(', ') : []);
+    const who = members.filter((m) => (m.user_id === userId ? it.my_vote : names.has(m.first_name)));
+    if (!who.length) return <Text style={v.noVote}>Aucun vote</Text>;
     return (
-      <View>
-        <Text style={[v.priceSub, { color: muted }]}>{tripFcfa(p.total)} au total</Text>
-        <Text style={[v.priceMain, { color: strong }]}>
-          {tripFcfa(p.total / people)}
-          <Text style={[v.priceUnit, { color: muted }]}> / pers.</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <View style={{ flexDirection: 'row' }}>
+          {who.slice(0, 4).map((m, i) => (
+            <View key={m.user_id} style={[v.face, { marginLeft: i ? -6 : 0, backgroundColor: memberColor(m.user_id) }]}>
+              {m.avatar_url ? (
+                <Image source={{ uri: m.avatar_url }} style={{ width: '100%', height: '100%' }} />
+              ) : (
+                <Text style={v.faceText}>{m.first_name.slice(0, 1).toUpperCase()}</Text>
+              )}
+            </View>
+          ))}
+        </View>
+        <Text style={v.noVote}>
+          {who.length} vote{who.length > 1 ? 's' : ''}
         </Text>
       </View>
     );
   };
 
-  const actions = (it: TripItem, light = false) => {
+  const card = (it: TripItem) => {
     const chosen = isChosen(it);
     const canRemove = open && (it.added_by === userId || isOrganizer);
-    if (!(isOrganizer && open) && !canRemove) return null;
     return (
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}>
-        {isOrganizer && open && (
-          <TouchableOpacity disabled={chooseBlocked(it)} onPress={() => choose(it)} style={{ paddingHorizontal: 10, paddingVertical: 6, opacity: chooseBlocked(it) && busy !== `c-${it.id}` ? 0.4 : 1 }}>
-            {busy === `c-${it.id}` ? (
-              <ActivityIndicator size="small" color={light ? '#fff' : GREEN} />
-            ) : (
-              <Text style={{ fontSize: 13, fontWeight: '700', color: light ? '#fff' : GREEN }}>{chosen ? 'Annuler le choix' : 'Retenir'}</Text>
-            )}
-          </TouchableOpacity>
-        )}
-        {canRemove && (
-          <TouchableOpacity disabled={!!busy} onPress={() => act(`r-${it.id}`, () => removeTripItem(it.id))} hitSlop={8} style={{ padding: 6 }}>
-            <Ionicons name="trash-outline" size={17} color={light ? 'rgba(255,255,255,0.7)' : '#94a3b8'} />
-          </TouchableOpacity>
-        )}
-      </View>
-    );
-  };
-
-  /** N° 1 du classement : grande photo, le groupe la voit d'abord. */
-  const leaderCard = (it: TripItem) => {
-    const chosen = isChosen(it);
-    const acts = actions(it, true);
-    return (
-      <View style={[v.leader, chosen && { borderWidth: 3, borderColor: GREEN }]}>
-        <TouchableOpacity activeOpacity={0.9} onPress={() => openListing(it)}>
-          <View style={v.leaderPhoto}>
-            {it.photo ? <Image source={{ uri: it.photo }} style={StyleSheet.absoluteFill} /> : null}
-            <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.12)' }]} />
-            <View style={v.leaderShade} />
-            <View style={v.leaderShade2} />
-            <Text style={v.leaderRank}>1</Text>
-            <View style={v.leaderPill}>
-              <Text style={v.leaderPillText}>{it.votes > 0 ? `En tête · ${it.votes} vote${it.votes > 1 ? 's' : ''}` : 'Première idée'}</Text>
-            </View>
-            {chosen && stamp({ position: 'absolute', right: 18, top: 56, transform: [{ rotate: '8deg' }] }, 16)}
-            <View style={v.leaderText}>
-              <Text style={v.leaderBy}>Proposé par {it.added_by_name}</Text>
-              <Text style={v.leaderTitle} numberOfLines={2}>
-                {it.title}
-              </Text>
-              {meta(it) ? (
-                <Text style={v.leaderMeta} numberOfLines={1}>
-                  {meta(it)}
-                </Text>
-              ) : null}
-            </View>
-          </View>
-        </TouchableOpacity>
-        <View style={v.leaderBar}>
-          <View style={{ flexShrink: 1 }}>{price(it, true)}</View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            {ballots(it, 24, true)}
-            {voteButton(it, true)}
-          </View>
-        </View>
-        {acts ? <View style={v.leaderActs}>{acts}</View> : null}
-      </View>
-    );
-  };
-
-  /** Rang 2 et suivants : une ligne, le numéro en grand à gauche. */
-  const rankRow = (it: TripItem, n: number) => {
-    const chosen = isChosen(it);
-    return (
-      <View key={it.id} style={[v.row, chosen && { borderWidth: 2, borderColor: GREEN }]}>
-        <Text style={v.rowRank}>{n}</Text>
-        <TouchableOpacity activeOpacity={0.85} onPress={() => openListing(it)} style={v.rowThumb}>
+      <View key={it.id}>
+        <TouchableOpacity activeOpacity={0.9} onPress={() => openListing(it)} style={v.photo}>
           {it.photo ? <Image source={{ uri: it.photo }} style={{ width: '100%', height: '100%' }} /> : null}
-          {chosen && stamp({ position: 'absolute', alignSelf: 'center', top: 34, transform: [{ rotate: '-10deg' }] }, 10)}
+          {chosen && (
+            <View style={v.chosenTag}>
+              <Ionicons name="checkmark" size={13} color={GREEN} />
+              <Text style={v.chosenTagText}>Retenu</Text>
+            </View>
+          )}
         </TouchableOpacity>
-        <View style={{ flex: 1, minWidth: 0, justifyContent: 'space-between' }}>
-          <TouchableOpacity activeOpacity={0.7} onPress={() => openListing(it)}>
-            <Text style={v.rowTitle} numberOfLines={1}>
-              {it.title}
+        <TouchableOpacity activeOpacity={0.7} onPress={() => openListing(it)} style={{ marginTop: 10 }}>
+          <Text style={v.title} numberOfLines={1}>
+            {it.title}
+          </Text>
+          {meta(it) ? (
+            <Text style={v.meta} numberOfLines={1}>
+              {meta(it)}
             </Text>
-            <Text style={v.rowMeta} numberOfLines={1}>
-              {[meta(it), `par ${it.added_by_name}`].filter(Boolean).join(' · ')}
-            </Text>
-          </TouchableOpacity>
-          <View style={{ marginTop: 6 }}>{price(it)}</View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, gap: 6 }}>
-            {ballots(it, 20)}
-            {voteButton(it)}
+          ) : null}
+        </TouchableOpacity>
+        <View style={{ marginTop: 4 }}>{priceLine(it)}</View>
+        <View style={v.footer}>
+          {voterFaces(it)}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+            {isOrganizer && open && (
+              <TouchableOpacity disabled={chooseBlocked(it)} onPress={() => choose(it)} style={{ paddingHorizontal: 8, paddingVertical: 6, opacity: chooseBlocked(it) && busy !== `c-${it.id}` ? 0.4 : 1 }}>
+                {busy === `c-${it.id}` ? <ActivityIndicator size="small" color="#0f172a" /> : <Text style={v.link}>{chosen ? 'Annuler' : 'Retenir'}</Text>}
+              </TouchableOpacity>
+            )}
+            {canRemove && (
+              <TouchableOpacity disabled={!!busy} onPress={() => act(`r-${it.id}`, () => removeTripItem(it.id))} hitSlop={8} style={{ padding: 6 }}>
+                <Ionicons name="trash-outline" size={17} color="#94a3b8" />
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity disabled={!open} onPress={() => vote(it)} style={[v.vote, it.my_vote && v.voteOn]}>
+              <Ionicons name={it.my_vote ? 'thumbs-up' : 'thumbs-up-outline'} size={14} color={it.my_vote ? GREEN : '#334155'} />
+              <Text style={[v.voteText, it.my_vote && { color: GREEN }]}>{it.my_vote ? 'Voté' : 'Voter'}</Text>
+            </TouchableOpacity>
           </View>
-          {actions(it)}
         </View>
       </View>
     );
   };
-
-  const mood = !leader
-    ? null
-    : leader.votes === 0
-      ? "Personne n'a encore voté. Lancez-vous."
-      : ranked[1] && ranked[1].votes === leader.votes
-        ? 'Égalité en tête : il manque une voix pour départager.'
-        : `Le groupe penche pour « ${leader.title} ».`;
 
   const launchBtn = (onPress: () => void) => (
     <TouchableOpacity style={v.launch} onPress={onPress} activeOpacity={0.85}>
-      <Text style={v.launchText}>Lancer la cagnotte · {parts} parts</Text>
+      <Text style={v.launchText}>Lancer la cagnotte</Text>
     </TouchableOpacity>
   );
 
   return (
-    <View style={{ gap: 18 }}>
-      {/* Choix retenu : un billet à détacher */}
+    <View style={{ gap: 24 }}>
+      {/* Choix retenu */}
       {(trip.chosen_property_id || trip.chosen_vehicle_id) && open && (
-        <View style={v.ticket}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12, padding: 18, paddingBottom: 14 }}>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={v.ticketKicker}>CHOIX DU GROUPE</Text>
-              <Text style={v.ticketTitle}>{chosenItems.map((i) => i.title).join(' + ') || '…'}</Text>
-              {trip.check_in && trip.check_out ? (
-                <Text style={v.ticketDates}>
-                  {fmtDay(trip.check_in)} → {fmtDay(trip.check_out)}
-                </Text>
-              ) : null}
-            </View>
-            <View style={v.ticketStamp}>
-              <Text style={v.ticketStampText}>RETENU</Text>
-            </View>
-          </View>
-          <View style={v.perfo}>
-            <View style={[v.notch, { left: -12 }]} />
-            <View style={v.perfoLine} />
-            <View style={[v.notch, { right: -12 }]} />
-          </View>
-          <View style={{ padding: 18, paddingTop: 14, gap: 14 }}>
-            {hasDates && chosenReady ? (
-              <View>
-                <Text style={v.ticketLabel}>VOTRE PART</Text>
-                <Text style={v.ticketShare}>{tripFcfa(chosenTotal / Math.max(1, parts))}</Text>
-                <Text style={v.ticketSmall}>
-                  {tripFcfa(chosenTotal)} au total · {members.length} membre{members.length > 1 ? 's' : ''}
-                </Text>
-              </View>
-            ) : null}
+        <View style={v.chosenBox}>
+          <Text style={v.kicker}>CHOIX DU GROUPE</Text>
+          <Text style={[v.title, { marginTop: 4 }]} numberOfLines={2}>
+            {chosenItems.map((i) => i.title).join(' + ') || '…'}
+          </Text>
+          {hasDates && chosenReady ? (
+            <Text style={[v.price, { marginTop: 2 }]}>
+              {tripFcfa(chosenTotal / Math.max(1, parts))} par membre · {tripFcfa(chosenTotal)} au total
+            </Text>
+          ) : null}
+          <View style={{ marginTop: 14 }}>
             {isOrganizer ? (
               !hasDates ? (
-                <Text style={v.ticketWarn}>Ajoutez les dates du voyage pour lancer la cagnotte.</Text>
+                <Text style={v.warn}>Ajoutez les dates du voyage pour lancer la cagnotte.</Text>
               ) : members.length < 2 ? (
-                <Text style={v.ticketSmall}>Invitez au moins un ami pour partager la cagnotte.</Text>
+                <Text style={v.meta}>Invitez au moins un ami pour partager la cagnotte.</Text>
               ) : vehicleOnly ? (
                 vehicleOnlyPrice && !vehicleOnlyPrice.loading && vehicleOnlyPrice.total == null ? (
-                  <Text style={v.ticketWarn}>Cette voiture n'est plus libre à vos dates : retenez-en une autre.</Text>
+                  <Text style={v.warn}>Cette voiture n'est plus libre à vos dates.</Text>
                 ) : (
                   launchBtn(() => onLaunchVehiclePot(trip.chosen_vehicle_id!))
                 )
               ) : chosenStay ? (
                 launchBtn(() => onLaunchPot(chosenStay))
               ) : chosenStay === null ? (
-                <Text style={v.ticketWarn}>Ce logement n'est plus libre à vos dates : retenez-en un autre.</Text>
+                <Text style={v.warn}>Ce logement n'est plus libre à vos dates.</Text>
               ) : (
-                <ActivityIndicator color="#8FD3A6" style={{ alignSelf: 'flex-start' }} />
+                <ActivityIndicator color="#94a3b8" style={{ alignSelf: 'flex-start' }} />
               )
             ) : (
-              <Text style={v.ticketSmall}>L'organisateur va lancer la cagnotte : chacun paiera sa part ici.</Text>
+              <Text style={v.meta}>L'organisateur va lancer la cagnotte.</Text>
             )}
           </View>
         </View>
       )}
 
       {items === null ? (
-        <View style={{ gap: 10 }}>
-          <View style={[v.skeleton, { height: 220, borderRadius: 26 }]} />
-          <View style={[v.skeleton, { height: 110, borderRadius: 22, opacity: 0.6 }]} />
+        <View>
+          <View style={[v.photo, { backgroundColor: '#eef0f3' }]} />
+          <View style={{ height: 14, width: '60%', borderRadius: 4, backgroundColor: '#eef0f3', marginTop: 12 }} />
         </View>
       ) : !items.length ? (
-        <View style={v.empty}>
-          <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 8 }}>
-            {[1, 2, 3].map((n) => (
-              <View key={n} style={[v.emptySlot, n === 1 ? { width: 88, height: 104 } : { width: 60, height: 74 }]}>
-                <Text style={v.emptySlotText}>{n}</Text>
-              </View>
-            ))}
-          </View>
-          <Text style={v.emptyTitle}>Le classement est vide</Text>
-          <Text style={v.emptyText}>
-            Proposez des logements et des voitures. Chacun vote, puis {isOrganizer ? 'vous retenez' : "l'organisateur retient"} le gagnant.
+        <View style={{ alignItems: 'center', paddingVertical: 40 }}>
+          <Text style={v.title}>Aucune idée pour l'instant</Text>
+          <Text style={[v.meta, { textAlign: 'center', marginTop: 4, lineHeight: 19, maxWidth: 300 }]}>
+            Ajoutez des logements et des voitures. Chacun vote, puis {isOrganizer ? 'vous retenez' : "l'organisateur retient"} le meilleur choix.
           </Text>
           {open && (
-            <TouchableOpacity style={v.emptyCta} onPress={() => navigation.navigate('PlanBuilder', tripSearchParams(trip))}>
-              <Ionicons name="search" size={16} color="#fff" />
-              <Text style={{ color: '#fff', fontWeight: '700', fontSize: 14 }}>Trouver la première idée</Text>
+            <TouchableOpacity style={v.outlineBtn} onPress={() => navigation.navigate('PlanBuilder', tripSearchParams(trip))}>
+              <Ionicons name="search" size={15} color="#0f172a" />
+              <Text style={v.outlineText}>Chercher des idées</Text>
             </TouchableOpacity>
           )}
         </View>
       ) : (
-        <View style={{ gap: 12 }}>
-          <View style={{ gap: 10 }}>
-            <View>
-              <Text style={v.kicker}>
-                LE VOTE · {voterCount}/{members.length} {voterCount > 1 ? 'ONT VOTÉ' : 'A VOTÉ'}
-              </Text>
-              {mood ? <Text style={v.mood}>{mood}</Text> : null}
-            </View>
-            {propertyItems.length > 0 && vehicleItems.length > 0 && (
-              <View style={v.switch}>
-                {(
-                  [
-                    ['property', 'Logements', propertyItems.length, 'home-outline'],
-                    ['vehicle', 'Voitures', vehicleItems.length, 'car-outline'],
-                  ] as const
-                ).map(([k, label, n, icon]) => (
-                  <TouchableOpacity key={k} onPress={() => setKind(k)} style={[v.switchBtn, shownKind === k && v.switchOn]}>
-                    <Ionicons name={icon} size={15} color={shownKind === k ? '#0f172a' : '#64748b'} />
-                    <Text style={[v.switchText, shownKind === k && { color: '#0f172a' }]}>
+        <View>
+          <View style={v.tabs}>
+            <View style={{ flexDirection: 'row', gap: 22 }}>
+              {(
+                [
+                  ['property', 'Logements', propertyItems.length],
+                  ['vehicle', 'Voitures', vehicleItems.length],
+                ] as const
+              )
+                .filter(([, , n]) => n > 0)
+                .map(([k, label, n]) => (
+                  <TouchableOpacity key={k} onPress={() => setKind(k)} style={[v.tab, shownKind === k && v.tabOn]}>
+                    <Text style={[v.tabText, shownKind === k && { color: '#0f172a' }]}>
                       {label} <Text style={{ color: '#94a3b8' }}>{n}</Text>
                     </Text>
                   </TouchableOpacity>
                 ))}
-              </View>
+            </View>
+            {open && (
+              <TouchableOpacity onPress={() => navigation.navigate('PlanBuilder', tripSearchParams(trip))} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingBottom: 12 }}>
+                <Ionicons name="add" size={17} color="#0f172a" />
+                <Text style={v.link}>Ajouter</Text>
+              </TouchableOpacity>
             )}
           </View>
-          {leader ? leaderCard(leader) : null}
-          {ranked.slice(1).map((it, i) => rankRow(it, i + 2))}
-          {open && (
-            <TouchableOpacity style={v.more} onPress={() => navigation.navigate('PlanBuilder', tripSearchParams(trip))} activeOpacity={0.7}>
-              <Ionicons name="search" size={16} color="#475569" />
-              <Text style={v.moreText}>Proposer une autre idée</Text>
-            </TouchableOpacity>
-          )}
+          <Text style={[v.noVote, { marginTop: 10 }]}>
+            {voterCount} sur {members.length} {voterCount > 1 ? 'ont voté' : 'a voté'}
+          </Text>
+          <View style={{ gap: 30, marginTop: 14 }}>{ranked.map(card)}</View>
         </View>
       )}
     </View>
   );
 }
 
-const GOLD = '#F4B740';
-const GOLD_INK = '#3B2A05';
-const TICKET = '#12372A';
-const MINT = '#8FD3A6';
-const SAND = '#F7F5F0';
 /** Couleur d'un membre (même palette que la discussion du voyage). */
 const MEMBER_COLORS = ['#1F7A5C', '#B0457A', '#C2410C', '#2563EB', '#7C3AED', '#0E7490', '#A16207', '#BE123C'];
 const memberColor = (id: string) => MEMBER_COLORS[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % MEMBER_COLORS.length];
 
 const v = StyleSheet.create({
-  ballot: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  vote: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999 },
-  voteBig: { paddingHorizontal: 15, paddingVertical: 10 },
-  voteText: { fontSize: 13, fontWeight: '700' },
-  stamp: { borderWidth: 3, borderColor: GREEN, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 1, backgroundColor: 'rgba(255,255,255,0.88)' },
-  stampText: { color: GREEN, fontWeight: '900', letterSpacing: 3 },
-  priceSub: { fontSize: 11, fontWeight: '500' },
-  priceMain: { fontSize: 18, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  priceUnit: { fontSize: 12, fontWeight: '400' },
-
-  leader: { borderRadius: 26, overflow: 'hidden', backgroundColor: '#0f172a', shadowColor: '#0f172a', shadowOpacity: 0.35, shadowRadius: 18, shadowOffset: { width: 0, height: 12 }, elevation: 8 },
-  leaderPhoto: { height: 250, justifyContent: 'flex-end' },
-  leaderShade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 150, backgroundColor: 'rgba(0,0,0,0.35)' },
-  leaderShade2: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 85, backgroundColor: 'rgba(0,0,0,0.35)' },
-  leaderRank: { position: 'absolute', left: -6, top: -34, fontSize: 150, lineHeight: 170, fontWeight: '900', color: 'rgba(255,255,255,0.92)', textShadowColor: 'rgba(0,0,0,0.35)', textShadowRadius: 18, textShadowOffset: { width: 0, height: 4 } },
-  leaderPill: { position: 'absolute', right: 14, top: 14, backgroundColor: 'rgba(0,0,0,0.5)', paddingHorizontal: 11, paddingVertical: 5, borderRadius: 999 },
-  leaderPillText: { color: '#fff', fontSize: 12, fontWeight: '700' },
-  leaderText: { padding: 18 },
-  leaderBy: { color: 'rgba(255,255,255,0.72)', fontSize: 12, fontWeight: '500' },
-  leaderTitle: { color: '#fff', fontSize: 24, lineHeight: 28, fontWeight: '800', letterSpacing: -0.4, marginTop: 3 },
-  leaderMeta: { color: 'rgba(255,255,255,0.75)', fontSize: 13, marginTop: 3 },
-  leaderBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingHorizontal: 18, paddingVertical: 14, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)' },
-  leaderActs: { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)', paddingHorizontal: 8, paddingVertical: 2 },
-
-  row: { flexDirection: 'row', gap: 10, padding: 10, paddingRight: 12, borderRadius: 22, backgroundColor: '#fff', borderWidth: 1, borderColor: 'rgba(226,232,240,0.9)' },
-  rowRank: { width: 26, alignSelf: 'center', textAlign: 'center', fontSize: 34, fontWeight: '900', color: '#e2e8f0', fontVariant: ['tabular-nums'] },
-  rowThumb: { width: 92, height: 92, borderRadius: 16, overflow: 'hidden', backgroundColor: '#f1f5f9' },
-  rowTitle: { fontSize: 15, fontWeight: '700', color: '#0f172a' },
-  rowMeta: { fontSize: 12, color: '#64748b', marginTop: 1 },
-
-  kicker: { fontSize: 11, fontWeight: '800', letterSpacing: 2.5, color: '#94a3b8' },
-  mood: { fontSize: 20, lineHeight: 25, fontWeight: '800', letterSpacing: -0.3, color: '#0f172a', marginTop: 4 },
-  switch: { flexDirection: 'row', alignSelf: 'flex-start', backgroundColor: 'rgba(15,23,42,0.06)', borderRadius: 999, padding: 4 },
-  switchBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 13, paddingVertical: 7, borderRadius: 999 },
-  switchOn: { backgroundColor: '#fff', shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
-  switchText: { fontSize: 14, fontWeight: '700', color: '#64748b' },
-  more: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 18, borderRadius: 22, borderWidth: 2, borderStyle: 'dashed', borderColor: '#cbd5e1' },
-  moreText: { fontSize: 14, fontWeight: '700', color: '#475569' },
-
-  ticket: { backgroundColor: TICKET, borderRadius: 26, overflow: 'hidden' },
-  ticketKicker: { color: MINT, fontSize: 11, fontWeight: '800', letterSpacing: 2.5 },
-  ticketTitle: { color: SAND, fontSize: 20, lineHeight: 25, fontWeight: '800', marginTop: 5 },
-  ticketDates: { color: 'rgba(255,255,255,0.65)', fontSize: 13, marginTop: 3 },
-  ticketStamp: { alignSelf: 'flex-start', borderWidth: 2, borderColor: MINT, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 1, transform: [{ rotate: '6deg' }] },
-  ticketStampText: { color: MINT, fontSize: 11, fontWeight: '900', letterSpacing: 2.5 },
-  perfo: { height: 24, justifyContent: 'center' },
-  perfoLine: { marginHorizontal: 18, borderTopWidth: 2, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.2)' },
-  notch: { position: 'absolute', width: 24, height: 24, borderRadius: 12, backgroundColor: SAND },
-  ticketLabel: { color: 'rgba(255,255,255,0.55)', fontSize: 11, fontWeight: '600', letterSpacing: 1.5 },
-  ticketShare: { color: SAND, fontSize: 32, fontWeight: '900', fontVariant: ['tabular-nums'], marginTop: 2 },
-  ticketSmall: { color: 'rgba(255,255,255,0.65)', fontSize: 13, lineHeight: 18, marginTop: 2 },
-  ticketWarn: { color: '#fcd34d', fontSize: 13, lineHeight: 18 },
-  launch: { backgroundColor: GOLD, borderRadius: 999, paddingVertical: 15, alignItems: 'center' },
-  launchText: { color: GOLD_INK, fontSize: 15, fontWeight: '800' },
-
-  skeleton: { backgroundColor: '#e2e8f0' },
-  empty: { backgroundColor: '#fff', borderRadius: 26, padding: 24, alignItems: 'center', borderWidth: 1, borderColor: 'rgba(226,232,240,0.9)' },
-  emptySlot: { borderRadius: 16, borderWidth: 2, borderStyle: 'dashed', borderColor: '#cbd5e1', padding: 8 },
-  emptySlotText: { fontSize: 22, fontWeight: '900', color: '#cbd5e1' },
-  emptyTitle: { fontSize: 20, fontWeight: '800', color: '#0f172a', marginTop: 18, letterSpacing: -0.3 },
-  emptyText: { fontSize: 14, lineHeight: 20, color: '#475569', textAlign: 'center', marginTop: 4 },
-  emptyCta: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#0f172a', borderRadius: 999, paddingHorizontal: 20, paddingVertical: 12, marginTop: 18 },
+  photo: { width: '100%', aspectRatio: 4 / 3, borderRadius: 12, overflow: 'hidden', backgroundColor: '#f1f5f9' },
+  chosenTag: { position: 'absolute', left: 12, top: 12, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#fff', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  chosenTagText: { fontSize: 12, fontWeight: '600', color: '#0f172a' },
+  title: { fontSize: 16, fontWeight: '500', color: '#0f172a' },
+  meta: { fontSize: 14, color: '#64748b', marginTop: 1 },
+  price: { fontSize: 14, color: '#475569' },
+  priceStrong: { fontWeight: '600', color: '#0f172a' },
+  total: { fontSize: 12, color: '#94a3b8', marginTop: 1 },
+  pricePh: { height: 16, width: 130, borderRadius: 4, backgroundColor: '#eef0f3' },
+  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 },
+  face: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: '#fff', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  faceText: { fontSize: 9, fontWeight: '700', color: '#fff' },
+  noVote: { fontSize: 12, color: '#64748b' },
+  link: { fontSize: 14, fontWeight: '500', color: '#0f172a' },
+  vote: { flexDirection: 'row', alignItems: 'center', gap: 5, marginLeft: 4, borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  voteOn: { borderColor: GREEN, backgroundColor: 'rgba(46,125,50,0.05)' },
+  voteText: { fontSize: 14, fontWeight: '500', color: '#334155' },
+  chosenBox: { backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#e2e8f0', padding: 16 },
+  kicker: { fontSize: 11, fontWeight: '500', letterSpacing: 0.8, color: '#64748b' },
+  warn: { fontSize: 14, color: '#b45309' },
+  launch: { backgroundColor: GREEN, borderRadius: 8, paddingVertical: 12, alignItems: 'center' },
+  launchText: { color: '#fff', fontSize: 15, fontWeight: '600' },
+  tabs: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: '#e2e8f0' },
+  tab: { paddingBottom: 12, borderBottomWidth: 2, borderBottomColor: 'transparent', marginBottom: -1 },
+  tabOn: { borderBottomColor: '#0f172a' },
+  tabText: { fontSize: 14, fontWeight: '500', color: '#64748b' },
+  outlineBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, paddingHorizontal: 16, paddingVertical: 9, marginTop: 18 },
+  outlineText: { fontSize: 14, fontWeight: '500', color: '#0f172a' },
 });
 
 // ———————————————————————————————————————— Cagnotte
