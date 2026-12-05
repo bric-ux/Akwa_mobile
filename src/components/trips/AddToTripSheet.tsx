@@ -4,12 +4,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { useAuth } from '../../services/AuthContext';
 import { addTripItem, listMyTrips, tripDates, type TripSummary } from '../../services/trips';
+import { useSearchDatesContext } from '../../contexts/SearchDatesContext';
 
 const GREEN = '#2E7D32';
 export type TripTarget = { propertyId?: string | null; vehicleId?: string | null; title: string };
 
 /** Choisir le voyage auquel proposer un logement et/ou une voiture avec chauffeur. */
 export function AddToTripSheet({ target, onClose }: { target: TripTarget | null; onClose: () => void }) {
+  const { dates: searchDates } = useSearchDatesContext();
   const navigation = useNavigation<any>();
   const { user } = useAuth();
   const [trips, setTrips] = useState<TripSummary[] | null>(null);
@@ -45,7 +47,7 @@ export function AddToTripSheet({ target, onClose }: { target: TripTarget | null;
         <TouchableOpacity activeOpacity={1} style={s.sheet}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
             <View style={{ flex: 1 }}>
-              <Text style={s.title}>Ajouter au voyage</Text>
+              <Text style={s.title}>Organiser en groupe</Text>
               <Text style={s.small} numberOfLines={1}>
                 {target?.title}
               </Text>
@@ -93,11 +95,20 @@ export function AddToTripSheet({ target, onClose }: { target: TripTarget | null;
                 style={s.create}
                 onPress={() => {
                   onClose();
-                  navigation.navigate('Trips', { create: true });
+                  // Nouveau voyage qui contient déjà cette annonce (dates de la recherche en cours).
+                  navigation.navigate('Trips', {
+                    create: true,
+                    propertyId: target?.propertyId ?? undefined,
+                    vehicleId: target?.vehicleId ?? undefined,
+                    prefill: searchDates.checkIn && searchDates.checkOut ? { checkIn: searchDates.checkIn, checkOut: searchDates.checkOut } : undefined,
+                  });
                 }}
               >
-                <Text style={s.createText}>+ Créer un voyage</Text>
+                <Text style={s.createText}>+ Nouveau voyage avec cette annonce</Text>
               </TouchableOpacity>
+              <Text style={[s.small, { textAlign: 'center', marginTop: 8 }]}>
+                Vos amis rejoignent le voyage, vous choisissez ensemble et chacun paie sa part.
+              </Text>
             </ScrollView>
           )}
         </TouchableOpacity>

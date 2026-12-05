@@ -307,6 +307,9 @@ export type RootStackParamList = {
     | {
         create?: boolean;
         prefill?: { cityId?: string; placeName?: string; checkIn?: string; checkOut?: string; guests?: number; budget?: number };
+        /** Voyage créé depuis une fiche : l'annonce entre dans la sélection. */
+        propertyId?: string;
+        vehicleId?: string;
       }
     | undefined;
   Trip: { id: string; invite?: boolean; tab?: 'chat' | 'selection' | 'sejour' };
@@ -404,7 +407,13 @@ export type RootStackParamList = {
   Conciergerie: undefined;
   Vehicles: undefined;
   VehicleDetails: { vehicleId: string };
-  VehicleBooking: { vehicleId: string };
+  VehicleBooking: {
+    vehicleId: string;
+    /** Voyage de groupe : dates du voyage et cagnotte prête (une part par membre). */
+    trip?: { id: string; members: { user_id: string; first_name: string }[] };
+    startDateTime?: string;
+    endDateTime?: string;
+  };
   AddVehicle: undefined;
   MyVehicles: undefined;
   MyVehicleBookings: undefined;

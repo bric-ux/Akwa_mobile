@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { planRentalWindow } from '../services/planVehicles';
 import {
   ActivityIndicator,
   FlatList,
@@ -263,6 +264,15 @@ export default function TripScreen() {
       planShares: Math.min(10, members.length),
       trip: { id: trip.id, members: members.map((m) => ({ user_id: m.user_id, first_name: m.first_name })) },
     });
+  const launchVehiclePot = (vehicleId: string) => {
+    const win = trip.check_in && trip.check_out ? planRentalWindow(trip.check_in, trip.check_out) : null;
+    navigation.navigate('VehicleBooking', {
+      vehicleId,
+      startDateTime: win?.startDateTime,
+      endDateTime: win?.endDateTime,
+      trip: { id: trip.id, members: members.map((m) => ({ user_id: m.user_id, first_name: m.first_name })) },
+    });
+  };
   const toggleMute = async () => {
     const next = !muted;
     setMuted(next);
@@ -350,6 +360,7 @@ export default function TripScreen() {
             isOrganizer={isOrganizer}
             refreshKey={itemsKey}
             onLaunchPot={launchPot}
+            onLaunchVehiclePot={launchVehiclePot}
           />
           {!isOrganizer && trip.status === 'planning' && (
             <TouchableOpacity

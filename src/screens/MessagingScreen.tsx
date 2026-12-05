@@ -29,7 +29,7 @@ import BottomNavigationBar from '../components/BottomNavigationBar';
 import GuestModePlaceholder from '../components/GuestModePlaceholder';
 import { akwaHomeLogo } from '../utils/brandLogo';
 import { useTabNotificationBadges } from '../contexts/TabNotificationBadgesContext';
-import { listMyTrips } from '../services/trips';
+import { listMyTrips, type TripSummary } from '../services/trips';
 import {
   AKWAHOME_SUPPORT_READONLY,
   AKWAHOME_SUPPORT_SUBTITLE,
@@ -41,12 +41,10 @@ const { height: screenHeight } = Dimensions.get('window');
 
 const MessagingScreen: React.FC = () => {
   const navigation = useNavigation();
-  const [tripsUnread, setTripsUnread] = useState(0);
+  const [myTrips, setMyTrips] = useState<TripSummary[]>([]);
   useFocusEffect(
     useCallback(() => {
-      listMyTrips()
-        .then((l) => setTripsUnread(l.reduce((n, t) => n + (t.unread || 0), 0)))
-        .catch(() => {});
+      listMyTrips().then(setMyTrips).catch(() => {});
     }, []),
   );
   const route = useRoute();
@@ -488,25 +486,53 @@ const MessagingScreen: React.FC = () => {
         </TouchableOpacity>
       </View>
 
-      <TouchableOpacity style={styles.tripsEntry} onPress={() => (navigation as any).navigate('Trips')}>
-        <View style={styles.tripsIcon}>
-          <Text style={{ fontSize: 20 }}>🌴</Text>
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.tripsTitle}>Voyages de groupe</Text>
-          <Text style={styles.tripsSub} numberOfLines={1}>
-            {tripsUnread > 0
-              ? `${tripsUnread} nouveau${tripsUnread > 1 ? 'x' : ''} message${tripsUnread > 1 ? 's' : ''}`
-              : 'Invitez vos amis, choisissez ensemble, chacun paie sa part'}
-          </Text>
-        </View>
-        {tripsUnread > 0 ? (
-          <View style={styles.tripsBadge}>
-            <Text style={styles.tripsBadgeText}>{tripsUnread}</Text>
+      {/* Voyages de groupe : chaque voyage s'ouvre directement (le code ne sert qu'à rejoindre). */}
+      {myTrips.length > 0 ? (
+        <View style={styles.tripsBox}>
+          <View style={styles.tripsHead}>
+            <Text style={styles.tripsHeadText}>🌴 VOYAGES DE GROUPE</Text>
+            <TouchableOpacity onPress={() => (navigation as any).navigate('Trips', { create: true })} hitSlop={8}>
+              <Text style={styles.tripsHeadLink}>+ Nouveau</Text>
+            </TouchableOpacity>
           </View>
-        ) : null}
-        <Ionicons name="chevron-forward" size={18} color="#94a3b8" />
-      </TouchableOpacity>
+          {myTrips.slice(0, 4).map((trip) => (
+            <TouchableOpacity key={trip.id} style={styles.tripRow} onPress={() => (navigation as any).navigate('Trip', { id: trip.id })}>
+              <View style={styles.tripsIcon}>
+                <Text style={{ fontSize: 18 }}>🌴</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.tripsTitle} numberOfLines={1}>{trip.name}</Text>
+                <Text style={[styles.tripsSub, trip.unread > 0 && { color: '#0f172a', fontWeight: '600' }]} numberOfLines={1}>
+                  {trip.last_message ?? `${trip.member_count} membre${trip.member_count > 1 ? 's' : ''}`}
+                </Text>
+              </View>
+              {trip.unread > 0 ? (
+                <View style={styles.tripsBadge}>
+                  <Text style={styles.tripsBadgeText}>{trip.unread}</Text>
+                </View>
+              ) : null}
+            </TouchableOpacity>
+          ))}
+          {myTrips.length > 4 ? (
+            <TouchableOpacity style={styles.tripRow} onPress={() => (navigation as any).navigate('Trips')}>
+              <Text style={[styles.tripsHeadLink, { flex: 1, textAlign: 'center', color: '#334155' }]}>Tous mes voyages ({myTrips.length})</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      ) : (
+        <TouchableOpacity style={styles.tripsEntry} onPress={() => (navigation as any).navigate('Trips')}>
+          <View style={styles.tripsIcon}>
+            <Text style={{ fontSize: 20 }}>🌴</Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.tripsTitle}>Voyages de groupe</Text>
+            <Text style={styles.tripsSub} numberOfLines={1}>
+              Invitez vos amis, choisissez ensemble, chacun paie sa part
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="#94a3b8" />
+        </TouchableOpacity>
+      )}
 
       <ConversationList
         conversations={conversations}
@@ -695,6 +721,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 12, marginTop: 8, marginBottom: 4, padding: 12,
     borderRadius: 16, backgroundColor: 'rgba(46,125,50,0.07)', borderWidth: 1, borderColor: 'rgba(46,125,50,0.2)',
   },
+  tripsBox: { marginHorizontal: 12, marginTop: 8, marginBottom: 4, borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(46,125,50,0.2)', backgroundColor: '#fff' },
+  tripsHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 8, backgroundColor: 'rgba(46,125,50,0.07)' },
+  tripsHeadText: { fontSize: 12, fontWeight: '800', color: '#2E7D32', letterSpacing: 0.4 },
+  tripsHeadLink: { fontSize: 13, fontWeight: '700', color: '#2E7D32' },
+  tripRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 10, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
   tripsIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#2E7D32', alignItems: 'center', justifyContent: 'center' },
   tripsTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a' },
   tripsSub: { fontSize: 13, color: '#475569', marginTop: 1 },

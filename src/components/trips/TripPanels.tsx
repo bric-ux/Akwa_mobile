@@ -52,6 +52,7 @@ export function TripShortlist({
   isOrganizer,
   refreshKey,
   onLaunchPot,
+  onLaunchVehiclePot,
 }: {
   trip: Trip;
   members: TripMember[];
@@ -59,6 +60,8 @@ export function TripShortlist({
   isOrganizer: boolean;
   refreshKey: number;
   onLaunchPot: (stay: PlanStay) => void;
+  /** Voyage avec seulement une voiture : cagnotte sur la location. */
+  onLaunchVehiclePot: (vehicleId: string) => void;
 }) {
   const navigation = useNavigation<any>();
   const { createBooking: quoteVehicle } = useVehicleBookings();
@@ -100,6 +103,7 @@ export function TripShortlist({
             checkIn: trip.check_in!,
             checkOut: trip.check_out!,
             quote: quoteVehicle as never,
+            withDriver: it.with_driver,
           });
           setPrices((prev) => ({ ...prev, [it.id]: { total: q?.totalPrice ?? null, loading: false } }));
         }),
@@ -129,6 +133,10 @@ export function TripShortlist({
   };
 
   const chosenStay = trip.chosen_property_id ? stays.get(trip.chosen_property_id) : undefined;
+  // Une voiture retenue reste avec un logement seulement si elle a un chauffeur (le Plan).
+  const vehicleKeepsDriver = !!(items ?? []).find((i) => i.vehicle_id && i.vehicle_id === trip.chosen_vehicle_id)?.with_driver;
+  const vehicleOnly = !trip.chosen_property_id && !!trip.chosen_vehicle_id;
+  const vehicleOnlyPrice = vehicleOnly ? prices[(items ?? []).find((i) => i.vehicle_id === trip.chosen_vehicle_id)?.id ?? ''] : undefined;
   const chosenItems = (items ?? []).filter(
     (i) => (i.property_id && i.property_id === trip.chosen_property_id) || (i.vehicle_id && i.vehicle_id === trip.chosen_vehicle_id),
   );
@@ -160,7 +168,12 @@ export function TripShortlist({
               {it.title}
             </Text>
             <Text style={s.small} numberOfLines={1}>
-              {[it.subtitle, it.capacity ? (it.kind === 'property' ? `${it.capacity} pers.` : `${it.capacity} places`) : null, `par ${it.added_by_name}`]
+              {[
+                it.subtitle,
+                it.capacity ? (it.kind === 'property' ? `${it.capacity} pers.` : `${it.capacity} places`) : null,
+                it.kind === 'vehicle' ? (it.with_driver ? 'avec chauffeur' : 'sans chauffeur') : null,
+                `par ${it.added_by_name}`,
+              ]
                 .filter(Boolean)
                 .join(' · ')}
             </Text>
@@ -197,18 +210,18 @@ export function TripShortlist({
           </Text>
           {isOrganizer && open && (
             <TouchableOpacity
-              disabled={!!busy || (it.kind === 'vehicle' && !trip.chosen_property_id && !chosen)}
+              disabled={!!busy || (it.kind === 'vehicle' && !chosen && !!trip.chosen_property_id && !it.with_driver)}
               onPress={() =>
                 act(`c-${it.id}`, () =>
                   it.kind === 'property'
-                    ? chooseTrip(trip.id, chosen ? null : it.property_id, chosen ? null : trip.chosen_vehicle_id)
+                    ? chooseTrip(trip.id, chosen ? null : it.property_id, chosen ? null : vehicleKeepsDriver ? trip.chosen_vehicle_id : null)
                     : chooseTrip(trip.id, trip.chosen_property_id, chosen ? null : it.vehicle_id),
                 )
               }
               style={[
                 s.chooseBtn,
                 chosen && { backgroundColor: '#0f172a', borderColor: '#0f172a' },
-                it.kind === 'vehicle' && !trip.chosen_property_id && !chosen && { opacity: 0.4 },
+                it.kind === 'vehicle' && !chosen && !!trip.chosen_property_id && !it.with_driver && { opacity: 0.4 },
               ]}
             >
               {busy === `c-${it.id}` ? (
@@ -233,7 +246,7 @@ export function TripShortlist({
 
   return (
     <View style={{ gap: 14 }}>
-      {trip.chosen_property_id && open && (
+      {(trip.chosen_property_id || trip.chosen_vehicle_id) && open && (
         <View style={s.chosenBox}>
           <Text style={s.chosenLabel}>CHOIX RETENU</Text>
           <Text style={s.cardTitle}>{chosenItems.map((i) => i.title).join(' + ') || '…'}</Text>
@@ -247,6 +260,14 @@ export function TripShortlist({
               <Text style={[s.small, { color: '#b45309', marginTop: 6 }]}>Ajoutez les dates du voyage pour lancer la cagnotte.</Text>
             ) : members.length < 2 ? (
               <Text style={[s.small, { marginTop: 6 }]}>Invitez au moins un ami pour partager la cagnotte.</Text>
+            ) : vehicleOnly ? (
+              vehicleOnlyPrice && !vehicleOnlyPrice.loading && vehicleOnlyPrice.total == null ? (
+                <Text style={[s.small, { color: '#b45309', marginTop: 6 }]}>Cette voiture n'est plus libre à vos dates : retenez-en une autre.</Text>
+              ) : (
+                <TouchableOpacity style={s.cta} onPress={() => onLaunchVehiclePot(trip.chosen_vehicle_id!)}>
+                  <Text style={s.ctaText}>Lancer la cagnotte · {parts} parts</Text>
+                </TouchableOpacity>
+              )
             ) : chosenStay ? (
               <TouchableOpacity style={s.cta} onPress={() => onLaunchPot(chosenStay)}>
                 <Text style={s.ctaText}>Lancer la cagnotte · {parts} parts</Text>
@@ -290,7 +311,7 @@ export function TripShortlist({
         <View style={s.empty}>
           <Text style={s.cardTitle}>La sélection est vide</Text>
           <Text style={[s.small, { textAlign: 'center', marginTop: 4, fontSize: 14, lineHeight: 20 }]}>
-            Proposez des logements et des voitures avec chauffeur : chacun vote, puis {isOrganizer ? 'vous retenez' : "l'organisateur retient"} le meilleur.
+            Proposez des logements et des voitures : chacun vote, puis {isOrganizer ? 'vous retenez' : "l'organisateur retient"} le meilleur.
           </Text>
         </View>
       ) : (
@@ -303,7 +324,7 @@ export function TripShortlist({
           )}
           {cars.length > 0 && (
             <View style={{ gap: 10 }}>
-              <Text style={s.section}>🚗 VOITURES AVEC CHAUFFEUR ({cars.length})</Text>
+              <Text style={s.section}>🚗 VOITURES ({cars.length})</Text>
               {cars.map(card)}
             </View>
           )}

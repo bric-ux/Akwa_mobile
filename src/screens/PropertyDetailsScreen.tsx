@@ -552,7 +552,7 @@ const PropertyDetailsScreen: React.FC = () => {
         {featureFlags.group_payment && property.property_type !== 'long_term_rental' ? (
           <AddToTripButton
             target={{ propertyId: property.id, title: property.title }}
-            label="Ajouter à un voyage de groupe"
+            label="Organiser en groupe"
             style={{ marginHorizontal: 16, marginTop: 14, borderWidth: 1, borderColor: '#2E7D32', borderRadius: 14, paddingVertical: 13, alignItems: 'center', backgroundColor: 'rgba(46,125,50,0.06)' }}
             textStyle={{ fontSize: 15, fontWeight: '700', color: '#2E7D32' }}
           />

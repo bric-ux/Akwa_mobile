@@ -18,7 +18,7 @@ import DateGuestsSelector from '../components/DateGuestsSelector';
 import DestinationSearchModal, { type DestinationSuggestion } from '../components/DestinationSearchModal';
 import { useAuth } from '../services/AuthContext';
 import { resolvePlanPlace } from '../services/planBuilder';
-import { createTrip, listMyTrips, tripDates, type TripSummary } from '../services/trips';
+import { addTripItem, createTrip, listMyTrips, tripDates, type TripSummary } from '../services/trips';
 import { PlanCodeInput } from './PlanShareScreen';
 
 const GREEN = '#2E7D32';
@@ -33,7 +33,16 @@ const ago = (iso: string) => {
 
 type Prefill = { cityId?: string; placeName?: string; checkIn?: string; checkOut?: string; guests?: number; budget?: number };
 
-function CreateTripForm({ prefill, onCancel }: { prefill?: Prefill; onCancel?: () => void }) {
+function CreateTripForm({
+  prefill,
+  onCancel,
+  listing,
+}: {
+  prefill?: Prefill;
+  onCancel?: () => void;
+  /** Voyage créé depuis une fiche : l'annonce entre dans la sélection. */
+  listing?: { propertyId?: string; vehicleId?: string };
+}) {
   const navigation = useNavigation<any>();
   const [name, setName] = useState('');
   const [placeId, setPlaceId] = useState<string | null>(prefill?.cityId ?? null);
@@ -47,7 +56,7 @@ function CreateTripForm({ prefill, onCancel }: { prefill?: Prefill; onCancel?: (
   const [budgetText, setBudgetText] = useState(prefill?.budget ? String(prefill.budget) : '');
   const [saving, setSaving] = useState(false);
   const budget = Number(budgetText.replace(/\D/g, '')) || 0;
-  const suggested = placeName ? `Week-end à ${placeName}` : '';
+  const suggested = placeName ? `Week-end à ${placeName}` : 'Voyage entre amis';
   const finalName = (name || suggested).trim();
 
   const pickPlace = async (s: DestinationSuggestion) => {
@@ -71,6 +80,9 @@ function CreateTripForm({ prefill, onCancel }: { prefill?: Prefill; onCancel?: (
         guests: adults + kids || null,
         budget: budget || null,
       });
+      if (listing?.propertyId || listing?.vehicleId) {
+        await addTripItem(t.id, listing.propertyId ?? null, listing.vehicleId ?? null).catch(() => 0);
+      }
       navigation.replace('Trip', { id: t.id, invite: true });
     } catch {
       Alert.alert('Création impossible', 'Réessayez dans un instant.');
@@ -139,6 +151,11 @@ export default function TripsScreen() {
   const prefill: Prefill | undefined = route.params?.prefill;
   const [trips, setTrips] = useState<TripSummary[] | null>(null);
   const [creating, setCreating] = useState(!!route.params?.create);
+  const [codeOpen, setCodeOpen] = useState(false);
+  const listing =
+    route.params?.propertyId || route.params?.vehicleId
+      ? { propertyId: route.params?.propertyId as string | undefined, vehicleId: route.params?.vehicleId as string | undefined }
+      : undefined;
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
@@ -198,7 +215,7 @@ export default function TripsScreen() {
                 </View>
               </ImageBackground>
             )}
-            {(creating || empty) && <CreateTripForm prefill={prefill} onCancel={trips.length ? () => setCreating(false) : undefined} />}
+            {(creating || empty) && <CreateTripForm prefill={prefill} listing={listing} onCancel={trips.length ? () => setCreating(false) : undefined} />}
 
             {trips.map((t) => (
               <TouchableOpacity key={t.id} style={styles.row} onPress={() => navigation.navigate('Trip', { id: t.id })}>
@@ -227,11 +244,18 @@ export default function TripsScreen() {
               </TouchableOpacity>
             ))}
 
-            <View style={styles.codeBox}>
-              <Text style={styles.rowTitle}>On vous a invité ?</Text>
-              <Text style={[styles.muted, { marginBottom: 14 }]}>Entrez le code à 4 chiffres reçu.</Text>
-              <PlanCodeInput autoFocus={false} onCode={(c) => navigation.navigate('PlanShare', { code: c })} />
-            </View>
+            {/* Le code ne sert qu'à rejoindre un voyage où l'on n'est pas encore. */}
+            {codeOpen ? (
+              <View style={styles.codeBox}>
+                <Text style={styles.rowTitle}>Rejoindre un voyage</Text>
+                <Text style={[styles.muted, { marginBottom: 14 }]}>Entrez le code à 4 chiffres reçu dans l'invitation.</Text>
+                <PlanCodeInput autoFocus onCode={(c) => navigation.navigate('PlanShare', { code: c })} />
+              </View>
+            ) : (
+              <TouchableOpacity onPress={() => setCodeOpen(true)} style={{ alignSelf: 'center', marginTop: 24, padding: 8 }}>
+                <Text style={{ fontSize: 14, fontWeight: '600', color: '#475569', textDecorationLine: 'underline' }}>On vous a invité ? J'ai un code</Text>
+              </TouchableOpacity>
+            )}
           </>
         )}
       </ScrollView>

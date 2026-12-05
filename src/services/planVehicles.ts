@@ -179,6 +179,8 @@ export async function quotePlanVehicle(opts: {
   checkIn: string;
   checkOut: string;
   quote: QuoteFn;
+  /** false : voiture sans chauffeur. */
+  withDriver?: boolean;
 }): Promise<PlanVehicleQuote | null> {
   const [{ data: v }, cityIds] = await Promise.all([
     supabase.from('vehicles').select('location_id').eq('id', opts.vehicleId).maybeSingle(),
@@ -191,7 +193,7 @@ export async function quotePlanVehicle(opts: {
       vehicleId: opts.vehicleId,
       startDateTime,
       endDateTime,
-      useDriver: true,
+      useDriver: opts.withDriver !== false,
       isOutOfTownRental: outOfTown,
       paymentMethod: 'wave',
       paymentCurrency: 'XOF',

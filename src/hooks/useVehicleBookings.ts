@@ -40,7 +40,7 @@ export interface VehicleBookingData {
   paymentCurrency?: 'XOF' | 'EUR' | 'USD';
   paymentRate?: number;
   /** Payer à plusieurs : la location est créée par le serveur quand la cagnotte est complète. */
-  group?: { shares: { label: string; amount: number }[]; method: 'wave' | 'card' };
+  group?: { shares: { label: string; amount: number; member_id?: string }[]; method: 'wave' | 'card'; tripId?: string | null };
   /** Calcule seulement la location (prix, disponibilité), sans rien réserver ni payer (Le Plan). */
   quoteOnly?: boolean;
 }
@@ -439,12 +439,12 @@ export const useVehicleBookings = () => {
         const base = Math.floor(totalPrice / n);
         const shares = Math.round(sum) === Math.round(totalPrice)
           ? g.shares
-          : g.shares.map((x, i) => ({ label: x.label, amount: i === 0 ? totalPrice - base * (n - 1) : base }));
+          : g.shares.map((x, i) => ({ ...x, amount: i === 0 ? totalPrice - base * (n - 1) : base }));
         try {
           const res = await createGroupPayment(
             { ...bookingInsert, total_price: totalPrice, totalPrice },
             shares,
-            { method: g.method, bookingType: 'vehicle' },
+            { method: g.method, bookingType: 'vehicle', tripId: g.tripId ?? null },
           );
           return {
             success: true,

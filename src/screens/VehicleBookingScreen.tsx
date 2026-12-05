@@ -58,7 +58,7 @@ type VehicleBookingRouteProp = RouteProp<RootStackParamList, 'VehicleBooking'>;
 const VehicleBookingScreen: React.FC = () => {
   const navigation = useNavigation();
   const route = useRoute<VehicleBookingRouteProp>();
-  const { vehicleId } = route.params;
+  const { vehicleId, trip, startDateTime: tripStart, endDateTime: tripEnd } = route.params;
   const { t, language } = useLanguage();
   const dateLocale = language === 'en' ? 'en-US' : 'fr-FR';
   const { user } = useAuth();
@@ -72,10 +72,11 @@ const VehicleBookingScreen: React.FC = () => {
   const [vehicle, setVehicle] = useState<any>(null);
   const [locationCityName, setLocationCityName] = useState<string | null>(null);
   const [loadingVehicle, setLoadingVehicle] = useState(true);
-  const [startDate, setStartDate] = useState<string>(searchDates.checkIn || '');
-  const [endDate, setEndDate] = useState<string>(searchDates.checkOut || '');
-  const [startDateTime, setStartDateTime] = useState<string | null>(null);
-  const [endDateTime, setEndDateTime] = useState<string | null>(null);
+  // Voyage de groupe : les dates du voyage priment sur la recherche en cours.
+  const [startDate, setStartDate] = useState<string>(tripStart ? tripStart.slice(0, 10) : searchDates.checkIn || '');
+  const [endDate, setEndDate] = useState<string>(tripEnd ? tripEnd.slice(0, 10) : searchDates.checkOut || '');
+  const [startDateTime, setStartDateTime] = useState<string | null>(tripStart ?? null);
+  const [endDateTime, setEndDateTime] = useState<string | null>(tripEnd ?? null);
   const [showDateTimePicker, setShowDateTimePicker] = useState(false);
   const [message, setMessage] = useState('');
   const [hasLicense, setHasLicense] = useState(false);
@@ -634,6 +635,21 @@ const VehicleBookingScreen: React.FC = () => {
       return prev.length >= 2 && Math.round(sum) === Math.round(totalPrice) ? prev : equalShares(totalPrice, prev.length || 2, prev);
     });
   }, [totalPrice, payTogether, canPayTogether]);
+  // Voyage de groupe : « Payer à plusieurs » déjà choisi, une part par membre (liée à son compte).
+  const tripPresetDone = useRef(false);
+  useEffect(() => {
+    if (!trip || tripPresetDone.current || !canPayTogether || !(totalPrice > 0)) return;
+    tripPresetDone.current = true;
+    const members = trip.members.slice(0, 10);
+    setPayTogether(true);
+    setGroupShares(
+      equalShares(
+        totalPrice,
+        Math.max(2, members.length),
+        members.map((m, i) => ({ label: i === 0 ? 'Moi' : m.first_name, amount: 0, member_id: i === 0 ? undefined : m.user_id })),
+      ),
+    );
+  }, [trip, canPayTogether, totalPrice]);
   const [lastPaymentStatus, setLastPaymentStatus] = useState<{ payment_status: string; booking_status: string } | null>(null);
 
   const checkStripePaymentCompleted = useCallback(async (opts: { bookingId?: string; checkoutToken?: string; wave?: boolean }): Promise<{ paid: boolean; payment_status?: string; booking_status?: string; booking_id?: string; error?: string }> => {
@@ -1035,7 +1051,7 @@ const VehicleBookingScreen: React.FC = () => {
         paymentMethod: selectedPaymentMethod,
         paymentCurrency: payCurrency,
         paymentRate: payRate,
-        group: payTogether ? { shares: groupShares, method: groupMethod } : undefined,
+        group: payTogether ? { shares: groupShares, method: groupMethod, tripId: trip?.id ?? null } : undefined,
       });
       
       // Logs APRÈS l'appel pour confirmation

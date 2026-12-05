@@ -649,10 +649,10 @@ const VehicleDetailsScreen: React.FC = () => {
             </View>
           </View>
 
-          {featureFlags.group_payment && (vehicle as any).with_driver === true && !isOwner ? (
+          {featureFlags.group_payment && !isOwner ? (
             <AddToTripButton
               target={{ vehicleId: vehicle.id, title: (vehicle as any).title || `${vehicle.brand || ''} ${vehicle.model || ''}`.trim() || 'Voiture' }}
-              label="Ajouter à un voyage de groupe"
+              label="Organiser en groupe"
               style={{ marginHorizontal: 16, marginTop: 14, borderWidth: 1, borderColor: '#2E7D32', borderRadius: 14, paddingVertical: 13, alignItems: 'center', backgroundColor: 'rgba(46,125,50,0.06)' }}
               textStyle={{ fontSize: 15, fontWeight: '700', color: '#2E7D32' }}
             />
