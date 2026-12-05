@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from '@react-navigation/native';
 import { supabase } from '../services/supabase';
 import type { Property, SearchFilters } from '../types';
@@ -19,6 +20,36 @@ import {
 import { runAfterInteractions } from '../utils/runAfterInteractions';
 
 const EXPLORE_HOME_CACHE_TTL_MS = 2 * 60 * 1000;
+
+/**
+ * Dernier accueil gardé sur le téléphone : au lancement, les résidences s'affichent tout de suite
+ * (au lieu de cartes grises pendant les requêtes), puis se mettent à jour en arrière-plan.
+ */
+const PERSIST_KEY = 'explore_home_sections_v1';
+const PERSIST_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
+// Textes longs inutiles aux cartes (la fiche recharge tout) : stockage plus léger.
+const HEAVY_FIELDS = ['description', 'description_en', 'house_rules', 'host_guide', 'address_details'];
+
+function persistSections(sections: ExploreCitySection[]) {
+  try {
+    const light = JSON.parse(JSON.stringify(sections), (k, v) => (HEAVY_FIELDS.includes(k) && typeof v !== 'undefined' ? undefined : v));
+    AsyncStorage.setItem(PERSIST_KEY, JSON.stringify({ at: Date.now(), sections: light })).catch(() => {});
+  } catch {
+    /* ignore */
+  }
+}
+
+async function readPersistedSections(): Promise<ExploreCitySection[] | null> {
+  try {
+    const raw = await AsyncStorage.getItem(PERSIST_KEY);
+    if (!raw) return null;
+    const d = JSON.parse(raw) as { at: number; sections: ExploreCitySection[] };
+    if (!d?.sections?.length || Date.now() - d.at > PERSIST_MAX_AGE_MS) return null;
+    return d.sections;
+  } catch {
+    return null;
+  }
+}
 let exploreHomeCache: {
   sections: ExploreCitySection[];
   at: number;
@@ -429,6 +460,8 @@ export function useExploreCityHome() {
       const lightSections = buildLayoutSections(lightGroups);
       setLayoutSections(lightSections);
       exploreHomeCache = { sections: lightSections, at: Date.now() };
+      // Les cartes sont là : plus d'écran de chargement pendant l'enrichissement (prix, notes).
+      if (!background) setLoading(false);
 
       // Enrichissement différé (prix dynamiques + ratings batch) sans bloquer le 1er scroll.
       await new Promise<void>((resolve) => {
@@ -446,6 +479,7 @@ export function useExploreCityHome() {
       const enrichedSections = buildLayoutSections(enrichedGroups);
       setLayoutSections(enrichedSections);
       exploreHomeCache = { sections: enrichedSections, at: Date.now() };
+      persistSections(enrichedSections);
     } catch (e) {
       logError('[useExploreCityHome] load', e);
       setError('Erreur lors du chargement des annonces');
@@ -469,7 +503,21 @@ export function useExploreCityHome() {
       load({ background: true });
       return;
     }
-    load();
+    // Lancement à froid : afficher le dernier accueil gardé, puis rafraîchir sans écran de chargement.
+    let cancelled = false;
+    readPersistedSections().then((saved) => {
+      if (cancelled) return;
+      if (saved && !exploreHomeCache) {
+        setLayoutSections(saved);
+        setLoading(false);
+        load({ background: true });
+      } else {
+        load();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [load]);
 
   useFocusEffect(
