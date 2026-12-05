@@ -284,7 +284,10 @@ export type RootStackParamList = {
     openBookingModal?: boolean;
     /** Le Plan : voiture avec chauffeur à présélectionner dans la réservation */
     planVehicleId?: string;
+    /** « Monte ton Plan » : ouvrir la réservation en cagnotte partagée à N */
+    planShares?: number;
   };
+  PlanBuilder: undefined;
   Booking: { propertyId: string };
   MonthlyRentalListingDetail: { listingId: string }; // Détail annonce en bail longue durée (voyageur)
   MonthlyRentalApply: { listingId: string; listingTitle: string };

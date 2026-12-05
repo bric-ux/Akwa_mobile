@@ -388,7 +388,7 @@ export default function GroupPaymentScreen() {
                 besoin, et chacun paie sa part depuis un lien.
               </Text>
               <TouchableOpacity
-                onPress={() => (navigation as any).navigate('Search')}
+                onPress={() => (navigation as any).navigate('PlanBuilder')}
                 style={{ alignSelf: 'flex-start', marginTop: 10, borderBottomWidth: 1, borderBottomColor: '#bbb', paddingBottom: 2 }}
               >
                 <Text style={{ fontSize: 14, fontWeight: '700', color: '#222' }}>Monter mon Plan</Text>

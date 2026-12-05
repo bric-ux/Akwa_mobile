@@ -1,0 +1,500 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Dimensions,
+  Image,
+  Linking,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { useNavigation } from '@react-navigation/native';
+import { useAuth } from '../services/AuthContext';
+import DateGuestsSelector from '../components/DateGuestsSelector';
+import { useVehicleBookings } from '../hooks/useVehicleBookings';
+import { getWebAppOrigin } from '../utils/shareListingLink';
+import {
+  buildPlans,
+  listPlanCities,
+  nightsBetween,
+  type PlanCar,
+  type PlanCity,
+  type PlanStay,
+  type ProposedPlan,
+} from '../services/planBuilder';
+
+const GREEN = '#2E7D32';
+const MIN_SHARE = 5000;
+const fcfa = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} FCFA`;
+const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const frDate = (s?: string) =>
+  s ? new Date(`${s}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }) : '…';
+
+function nextWeekend() {
+  const d = new Date();
+  d.setDate(d.getDate() + ((5 - d.getDay() + 7) % 7 || 7));
+  const end = new Date(d);
+  end.setDate(d.getDate() + 2);
+  return { checkIn: iso(d), checkOut: iso(end) };
+}
+
+type Gallery = { title: string; photos: string[] } | null;
+const { width: SCREEN_W } = Dimensions.get('window');
+
+/** « Monte ton Plan » : on décrit son projet, l'appli propose logement + voiture, on choisit et on paie. */
+export default function PlanBuilderScreen() {
+  const navigation = useNavigation<any>();
+  const insets = useSafeAreaInsets();
+  const { user } = useAuth();
+  const { createBooking: quoteVehicle } = useVehicleBookings();
+  const weekend = useMemo(nextWeekend, []);
+
+  const [cities, setCities] = useState<PlanCity[]>([]);
+  const [cityId, setCityId] = useState('');
+  const [checkIn, setCheckIn] = useState<string | undefined>(weekend.checkIn);
+  const [checkOut, setCheckOut] = useState<string | undefined>(weekend.checkOut);
+  const [adults, setAdults] = useState(4);
+  const [kids, setKids] = useState(0);
+  const [babies, setBabies] = useState(0);
+  const [budgetText, setBudgetText] = useState('400000');
+  const [withCar, setWithCar] = useState(true);
+
+  const [loading, setLoading] = useState(false);
+  const [searched, setSearched] = useState<{ people: number; budget: number; checkIn: string; checkOut: string } | null>(null);
+  const [plans, setPlans] = useState<ProposedPlan[] | null>(null);
+  const [stays, setStays] = useState<PlanStay[]>([]);
+  const [cars, setCars] = useState<PlanCar[]>([]);
+  const [cityName, setCityName] = useState('');
+  const [carOverride, setCarOverride] = useState<Record<string, string>>({});
+  const [selected, setSelected] = useState<{ stay: PlanStay; car: PlanCar | null } | null>(null);
+  const [gallery, setGallery] = useState<Gallery>(null);
+  const scrollRef = useRef<any>(null);
+  const resultsY = useRef(0);
+
+  useEffect(() => {
+    listPlanCities().then((list) => {
+      setCities(list);
+      if (list.length) setCityId((list.find((c) => c.name === 'Assinie') ?? list[0]).id);
+    });
+  }, []);
+
+  const people = adults + kids;
+  const budget = Number(budgetText.replace(/\D/g, '')) || 0;
+  const nights = checkIn && checkOut ? nightsBetween(checkIn, checkOut) : 0;
+  const currentCity = cities.find((c) => c.id === cityId)?.name ?? '';
+  const canSearch = !!cityId && nights >= 1 && people >= 1;
+
+  const search = async () => {
+    if (!canSearch || !checkIn || !checkOut) return;
+    setLoading(true);
+    setPlans(null);
+    setSelected(null);
+    setCarOverride({});
+    setSearched({ people, budget, checkIn, checkOut });
+    try {
+      const r = await buildPlans({
+        cityId,
+        checkIn,
+        checkOut,
+        people,
+        budget: budget || Number.MAX_SAFE_INTEGER,
+        withCar,
+        userId: user?.id ?? '00000000-0000-0000-0000-000000000000',
+        quote: quoteVehicle as never,
+      });
+      setPlans(r.plans);
+      setStays(r.stays);
+      setCars(r.cars);
+      setCityName(r.cityName ?? currentCity);
+      setTimeout(() => scrollRef.current?.scrollTo({ y: resultsY.current - 10, animated: true }), 150);
+    } catch {
+      setPlans([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const carOf = (key: string, fallback: PlanCar | null) => {
+    const o = carOverride[key];
+    if (o === 'none') return null;
+    return (o && cars.find((c) => c.id === o)) || fallback;
+  };
+
+  const selectedTotal = selected ? selected.stay.total + (selected.car?.quote.totalPrice ?? 0) : 0;
+  const n = searched?.people ?? people;
+  const perPerson = n > 0 ? Math.ceil(selectedTotal / n) : selectedTotal;
+  const canShare = n >= 2 && selectedTotal >= 2 * MIN_SHARE;
+
+  const pay = (mode: 'solo' | 'group') => {
+    if (!selected || !searched) return;
+    const params = {
+      propertyId: selected.stay.id,
+      checkIn: searched.checkIn,
+      checkOut: searched.checkOut,
+      adults: searched.people,
+      children: 0,
+      babies: 0,
+      openBookingModal: true,
+      planVehicleId: selected.car?.id,
+      planShares: mode === 'group' ? searched.people : undefined,
+    };
+    if (!user) {
+      navigation.navigate('Auth', { returnTo: 'PropertyDetails', returnParams: params });
+      return;
+    }
+    navigation.navigate('PropertyDetails', params);
+  };
+
+  const shareToGroup = () => {
+    if (!selected || !searched) return;
+    const text = `On part à ${cityName} du ${frDate(searched.checkIn)} au ${frDate(searched.checkOut)} ? J'ai trouvé « ${selected.stay.title} »${
+      selected.car ? ` + ${selected.car.title} avec chauffeur` : ''
+    } : ${fcfa(selectedTotal)}, soit ${fcfa(perPerson)} chacun. 👉 ${getWebAppOrigin()}/le-plan/monter`;
+    Linking.openURL(`https://wa.me/?text=${encodeURIComponent(text)}`);
+  };
+
+  const overBudget = searched?.budget && plans?.length ? Math.min(...plans.map((p) => p.total)) - searched.budget : 0;
+
+  return (
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <View style={styles.topBar}>
+        <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12}>
+          <Ionicons name="chevron-back" size={26} color="#0f172a" />
+        </TouchableOpacity>
+        <Text style={styles.topTitle}>Monte ton Plan</Text>
+        <View style={{ width: 26 }} />
+      </View>
+
+      <ScrollView ref={scrollRef} contentContainerStyle={{ paddingBottom: selected ? 190 : 40 }} keyboardShouldPersistTaps="handled">
+        {/* Le projet */}
+        <View style={styles.project}>
+          <Text style={styles.sentence}>
+            Nous serons <Text style={styles.hl}>{people}</Text> à <Text style={styles.hl}>{currentCity || '…'}</Text>, du{' '}
+            <Text style={styles.hl}>{frDate(checkIn)}</Text> au <Text style={styles.hl}>{frDate(checkOut)}</Text>, avec{' '}
+            <Text style={styles.hl}>{budget ? fcfa(budget) : '…'}</Text> en tout, <Text style={styles.hl}>{withCar ? 'avec' : 'sans'}</Text>{' '}
+            voiture avec chauffeur.
+          </Text>
+
+          <Text style={styles.label}>Où ?</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+            {cities.map((c) => (
+              <TouchableOpacity key={c.id} onPress={() => setCityId(c.id)} style={[styles.chip, c.id === cityId && styles.chipOn]}>
+                <Text style={[styles.chipText, c.id === cityId && styles.chipTextOn]}>{c.name}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+
+          <Text style={styles.label}>Quand, et combien ?</Text>
+          <DateGuestsSelector
+            embedded
+            checkIn={checkIn}
+            checkOut={checkOut}
+            adults={adults}
+            children={kids}
+            babies={babies}
+            onDateGuestsChange={(d, g) => {
+              setCheckIn(d.checkIn);
+              setCheckOut(d.checkOut);
+              setAdults(g.adults);
+              setKids(g.children);
+              setBabies(g.babies);
+            }}
+          />
+
+          <Text style={styles.label}>Budget total</Text>
+          <View style={styles.budgetRow}>
+            <TextInput
+              value={budget ? budget.toLocaleString('fr-FR') : ''}
+              onChangeText={setBudgetText}
+              keyboardType="number-pad"
+              style={styles.budgetInput}
+              placeholder="400 000"
+            />
+            <Text style={styles.budgetUnit}>FCFA</Text>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+            {[200000, 400000, 800000].map((b) => (
+              <TouchableOpacity key={b} onPress={() => setBudgetText(String(b))} style={[styles.chip, budget === b && styles.chipOn]}>
+                <Text style={[styles.chipText, budget === b && styles.chipTextOn]}>{b / 1000}k</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          <View style={styles.carRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.carTitle}>Voiture avec chauffeur</Text>
+              <Text style={styles.small}>Elle vous attend à l'arrivée, jusqu'au départ.</Text>
+            </View>
+            <Switch value={withCar} onValueChange={setWithCar} trackColor={{ true: GREEN }} />
+          </View>
+
+          <TouchableOpacity onPress={search} disabled={!canSearch || loading} style={[styles.primary, (!canSearch || loading) && { opacity: 0.4 }]}>
+            {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Voir mes Plans</Text>}
+          </TouchableOpacity>
+          {nights >= 1 && people > 0 && budget > 0 ? (
+            <Text style={[styles.small, { textAlign: 'center', marginTop: 8 }]}>
+              {nights} nuit{nights > 1 ? 's' : ''} · {fcfa(Math.round(budget / people))} par personne
+            </Text>
+          ) : null}
+        </View>
+
+        {/* Propositions */}
+        <View onLayout={(e) => (resultsY.current = e.nativeEvent.layout.y)}>
+          {loading && (
+            <View style={styles.loadingBox}>
+              <ActivityIndicator color={GREEN} />
+              <Text style={styles.small}>On compare les logements libres et les voitures avec chauffeur…</Text>
+            </View>
+          )}
+
+          {!loading && plans && plans.length === 0 && (
+            <View style={styles.empty}>
+              <Text style={styles.emptyTitle}>Rien de libre à {cityName || currentCity} pour ces dates.</Text>
+              <Text style={styles.small}>Essayez d'autres dates, une autre ville, ou moins de personnes par logement.</Text>
+            </View>
+          )}
+
+          {!loading && plans && plans.length > 0 && searched && (
+            <View style={{ paddingHorizontal: 16, paddingTop: 8 }}>
+              <Text style={styles.resultsTitle}>
+                {plans.length} Plan{plans.length > 1 ? 's' : ''} pour vous à {cityName}
+              </Text>
+              <Text style={styles.small}>Prix réels, frais compris.</Text>
+              {overBudget > 0 && (
+                <View style={styles.warn}>
+                  <Text style={styles.warnText}>
+                    Votre budget est un peu juste : le Plan le moins cher revient à {fcfa(searched.budget + overBudget)}. Essayez une nuit de
+                    moins, sans voiture, ou une autre ville.
+                  </Text>
+                </View>
+              )}
+
+              {plans.map((plan) => {
+                const car = carOf(plan.key, plan.car);
+                const total = plan.stay.total + (car?.quote.totalPrice ?? 0);
+                const over = searched.budget ? total - searched.budget : 0;
+                const chosen = selected?.stay.id === plan.stay.id && (selected?.car?.id ?? null) === (car?.id ?? null);
+                return (
+                  <View key={plan.key} style={[styles.card, chosen && styles.cardOn]}>
+                    <TouchableOpacity activeOpacity={0.9} onPress={() => setGallery({ title: plan.stay.title, photos: plan.stay.photos })}>
+                      {plan.stay.photos[0] ? (
+                        <Image source={{ uri: plan.stay.photos[0] }} style={styles.cover} />
+                      ) : (
+                        <View style={[styles.cover, { backgroundColor: '#f1f5f9' }]} />
+                      )}
+                      <View style={styles.tag}>
+                        <Text style={styles.tagText}>{plan.label}</Text>
+                      </View>
+                      <View style={styles.count}>
+                        <Text style={styles.countText}>{plan.stay.photos.length} photos</Text>
+                      </View>
+                    </TouchableOpacity>
+                    {car && (
+                      <TouchableOpacity
+                        style={styles.carThumb}
+                        onPress={() => setGallery({ title: `${car.title} avec chauffeur`, photos: car.photos })}
+                      >
+                        {car.photos[0] ? <Image source={{ uri: car.photos[0] }} style={{ width: '100%', height: '100%' }} /> : null}
+                      </TouchableOpacity>
+                    )}
+
+                    <View style={styles.cardBody}>
+                      <Text style={[styles.small, { paddingRight: 110 }]}>{plan.hint}</Text>
+                      <Text style={styles.cardTitle} numberOfLines={2}>
+                        {plan.stay.title}
+                      </Text>
+                      <Text style={styles.small}>
+                        {plan.stay.nights} nuit{plan.stay.nights > 1 ? 's' : ''}
+                        {plan.stay.bedrooms ? ` · ${plan.stay.bedrooms} ch.` : ''} · jusqu'à {plan.stay.maxGuests}
+                        {plan.stay.rating ? ` · ★ ${Number(plan.stay.rating).toFixed(1)}` : ''}
+                        {plan.stay.locationLabel ? ` · ${plan.stay.locationLabel}` : ''}
+                      </Text>
+
+                      {cars.length > 0 && (
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingTop: 10 }}>
+                          {cars.map((c) => (
+                            <TouchableOpacity
+                              key={c.id}
+                              onPress={() => setCarOverride((o) => ({ ...o, [plan.key]: c.id }))}
+                              style={[styles.carChip, car?.id === c.id && styles.chipOn]}
+                            >
+                              <Text style={[styles.carChipText, car?.id === c.id && styles.chipTextOn]} numberOfLines={1}>
+                                {c.title} · {fcfa(c.quote.totalPrice)}
+                              </Text>
+                            </TouchableOpacity>
+                          ))}
+                          <TouchableOpacity
+                            onPress={() => setCarOverride((o) => ({ ...o, [plan.key]: 'none' }))}
+                            style={[styles.carChip, !car && styles.chipOn]}
+                          >
+                            <Text style={[styles.carChipText, !car && styles.chipTextOn]}>Sans voiture</Text>
+                          </TouchableOpacity>
+                        </ScrollView>
+                      )}
+
+                      <View style={styles.lines}>
+                        <View style={styles.line}>
+                          <Text style={styles.lineLabel}>Logement</Text>
+                          <Text style={styles.lineLabel}>{fcfa(plan.stay.total)}</Text>
+                        </View>
+                        {car && (
+                          <View style={styles.line}>
+                            <Text style={styles.lineLabel}>Voiture avec chauffeur</Text>
+                            <Text style={styles.lineLabel}>{fcfa(car.quote.totalPrice)}</Text>
+                          </View>
+                        )}
+                        <View style={[styles.line, styles.totalLine]}>
+                          <Text style={styles.total}>Total</Text>
+                          <Text style={styles.total}>{fcfa(total)}</Text>
+                        </View>
+                      </View>
+                      <Text style={styles.small}>
+                        soit <Text style={{ fontWeight: '700', color: '#0f172a' }}>{fcfa(Math.ceil(total / searched.people))}</Text> par
+                        personne
+                      </Text>
+                      {searched.budget ? (
+                        <Text style={[styles.small, { color: over > 0 ? '#b45309' : GREEN, fontWeight: '600', marginTop: 2 }]}>
+                          {over > 0 ? `${fcfa(over)} au-dessus de votre budget` : 'Dans votre budget'}
+                        </Text>
+                      ) : null}
+
+                      <TouchableOpacity
+                        onPress={() => setSelected({ stay: plan.stay, car })}
+                        style={[styles.choose, chosen && { backgroundColor: GREEN, borderColor: GREEN }]}
+                      >
+                        <Text style={[styles.chooseText, chosen && { color: '#fff' }]}>{chosen ? '✓ Plan choisi' : 'Choisir ce Plan'}</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                );
+              })}
+
+              {stays.length > plans.length && (
+                <Text style={[styles.small, { textAlign: 'center', marginVertical: 12 }]}>
+                  {stays.length} logements libres à {cityName} pour ces dates.
+                </Text>
+              )}
+            </View>
+          )}
+        </View>
+      </ScrollView>
+
+      {selected && (
+        <View style={[styles.bar, { paddingBottom: 12 + insets.bottom }]}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            {selected.stay.photos[0] ? <Image source={{ uri: selected.stay.photos[0] }} style={styles.barThumb} /> : null}
+            <View style={{ flex: 1 }}>
+              <Text style={styles.barTitle} numberOfLines={1}>
+                {selected.stay.title}
+                {selected.car ? ` + ${selected.car.title}` : ''}
+              </Text>
+              <Text style={styles.small}>
+                <Text style={{ fontWeight: '700', color: '#0f172a' }}>{fcfa(selectedTotal)}</Text>
+                {n > 1 ? ` · ${fcfa(perPerson)} par personne` : ''}
+              </Text>
+            </View>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+            <TouchableOpacity onPress={shareToGroup} style={[styles.barBtn, { borderColor: '#25D366' }]}>
+              <Text style={[styles.barBtnText, { color: '#128C7E' }]}>Au groupe</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => pay('solo')} style={styles.barBtn}>
+              <Text style={styles.barBtnText}>Je paie tout</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => pay('group')}
+              disabled={!canShare}
+              style={[styles.barBtn, { backgroundColor: GREEN, borderColor: GREEN, flex: 1.2 }, !canShare && { opacity: 0.4 }]}
+            >
+              <Text style={[styles.barBtnText, { color: '#fff' }]}>On partage à {n}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
+
+      <Modal visible={!!gallery} animationType="fade" transparent onRequestClose={() => setGallery(null)}>
+        <View style={styles.galleryBg}>
+          <TouchableOpacity style={[styles.galleryClose, { top: insets.top + 10 }]} onPress={() => setGallery(null)} hitSlop={12}>
+            <Ionicons name="close" size={30} color="#fff" />
+          </TouchableOpacity>
+          <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>
+            {(gallery?.photos ?? []).map((ph, i) => (
+              <Image key={ph + i} source={{ uri: ph }} style={{ width: SCREEN_W, height: '100%' }} resizeMode="contain" />
+            ))}
+          </ScrollView>
+          <Text style={[styles.galleryTitle, { paddingBottom: insets.bottom + 16 }]} numberOfLines={1}>
+            {gallery?.title} · {gallery?.photos.length ?? 0} photos
+          </Text>
+        </View>
+      </Modal>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: '#fff' },
+  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 10 },
+  topTitle: { fontSize: 17, fontWeight: '700', color: '#0f172a' },
+  project: { backgroundColor: '#F7F5F0', padding: 16, gap: 4 },
+  sentence: { fontSize: 22, lineHeight: 32, color: '#0f172a', marginBottom: 6 },
+  hl: { color: GREEN, fontWeight: '700' },
+  label: { fontSize: 13, fontWeight: '700', color: '#475569', marginTop: 14, marginBottom: 6 },
+  chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: '#cbd5e1', backgroundColor: '#fff' },
+  chipOn: { backgroundColor: '#0f172a', borderColor: '#0f172a' },
+  chipText: { fontSize: 14, color: '#0f172a', fontWeight: '600' },
+  chipTextOn: { color: '#fff' },
+  budgetRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 10, borderWidth: 1, borderColor: '#e2e8f0' },
+  budgetInput: { flex: 1, fontSize: 20, fontWeight: '700', color: '#0f172a', paddingHorizontal: 14, paddingVertical: 12 },
+  budgetUnit: { paddingRight: 14, color: '#64748b', fontWeight: '600' },
+  carRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 10, padding: 12, marginTop: 14, gap: 10 },
+  carTitle: { fontSize: 15, fontWeight: '700', color: '#0f172a' },
+  small: { fontSize: 13, color: '#64748b', lineHeight: 18 },
+  primary: { backgroundColor: '#0f172a', borderRadius: 10, paddingVertical: 15, alignItems: 'center', marginTop: 16 },
+  primaryText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  loadingBox: { alignItems: 'center', gap: 10, padding: 30 },
+  empty: { padding: 24, alignItems: 'center', gap: 6 },
+  emptyTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a', textAlign: 'center' },
+  resultsTitle: { fontSize: 22, fontWeight: '800', color: '#0f172a', marginTop: 12 },
+  warn: { backgroundColor: '#fffbeb', borderLeftWidth: 4, borderLeftColor: '#f59e0b', padding: 12, marginTop: 12 },
+  warnText: { fontSize: 13, color: '#78350f', lineHeight: 19 },
+  card: { borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 12, overflow: 'hidden', marginTop: 16, backgroundColor: '#fff' },
+  cardOn: { borderColor: GREEN, borderWidth: 2 },
+  cover: { width: '100%', height: 210 },
+  tag: { position: 'absolute', top: 10, left: 10, backgroundColor: '#fff', paddingHorizontal: 9, paddingVertical: 4, borderRadius: 4 },
+  tagText: { fontSize: 12, fontWeight: '700', color: '#0f172a' },
+  count: { position: 'absolute', bottom: 10, left: 10, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 3 },
+  countText: { color: '#fff', fontSize: 11 },
+  carThumb: {
+    position: 'absolute', top: 170, right: 12, width: 104, height: 72, borderWidth: 3, borderColor: '#fff', borderRadius: 6,
+    overflow: 'hidden', backgroundColor: '#f1f5f9', shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, elevation: 4,
+  },
+  cardBody: { padding: 14, paddingTop: 12 },
+  cardTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a', marginTop: 4 },
+  carChip: { maxWidth: 220, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 16, borderWidth: 1, borderColor: '#cbd5e1' },
+  carChipText: { fontSize: 12, color: '#0f172a', fontWeight: '600' },
+  lines: { marginTop: 12, gap: 4 },
+  line: { flexDirection: 'row', justifyContent: 'space-between' },
+  lineLabel: { fontSize: 14, color: '#475569' },
+  totalLine: { borderTopWidth: 1, borderTopColor: '#e2e8f0', paddingTop: 6, marginTop: 2 },
+  total: { fontSize: 16, fontWeight: '800', color: '#0f172a' },
+  choose: { marginTop: 14, borderWidth: 1, borderColor: '#0f172a', borderRadius: 8, paddingVertical: 12, alignItems: 'center' },
+  chooseText: { fontSize: 15, fontWeight: '700', color: '#0f172a' },
+  bar: {
+    position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: '#fff', paddingHorizontal: 14, paddingTop: 12,
+    borderTopWidth: 1, borderTopColor: '#e2e8f0', shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 10, elevation: 12,
+  },
+  barThumb: { width: 54, height: 40, borderRadius: 4 },
+  barTitle: { fontSize: 14, fontWeight: '700', color: '#0f172a' },
+  barBtn: { flex: 1, borderWidth: 1, borderColor: '#0f172a', borderRadius: 8, paddingVertical: 11, alignItems: 'center' },
+  barBtnText: { fontSize: 13, fontWeight: '700', color: '#0f172a' },
+  galleryBg: { flex: 1, backgroundColor: '#000' },
+  galleryClose: { position: 'absolute', right: 16, zIndex: 2 },
+  galleryTitle: { color: '#fff', textAlign: 'center', paddingHorizontal: 16, paddingTop: 10, fontSize: 14 },
+});

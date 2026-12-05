@@ -25,6 +25,7 @@ import PropertyDetailsScreen from '../screens/PropertyDetailsScreen';
 import BookingScreen from '../screens/BookingScreen';
 import MyBookingsScreen from '../screens/MyBookingsScreen';
 import GroupPaymentScreen from '../screens/GroupPaymentScreen';
+import PlanBuilderScreen from '../screens/PlanBuilderScreen';
 import PropertyBookingDetailsScreen from '../screens/PropertyBookingDetailsScreen';
 import VehicleBookingDetailsScreen from '../screens/VehicleBookingDetailsScreen';
 import ProfileScreen from '../screens/ProfileScreen';
@@ -1062,6 +1063,7 @@ const AppNavigator = () => {
           component={GroupPaymentScreen}
           options={{ title: 'Cagnotte', headerShown: false }}
         />
+        <Stack.Screen name="PlanBuilder" component={PlanBuilderScreen} options={{ title: 'Monte ton Plan', headerShown: false }} />
         <Stack.Screen 
           name="MyGuestReviews" 
           component={MyGuestReviewsScreen}

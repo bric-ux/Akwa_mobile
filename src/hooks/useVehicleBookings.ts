@@ -91,10 +91,12 @@ export const useVehicleBookings = () => {
         setError(null);
       }
 
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
+      const { data: { user: authUser } } = await supabase.auth.getUser();
+      if (!authUser && !quoteOnly) {
         throw new Error('Vous devez être connecté pour effectuer une réservation');
       }
+      // Un simple devis (Le Plan, « Monte ton Plan ») se calcule aussi pour un visiteur.
+      const user = authUser ?? ({ id: '00000000-0000-0000-0000-000000000000' } as NonNullable<typeof authUser>);
 
       // Vérifier si l'identité est vérifiée (même logique que le site web)
       if (quoteOnly) {
@@ -104,14 +106,14 @@ export const useVehicleBookings = () => {
         return { success: false, error: 'Vérification de l\'identité en cours...' };
       }
 
-      if (!hasUploadedIdentity) {
+      if (!quoteOnly && !hasUploadedIdentity) {
         setError('IDENTITY_REQUIRED');
         return { success: false, error: 'IDENTITY_REQUIRED' };
       }
 
       // Permettre les réservations si le document est vérifié OU en cours d'examen (pending)
       // Bloquer seulement si le document a été rejeté (rejected) ou n'existe pas
-      if (!isVerified && verificationStatus !== 'pending') {
+      if (!quoteOnly && !isVerified && verificationStatus !== 'pending') {
         setError('IDENTITY_NOT_VERIFIED');
         return { success: false, error: 'IDENTITY_NOT_VERIFIED' };
       }

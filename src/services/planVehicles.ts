@@ -76,7 +76,9 @@ export function planRentalWindow(checkIn: string, checkOut: string) {
 }
 
 export async function findPlanVehicles(opts: {
-  propertyId: string;
+  propertyId?: string;
+  /** À la place du logement : une ville (assistant « Monte ton Plan »). */
+  locationId?: string | null;
   checkIn: string;
   checkOut: string;
   userId: string;
@@ -85,8 +87,12 @@ export async function findPlanVehicles(opts: {
   /** Voiture choisie ailleurs (fiche voiture / fiche logement) : toujours incluse si elle est disponible. */
   includeVehicleId?: string | null;
 }): Promise<PlanVehicle[]> {
-  const { data: prop } = await supabase.from('properties').select('location_id').eq('id', opts.propertyId).maybeSingle();
-  const cityIds = await cityLocationIds((prop as { location_id?: string | null } | null)?.location_id ?? null);
+  let locationId = opts.locationId ?? null;
+  if (!locationId && opts.propertyId) {
+    const { data: prop } = await supabase.from('properties').select('location_id').eq('id', opts.propertyId).maybeSingle();
+    locationId = (prop as { location_id?: string | null } | null)?.location_id ?? null;
+  }
+  const cityIds = await cityLocationIds(locationId);
   let q = supabase
     .from('vehicles')
     .select('id, title, brand, model, seats, images, location_id, allow_out_of_town, owner_id')

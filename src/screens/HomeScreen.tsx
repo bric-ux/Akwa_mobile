@@ -296,7 +296,7 @@ const HomeScreen: React.FC = () => {
     () => (
       <>
         {/* Payer à plusieurs / Le Plan : la fonctionnalité qui nous distingue */}
-        {groupPaymentEnabled ? <HomeGroupPlanBanner onPress={handleSearchPress} /> : null}
+        {groupPaymentEnabled ? <HomeGroupPlanBanner onPress={() => (navigation as any).navigate('PlanBuilder')} /> : null}
 
         {showDeferredHeaderContent ? (
           <>

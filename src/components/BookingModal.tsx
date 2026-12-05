@@ -62,6 +62,8 @@ interface BookingModalProps {
   onDatesChange?: (dates: { checkIn?: string; checkOut?: string; adults?: number; children?: number; babies?: number }) => void;
   /** Le Plan : voiture à présélectionner (choisie sur la fiche logement ou venant d'une fiche voiture). */
   initialPlanVehicleId?: string | null;
+  /** « Monte ton Plan » : ouvrir directement en cagnotte partagée à N. */
+  initialGroupShares?: number | null;
 }
 
 const BookingModal: React.FC<BookingModalProps> = ({ 
@@ -75,6 +77,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
   initialBabies,
   onDatesChange,
   initialPlanVehicleId,
+  initialGroupShares,
 }) => {
   const { user } = useAuth();
   const { t, language } = useLanguage();
@@ -1399,6 +1402,24 @@ const BookingModal: React.FC<BookingModalProps> = ({
     if (selectedPaymentMethod === 'cash') setSelectedPaymentMethod(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planVehicle, payTogether, paymentPlan, selectedPaymentMethod]);
+
+  // « Monte ton Plan » → « On partage à N » : cagnotte déjà réglée à l'ouverture, une fois la voiture chargée.
+  const groupPresetApplied = useRef(false);
+  useEffect(() => {
+    if (!visible) {
+      groupPresetApplied.current = false;
+      return;
+    }
+    if (groupPresetApplied.current || !initialGroupShares || initialGroupShares < 2 || planLoading) return;
+    if (initialPlanVehicleId && !planVehicle && planOptions === null) return;
+    if (!canPayTogether || groupTotal <= 0) return;
+    groupPresetApplied.current = true;
+    setPayTogether(true);
+    setPaymentPlan('full');
+    setSelectedPaymentMethod('wave');
+    setGroupShares(equalShares(groupTotal, Math.min(initialGroupShares, 10)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, initialGroupShares, planLoading, planVehicle, planOptions, canPayTogether, groupTotal]);
 
   // Fermeture de la fenêtre : on repart sans cagnotte.
   useEffect(() => {
