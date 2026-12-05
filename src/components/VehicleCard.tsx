@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { useSaveSheet } from './trips/SaveSheet';
+import { useFeatureFlags } from '../contexts/FeatureFlagsContext';
 import { View, StyleSheet, Alert, Dimensions } from 'react-native';
 import { Vehicle } from '../types';
 import { useCurrency } from '../hooks/useCurrency';
@@ -46,8 +48,17 @@ const VehicleCard: React.FC<VehicleCardProps> = ({
     setIsFavorited(isFavoriteSync(vehicle.id));
   }, [vehicle.id, cacheVersion, isFavoriteSync]);
 
+  const saveSheet = useSaveSheet();
+  const { flags: featureFlags } = useFeatureFlags();
   const handleFavoritePress = async (e: { stopPropagation: () => void }) => {
     e.stopPropagation();
+
+    // Même comportement que la fiche : « Enregistrer » (Mes favoris ou un voyage de groupe).
+    if (saveSheet && featureFlags.group_payment) {
+      const title = [vehicle.brand, vehicle.model, vehicle.year].filter(Boolean).join(' ').trim() || vehicle.title || 'Voiture';
+      requireAuthForFavorites(() => saveSheet.openSave({ kind: 'vehicle', id: vehicle.id, title }));
+      return;
+    }
 
     requireAuthForFavorites(async () => {
       try {

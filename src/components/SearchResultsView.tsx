@@ -1,4 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { useAuth } from '../services/AuthContext';
+import { useNavigation } from '@react-navigation/native';
+import { useSaveSheet } from './trips/SaveSheet';
 import {
   View,
   StyleSheet,
@@ -48,6 +51,9 @@ const SearchResultsView: React.FC<SearchResultsViewProps> = ({
   searchCenter,
   searchRadius,
 }) => {
+  const { user } = useAuth();
+  const navigation = useNavigation();
+  const saveSheet = useSaveSheet();
   const [selectedProperty, setSelectedProperty] = useState<Property | null>(null);
   const [selectedPropertyPrice, setSelectedPropertyPrice] = useState<number | null>(null);
   const [propertyPrices, setPropertyPrices] = useState<Map<string, number>>(new Map());
@@ -782,7 +788,12 @@ const SearchResultsView: React.FC<SearchResultsViewProps> = ({
               <TouchableOpacity
                 style={styles.favoriteHeaderButton}
                 onPress={() => {
-                  // TODO: Gérer les favoris
+                  // Même comportement que la fiche : « Enregistrer » (Mes favoris ou un voyage de groupe).
+                  if (!user) {
+                    (navigation as any).navigate('Auth', { returnTo: 'Home' });
+                    return;
+                  }
+                  saveSheet?.openSave({ kind: 'property', id: selectedProperty.id, title: selectedProperty.title });
                 }}
               >
                 <Ionicons name="heart-outline" size={24} color="#333" />

@@ -1,4 +1,6 @@
 import React, { useState, useEffect, memo } from 'react';
+import { useSaveSheet } from './trips/SaveSheet';
+import { useFeatureFlags } from '../contexts/FeatureFlagsContext';
 import {
   View,
   Text,
@@ -85,9 +87,17 @@ const PropertyCardInner: React.FC<PropertyCardProps> = ({
     loadTodayPrice();
   }, [property.id, property.price_per_night, variant]);
 
+  const saveSheet = useSaveSheet();
+  const { flags: featureFlags } = useFeatureFlags();
   const handleFavoritePress = async (e: any) => {
     e.stopPropagation();
-    
+
+    // Même comportement que la fiche : « Enregistrer » (Mes favoris ou un voyage de groupe).
+    if (saveSheet && featureFlags.group_payment && property.property_type !== 'long_term_rental') {
+      requireAuthForFavorites(() => saveSheet.openSave({ kind: 'property', id: property.id, title: listingTitle || property.title }));
+      return;
+    }
+
     requireAuthForFavorites(async () => {
       try {
         await toggleFavorite(property.id);

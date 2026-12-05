@@ -5,6 +5,7 @@ import { createStackNavigator, TransitionPresets } from '@react-navigation/stack
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { SaveSheetProvider } from '../components/trips/SaveSheet';
 import { useAuth } from '../services/AuthContext';
 import { supabase } from '../services/supabase';
 import { HOST_COLORS, VEHICLE_COLORS, TRAVELER_COLORS, MONTHLY_RENTAL_COLORS, HOTEL_COLORS } from '../constants/colors';
@@ -740,6 +741,7 @@ const AppNavigator = () => {
       <ToastProvider>
       <AdminNotificationsProvider>
       <AuthSessionFade>
+      <SaveSheetProvider navigate={(screen, params) => (navigationRef as any).navigate(screen, params)}>
       <Stack.Navigator
         initialRouteName="Home"
         screenOptions={{
@@ -1572,6 +1574,7 @@ const AppNavigator = () => {
               }}
             />
       </Stack.Navigator>
+      </SaveSheetProvider>
       <StripeReturnHandler navigationRef={navigationRef} />
       <WaveReturnHandler />
       </AuthSessionFade>

@@ -40,7 +40,7 @@ import { formatCardLocationLabel } from '../utils/locationLabel';
 import PropertyMap from '../components/PropertyMap';
 import VehiclePlanStays from '../components/VehiclePlanStays';
 import { useFeatureFlags } from '../contexts/FeatureFlagsContext';
-import { SaveSheet } from '../components/trips/SaveSheet';
+import { useSaveSheet } from '../components/trips/SaveSheet';
 import { useVehicleFavorites } from '../hooks/useVehicleFavorites';
 
 type VehicleDetailsRouteProp = RouteProp<RootStackParamList, 'VehicleDetails'>;
@@ -59,7 +59,7 @@ const VehicleDetailsScreen: React.FC = () => {
   const { isOffline } = useNetwork();
   // Cœur : Mes favoris (privé) ou un voyage de groupe.
   const { toggleFavorite: toggleVehicleFavorite, isFavoriteSync: isVehicleFavorite } = useVehicleFavorites();
-  const [saveOpen, setSaveOpen] = useState(false);
+  const saveSheet = useSaveSheet();
   
   const [vehicle, setVehicle] = useState<Vehicle | null>(null);
   const [loading, setLoading] = useState(true);
@@ -275,7 +275,11 @@ const VehicleDetailsScreen: React.FC = () => {
                 (navigation as any).navigate('Auth');
                 return;
               }
-              setSaveOpen(true);
+              saveSheet?.openSave({
+                kind: 'vehicle',
+                id: vehicle.id,
+                title: (vehicle as any).title || `${vehicle.brand || ''} ${vehicle.model || ''}`.trim() || 'Voiture',
+              });
             }}
             accessibilityRole="button"
             accessibilityLabel="Enregistrer"
@@ -796,13 +800,6 @@ const VehicleDetailsScreen: React.FC = () => {
           </SafeAreaView>
         </View>
       )}
-      <SaveSheet
-        open={saveOpen}
-        target={{ vehicleId: vehicle.id, title: (vehicle as any).title || `${vehicle.brand || ''} ${vehicle.model || ''}`.trim() || 'Voiture' }}
-        saved={isVehicleFavorite(vehicle.id)}
-        onToggleSaved={() => toggleVehicleFavorite(vehicle.id).catch(() => undefined)}
-        onClose={() => setSaveOpen(false)}
-      />
     </View>
   );
 };

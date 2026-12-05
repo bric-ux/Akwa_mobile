@@ -1,11 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
 import { useAuth } from '../../services/AuthContext';
 import { addTripItem, listMyTrips, listTripItems, removeTripItem, tripDates, type TripSummary } from '../../services/trips';
 import { useSearchDatesContext } from '../../contexts/SearchDatesContext';
 import type { TripTarget } from './AddToTripSheet';
+import { useFavorites } from '../../hooks/useFavorites';
+import { useVehicleFavorites } from '../../hooks/useVehicleFavorites';
 
 const GREEN = '#2E7D32';
 
@@ -21,14 +22,16 @@ export function SaveSheet({
   saved,
   onToggleSaved,
   onClose,
+  navigate,
 }: {
+  /** Navigation (la fenêtre est montée hors des écrans, au niveau du NavigationContainer). */
+  navigate: (screen: string, params?: object) => void;
   open: boolean;
   target: TripTarget;
   saved: boolean;
   onToggleSaved: () => Promise<unknown> | void;
   onClose: () => void;
 }) {
-  const navigation = useNavigation<any>();
   const { user } = useAuth();
   const { dates: searchDates } = useSearchDatesContext();
   const [trips, setTrips] = useState<TripRow[] | null>(null);
@@ -154,7 +157,7 @@ export function SaveSheet({
               style={s.create}
               onPress={() => {
                 onClose();
-                navigation.navigate('Trips', {
+                navigate('Trips', {
                   create: true,
                   propertyId: target.propertyId ?? undefined,
                   vehicleId: target.vehicleId ?? undefined,
@@ -189,3 +192,53 @@ const s = StyleSheet.create({
   create: { flexDirection: 'row', gap: 6, borderWidth: 1, borderStyle: 'dashed', borderColor: '#cbd5e1', borderRadius: 14, paddingVertical: 12, alignItems: 'center', justifyContent: 'center' },
   createText: { fontWeight: '700', color: '#334155' },
 });
+
+type SaveRequest = { kind: 'property' | 'vehicle'; id: string; title: string };
+const SaveSheetContext = createContext<{ openSave: (r: SaveRequest) => void } | null>(null);
+
+/**
+ * Une seule fenêtre « Enregistrer » pour toute l'appli : tous les cœurs (cartes, fiches) l'ouvrent,
+ * comme sur la fiche logement. Favoris perso (privé) et voyages de groupe (partagés) restent séparés.
+ */
+export function SaveSheetProvider({
+  children,
+  navigate,
+}: {
+  children: React.ReactNode;
+  navigate: (screen: string, params?: object) => void;
+}) {
+  const [req, setReq] = useState<SaveRequest | null>(null);
+  const props = useFavorites();
+  const cars = useVehicleFavorites();
+  const saved = req ? (req.kind === 'property' ? props.isFavoriteSync(req.id) : cars.isFavoriteSync(req.id)) : false;
+  const toggle = async () => {
+    if (!req) return;
+    try {
+      if (req.kind === 'property') await props.toggleFavorite(req.id);
+      else {
+        await cars.toggleFavorite(req.id);
+        await cars.refreshCache?.();
+      }
+    } catch (e: any) {
+      Alert.alert('Erreur', e?.message || 'Impossible de modifier les favoris');
+    }
+  };
+  const openSave = useCallback((r: SaveRequest) => setReq(r), []);
+  const value = useMemo(() => ({ openSave }), [openSave]);
+  return (
+    <SaveSheetContext.Provider value={value}>
+      {children}
+      <SaveSheet
+        open={!!req}
+        target={req ? (req.kind === 'property' ? { propertyId: req.id, title: req.title } : { vehicleId: req.id, title: req.title }) : { title: '' }}
+        saved={saved}
+        onToggleSaved={toggle}
+        onClose={() => setReq(null)}
+        navigate={navigate}
+      />
+    </SaveSheetContext.Provider>
+  );
+}
+
+/** openSave : ouvre « Enregistrer » (null hors du fournisseur : garder l'ancien comportement). */
+export const useSaveSheet = () => useContext(SaveSheetContext);
