@@ -298,3 +298,34 @@ export async function listPlanStaysForVehicle(locationId: string | null, limit =
   });
   return { stays, cityName: name };
 }
+
+/**
+ * Fiche voiture : d'autres voitures de la même ville (même carte que les résultats).
+ * Renvoie les lignes complètes (avec emplacement et photos triées) pour la carte VehicleCard.
+ */
+export async function suggestVehicles(opts: {
+  vehicleId?: string | null;
+  locationId: string | null;
+  limit?: number;
+}): Promise<Record<string, any>[]> {
+  const { ids } = await resolveCity(opts.locationId);
+  if (!ids.length) return [];
+  let q = supabase
+    .from('vehicles')
+    .select('*, location:locations(id, name, type, latitude, longitude, parent_id), vehicle_photos(id, url, category, is_main, display_order)')
+    .eq('is_active', true)
+    .eq('is_approved', true)
+    .in('location_id', ids)
+    .gt('price_per_day', 0)
+    .order('rating', { ascending: false, nullsFirst: false })
+    .limit(opts.limit ?? 8);
+  if (opts.vehicleId) q = q.neq('id', opts.vehicleId);
+  const { data } = await q;
+  return ((data ?? []) as Record<string, any>[]).map((v) => ({
+    ...v,
+    vehicle_photos: [...(v.vehicle_photos ?? [])].sort(
+      (a: { is_main?: boolean | null; display_order?: number | null }, b: { is_main?: boolean | null; display_order?: number | null }) =>
+        Number(!!b.is_main) - Number(!!a.is_main) || (a.display_order ?? 0) - (b.display_order ?? 0),
+    ),
+  }));
+}

@@ -38,7 +38,8 @@ import { classifyLoadError, type LoadFailureKind } from '../utils/loadError';
 import LoadErrorCard from '../components/LoadErrorCard';
 import { formatCardLocationLabel } from '../utils/locationLabel';
 import PropertyMap from '../components/PropertyMap';
-import VehiclePlanStays from '../components/VehiclePlanStays';
+import SuggestedVehicles from '../components/SuggestedVehicles';
+import SuggestedStays from '../components/SuggestedStays';
 import { useFeatureFlags } from '../contexts/FeatureFlagsContext';
 import { useSaveSheet } from '../components/trips/SaveSheet';
 import { useVehicleFavorites } from '../hooks/useVehicleFavorites';
@@ -677,16 +678,6 @@ const VehicleDetailsScreen: React.FC = () => {
             </View>
           </View>
 
-          {/* Le Plan : logements de la ville, la voiture sera ajoutée à la réservation */}
-          {featureFlags.group_payment && (vehicle as any).with_driver === true && !isOwner ? (
-            <VehiclePlanStays
-              locationId={(vehicle as any).location_id ?? null}
-              onPick={(propertyId) =>
-                (navigation as any).navigate('PropertyDetails', { propertyId, planVehicleId: vehicle.id })
-              }
-            />
-          ) : null}
-
           {/* Description */}
           {vehicle.description ? (
             <View style={styles.section}>
@@ -757,6 +748,29 @@ const VehicleDetailsScreen: React.FC = () => {
               </View>
             </View>
           </View>
+
+          {/* Comme la fiche logement : d'autres voitures, puis des logements de la ville.
+              Voiture avec chauffeur : elle est ajoutée d'office à la réservation du logement choisi. */}
+          {!isOwner ? (
+            <>
+              <SuggestedVehicles
+                vehicleId={vehicle.id}
+                locationId={(vehicle as any).location_id ?? null}
+                onOpen={(vid) => (navigation as any).push('VehicleDetails', { vehicleId: vid })}
+              />
+              <SuggestedStays
+                locationId={(vehicle as any).location_id ?? null}
+                onOpen={(propertyId) =>
+                  (navigation as any).navigate(
+                    'PropertyDetails',
+                    featureFlags.group_payment && (vehicle as any).with_driver === true
+                      ? { propertyId, planVehicleId: vehicle.id }
+                      : { propertyId },
+                  )
+                }
+              />
+            </>
+          ) : null}
 
           {!isOwner ? <ReportLink targetType="vehicle" targetId={vehicle.id} /> : null}
         </View>

@@ -26,12 +26,19 @@ interface VehicleCardProps {
   vehicle: Vehicle;
   onPress: (vehicle: Vehicle) => void;
   variant?: 'grid' | 'list';
+  /** Même carte que les résultats, en plus petit (fiches : « Ces véhicules pourraient vous intéresser »). */
+  compact?: boolean;
 }
+
+/** Carte réduite : largeur fixe, image au même ratio que la liste. */
+const COMPACT_WIDTH = 240;
+const COMPACT_IMAGE_HEIGHT = Math.round(COMPACT_WIDTH * (3 / 5));
 
 const VehicleCard: React.FC<VehicleCardProps> = ({
   vehicle,
   onPress,
   variant = 'list',
+  compact = false,
 }) => {
   const { formatPrice } = useCurrency();
   const { requireAuthForFavorites } = useAuthRedirect();
@@ -92,12 +99,12 @@ const VehicleCard: React.FC<VehicleCardProps> = ({
   })();
 
   return (
-    <View style={[styles.outer, variant === 'list' && styles.listOuter]}>
+    <View style={[styles.outer, variant === 'list' && styles.listOuter, compact && styles.compactOuter]}>
       <ExploreShelfPhotoCard
         onPress={() => onPress(vehicle)}
         imageHandlesPress
         imageAspect="list"
-        imageHeight={IMAGE_HEIGHT}
+        imageHeight={compact ? COMPACT_IMAGE_HEIGHT : IMAGE_HEIGHT}
         title={formatExploreShelfHeadline({
           title: vehicleTitle,
           typeLabel: 'Véhicule',
@@ -111,7 +118,7 @@ const VehicleCard: React.FC<VehicleCardProps> = ({
         image={
           <CardImageStrip
             urls={vehicleImages.length > 0 ? vehicleImages : [coverUri]}
-            height={IMAGE_HEIGHT}
+            height={compact ? COMPACT_IMAGE_HEIGHT : IMAGE_HEIGHT}
             onPress={() => onPress(vehicle)}
             recyclingKey={`${vehicle.id}-list`}
           />
@@ -127,6 +134,11 @@ const styles = StyleSheet.create({
   },
   listOuter: {
     marginBottom: 14,
+  },
+  compactOuter: {
+    width: COMPACT_WIDTH,
+    marginBottom: 0,
+    alignSelf: 'auto',
   },
 });
 

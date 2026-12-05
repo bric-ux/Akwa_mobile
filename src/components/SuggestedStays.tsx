@@ -5,7 +5,8 @@ import { suggestStays, type PlanStay } from '../services/planBuilder';
 import type { Property } from '../types';
 
 type Props = {
-  propertyId: string;
+  /** Logement à exclure (fiche logement) ; absent sur une fiche voiture. */
+  propertyId?: string | null;
   locationId: string | null;
   checkIn?: string | null;
   checkOut?: string | null;

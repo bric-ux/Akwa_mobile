@@ -357,7 +357,8 @@ export async function buildPlans(opts: {
  * Sans dates : prix « dès / nuit » (nights = 0, total = prix par nuit).
  */
 export async function suggestStays(opts: {
-  propertyId: string;
+  /** Logement à exclure (fiche logement) ; absent sur une fiche voiture. */
+  propertyId?: string | null;
   locationId: string | null;
   checkIn?: string | null;
   checkOut?: string | null;
@@ -374,12 +375,12 @@ export async function suggestStays(opts: {
     .eq("is_active", true)
     .eq("is_hidden", false)
     .in("location_id", ids)
-    .neq("id", opts.propertyId)
     .neq("property_type", "long_term_rental")
     .gt("price_per_night", 0)
     .order("rating", { ascending: false, nullsFirst: false })
     .limit(20);
   if (opts.guests && opts.guests > 0) q = q.gte("max_guests", opts.guests);
+  if (opts.propertyId) q = q.neq("id", opts.propertyId);
   const { data } = await q;
   const rows = (data ?? []) as unknown as Record<string, any>[];
   const nights = opts.checkIn && opts.checkOut ? nightsBetween(opts.checkIn, opts.checkOut) : 0;
