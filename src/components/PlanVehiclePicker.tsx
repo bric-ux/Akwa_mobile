@@ -22,7 +22,7 @@ export default function PlanVehiclePicker({ options, loading, selectedId, onSele
       <View style={styles.intro}>
         <Ionicons name="car-sport" size={20} color="#2E7D32" />
         <View style={{ flex: 1 }}>
-          <Text style={styles.title}>Le Plan : ajoutez une voiture avec chauffeur</Text>
+          <Text style={styles.title}>Votre voiture avec chauffeur</Text>
           <Text style={styles.text}>
             Pour tout le séjour, du {checkInLabel} au {checkOutLabel} (10 h), jours d'arrivée et de départ compris. Elle
             s'ajoute au total, à payer seul ou à plusieurs. Si le logement ou la voiture est refusé, vous êtes remboursé.

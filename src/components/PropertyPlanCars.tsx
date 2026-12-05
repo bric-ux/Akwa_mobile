@@ -37,8 +37,10 @@ export default function PropertyPlanCars({ propertyId, onPick }: Props) {
     <View style={styles.wrap}>
       {cars.length > 0 ? (
         <>
-          <Text style={styles.title}>Une voiture avec chauffeur{city ? ` à ${city}` : ''}</Text>
-          <Text style={styles.desc}>Elle vous attend à l'arrivée et reste avec vous jusqu'au départ. Un seul paiement.</Text>
+          <Text style={styles.title}>Ces véhicules pourraient vous intéresser</Text>
+          <Text style={styles.desc}>
+            Avec chauffeur{city ? ` à ${city}` : ''} : la voiture vous attend à l'arrivée et reste avec vous jusqu'au départ. Un seul paiement.
+          </Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingTop: 10 }}>
             {cars.map((c) => (
               <TouchableOpacity key={c.id} style={styles.card} activeOpacity={0.85} onPress={() => onPick(c.id)}>

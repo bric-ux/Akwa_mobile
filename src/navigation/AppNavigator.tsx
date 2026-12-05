@@ -1,6 +1,6 @@
 import React from 'react';
 import { Alert, Platform } from 'react-native';
-import { NavigationContainer, useNavigationContainerRef, CommonActions } from '@react-navigation/native';
+import { NavigationContainer, useNavigationContainerRef, CommonActions, DefaultTheme } from '@react-navigation/native';
 import { createStackNavigator, TransitionPresets } from '@react-navigation/stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
@@ -151,6 +151,9 @@ const VehicleTab = createBottomTabNavigator<VehicleTabParamList>();
 const VehicleOwnerTab = createBottomTabNavigator<VehicleOwnerTabParamList>();
 const MonthlyRentalTab = createBottomTabNavigator<MonthlyRentalTabParamList>();
 const HotelOwnerTab = createBottomTabNavigator<HotelOwnerTabParamList>();
+
+// Fond blanc comme l'écran de démarrage : le thème par défaut (#F2F2F2) donnait un écran gris au lancement.
+const NAV_THEME = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: '#ffffff' } };
 
 // Tab Navigator
 const TabNavigator = () => {
@@ -734,7 +737,7 @@ const AppNavigator = () => {
   }, [user, authLoading, navigationRef, monthlyRental, hotelEnabled]);
 
   return (
-    <NavigationContainer ref={navigationRef} linking={appLinking}>
+    <NavigationContainer ref={navigationRef} linking={appLinking} theme={NAV_THEME}>
       <PushNotificationBootstrap />
       <PushNotificationNavigationHandler navigationRef={navigationRef} />
       <TabNotificationBadgesProvider>

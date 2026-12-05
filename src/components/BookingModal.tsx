@@ -1389,7 +1389,9 @@ const BookingModal: React.FC<BookingModalProps> = ({
   // Le Plan : voitures avec chauffeur disponibles pour ces dates.
   useEffect(() => {
     setPlanVehicle(null);
-    if (!visible || !canOfferPlan || !user?.id || !planCheckIn || !planCheckOut) {
+    // Plus de proposition de voitures dans la fenêtre de paiement (elles sont sur la fiche) :
+    // seule la voiture déjà choisie (fiche, Monte ton Plan, voyage) est chargée.
+    if (!visible || !canOfferPlan || !user?.id || !planCheckIn || !planCheckOut || !initialPlanVehicleId) {
       setPlanOptions(null);
       return;
     }
@@ -1800,10 +1802,10 @@ const BookingModal: React.FC<BookingModalProps> = ({
           )}
 
           {/* Le Plan : voiture avec chauffeur, payée seul ou à plusieurs */}
-          {canOfferPlan && !isPendingStripe && (
+          {canOfferPlan && !isPendingStripe && !!initialPlanVehicleId && (
             <View style={styles.section}>
               <PlanVehiclePicker
-                options={planOptions}
+                options={planOptions ? planOptions.filter((v) => v.id === initialPlanVehicleId) : planOptions}
                 loading={planLoading}
                 selectedId={planVehicle?.id ?? null}
                 onSelect={setPlanVehicle}

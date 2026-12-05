@@ -19,6 +19,7 @@ export type PlanStay = {
   locationLabel: string | null;
   total: number;
   nights: number;
+  raw?: Record<string, any>;
 };
 export type PlanCar = PlanVehicle & { photos: string[] };
 export type ProposedPlan = {
@@ -347,4 +348,60 @@ export async function buildPlans(opts: {
     cCar,
   );
   return { plans, stays: byPrice, cars, cityName };
+}
+
+/**
+ * Fiche logement : d'autres logements de la même ville selon la recherche en cours
+ * (assez de place pour les voyageurs ; libres aux dates, avec le prix réel du séjour).
+ * Sans dates : prix « dès / nuit » (nights = 0, total = prix par nuit).
+ */
+export async function suggestStays(opts: {
+  propertyId: string;
+  locationId: string | null;
+  checkIn?: string | null;
+  checkOut?: string | null;
+  guests?: number | null;
+  limit?: number;
+}): Promise<PlanStay[]> {
+  if (!opts.locationId) return [];
+  const limit = opts.limit ?? 8;
+  const city = await resolveCity(opts.locationId);
+  const ids = city.ids.length ? city.ids : [opts.locationId];
+  let q = supabase
+    .from('properties')
+    .select(PROPERTY_FIELDS)
+    .eq("is_active", true)
+    .eq("is_hidden", false)
+    .in("location_id", ids)
+    .neq("id", opts.propertyId)
+    .neq("property_type", "long_term_rental")
+    .gt("price_per_night", 0)
+    .order("rating", { ascending: false, nullsFirst: false })
+    .limit(20);
+  if (opts.guests && opts.guests > 0) q = q.gte("max_guests", opts.guests);
+  const { data } = await q;
+  const rows = (data ?? []) as unknown as Record<string, any>[];
+  const nights = opts.checkIn && opts.checkOut ? nightsBetween(opts.checkIn, opts.checkOut) : 0;
+  if (nights >= 1) {
+    const ok = rows.filter((p) => !p.minimum_nights || p.minimum_nights <= nights);
+    const out = await Promise.all(ok.map((p) => toStay(p, opts.checkIn!, opts.checkOut!, nights).catch(() => null)));
+    return out.filter((s): s is PlanStay => !!s && s.total > 0).slice(0, limit);
+  }
+  return rows.slice(0, limit).map((p) => ({
+    id: p.id,
+    title: p.title,
+    photos: mergePhotos(
+      [...((p.property_photos ?? []) as { url: string; display_order: number | null; is_main: boolean | null }[])]
+        .sort((a, b) => Number(!!b.is_main) - Number(!!a.is_main) || (a.display_order ?? 0) - (b.display_order ?? 0))
+        .map((x) => x.url),
+      p.images,
+    ),
+    rating: p.rating ?? null,
+    reviewCount: p.review_count ?? 0,
+    maxGuests: p.max_guests,
+    bedrooms: p.bedrooms ?? null,
+    locationLabel: p.location_label ?? null,
+    total: Number(p.price_per_night) || 0,
+    nights: 0,
+  }));
 }

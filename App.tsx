@@ -111,9 +111,11 @@ const AuthGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 const styles = StyleSheet.create({
   appRoot: {
     flex: 1,
+    backgroundColor: '#ffffff',
   },
   gestureRoot: {
     flex: 1,
+    backgroundColor: '#ffffff',
   },
   splashContainer: {
     flex: 1,

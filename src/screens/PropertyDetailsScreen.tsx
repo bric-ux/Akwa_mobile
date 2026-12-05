@@ -17,6 +17,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
 import { useSaveSheet } from '../components/trips/SaveSheet';
+import PropertyPlanCars from '../components/PropertyPlanCars';
+import SuggestedStays from '../components/SuggestedStays';
 import { useFeatureFlags } from '../contexts/FeatureFlagsContext';
 import { RootStackParamList } from '../types';
 import { useProperties } from '../hooks/useProperties';
@@ -556,6 +558,11 @@ const PropertyDetailsScreen: React.FC = () => {
         ) : null}
 
 
+        {/* Le Plan : voitures avec chauffeur de la ville, à ajouter à la réservation */}
+        {featureFlags.group_payment && property.property_type !== 'long_term_rental' ? (
+          <PropertyPlanCars propertyId={property.id} onPick={(vid) => handleBookNow(vid)} />
+        ) : null}
+
         {/* Règlement intérieur */}
         {(() => {
           const hasRules = property.check_in_time || property.check_out_time || property.house_rules;
@@ -832,6 +839,27 @@ const PropertyDetailsScreen: React.FC = () => {
             />
           );
         })()}
+
+        {/* Sous « Où vous dormirez » : d'autres logements selon la recherche (même modèle que le site) */}
+        {property.property_type !== 'long_term_rental' ? (
+          <SuggestedStays
+            propertyId={property.id}
+            locationId={(property as any).location_id ?? (property as any).location?.id ?? null}
+            checkIn={checkIn ?? null}
+            checkOut={checkOut ?? null}
+            guests={(adults || 0) + (children || 0) || null}
+            onOpen={(pid) =>
+              (navigation as any).push('PropertyDetails', {
+                propertyId: pid,
+                checkIn,
+                checkOut,
+                adults,
+                children,
+                babies,
+              })
+            }
+          />
+        ) : null}
 
         {user?.id !== property.host_id ? (
           <ReportLink targetType="property" targetId={property.id} />
