@@ -1,5 +1,5 @@
 /**
- * Payer à plusieurs (cagnotte Wave) — appels à l'edge function group-payment (même serveur que le site).
+ * Payer à plusieurs (cagnotte Wave ou carte) — appels à l'edge function group-payment (même serveur que le site).
  */
 import { supabase } from './supabase';
 import { getWebAppOrigin } from '../utils/shareListingLink';

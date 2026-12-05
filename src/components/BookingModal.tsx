@@ -87,7 +87,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
   const [showCalendar, setShowCalendar] = useState(false);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<'card' | 'wave' | 'cash' | null>(null);
   const [paymentPlan, setPaymentPlan] = useState<'full' | 'split'>('full');
-  /** Payer à plusieurs (cagnotte Wave). */
+  /** Payer à plusieurs (cagnotte, parts payées par Wave ou carte). */
   const [payTogether, setPayTogether] = useState(false);
   const [groupMethod, setGroupMethod] = useState<GroupPayMethod>('wave');
   const [groupShares, setGroupShares] = useState<GroupShareInput[]>([]);
@@ -643,7 +643,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
       finalTotal: pricing.finalTotal
     });
 
-    // Payer à plusieurs : cagnotte créée par le serveur, l'organisateur paie sa part sur Wave.
+    // Payer à plusieurs : cagnotte créée par le serveur, l'organisateur paie sa part (Wave ou carte).
     if (payTogether) {
       if (identityLoading) {
         Alert.alert(t('booking.identityChecking'), t('booking.identityCheckingDesc'));
@@ -1679,7 +1679,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
             </View>
           )}
 
-          {/* Payer à plusieurs (cagnotte Wave) */}
+          {/* Payer à plusieurs (cagnotte) */}
           {canPayTogether && !isPendingStripe && (
             <View style={styles.section}>
               <TouchableOpacity
@@ -1702,7 +1702,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
                     <Text style={[styles.paymentPlanTitle, payTogether && styles.paymentPlanTitleSelected]}>
                       Payer à plusieurs
                     </Text>
-                    <Text style={styles.paymentPlanDescription}>Chacun paie sa part avec Wave</Text>
+                    <Text style={styles.paymentPlanDescription}>Chacun paie sa part par Wave ou carte bancaire</Text>
                   </View>
                   <Ionicons
                     name={payTogether ? 'checkmark-circle' : 'ellipse-outline'}

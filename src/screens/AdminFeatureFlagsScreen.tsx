@@ -43,7 +43,7 @@ const FLAG_META: FlagMeta[] = [
     key: FEATURE_FLAG_KEYS.groupPayment,
     label: 'Payer à plusieurs',
     description:
-      'Si activé : tous les voyageurs peuvent réserver un logement avec une cagnotte Wave entre amis (sinon : admins seulement).',
+      'Si activé : tous les voyageurs peuvent réserver un logement ou un véhicule avec une cagnotte entre amis, payée par Wave ou carte (sinon : admins seulement).',
   },
 ];
 

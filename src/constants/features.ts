@@ -6,7 +6,7 @@
 export const FEATURE_FLAG_KEYS = {
   monthlyRental: 'monthly_rental',
   hotel: 'hotel',
-  /** Payer à plusieurs (cagnotte Wave) — admins toujours, autres selon le flag. */
+  /** Payer à plusieurs (cagnotte Wave ou carte) — admins toujours, autres selon le flag. */
   groupPayment: 'group_payment',
 } as const;
 
