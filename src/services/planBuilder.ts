@@ -160,6 +160,20 @@ async function carPhotos(ids: string[]) {
 }
 
 /** « Au groupe » : enregistre le Plan et renvoie son code à 4 chiffres. */
+/** Prix réels de plusieurs logements pour des dates (null = plus libre à ces dates). */
+export async function quoteStays(ids: string[], checkIn: string, checkOut: string): Promise<Map<string, PlanStay | null>> {
+  const out = new Map<string, PlanStay | null>();
+  const nights = nightsBetween(checkIn, checkOut);
+  if (!ids.length || nights < 1) return out;
+  const { data } = await supabase.from('properties').select(PROPERTY_FIELDS).in('id', ids);
+  await Promise.all(
+    ((data ?? []) as unknown as Record<string, any>[]).map(async (p) => {
+      out.set(p.id, await toStay(p, checkIn, checkOut, nights).catch(() => null));
+    }),
+  );
+  return out;
+}
+
 export async function createPlanShare(opts: { propertyId: string; vehicleId: string | null; checkIn: string; checkOut: string; guests: number }) {
   const { data, error } = await supabase.rpc('create_plan_share' as never, {
     p_property_id: opts.propertyId,

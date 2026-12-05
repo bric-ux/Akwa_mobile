@@ -52,6 +52,7 @@ import { classifyLoadError, type LoadFailureKind } from '../utils/loadError';
 import LoadErrorCard from '../components/LoadErrorCard';
 import { getPropertyCardLocationLabel } from '../utils/locationLabel';
 import { hostReplyPhrase } from '../lib/hostReplyTime';
+import { AddToTripButton } from '../components/trips/AddToTripSheet';
 
 type PropertyDetailsRouteProp = RouteProp<RootStackParamList, 'PropertyDetails'>;
 
@@ -73,6 +74,7 @@ const PropertyDetailsScreen: React.FC = () => {
     planVehicleId: routePlanVehicleId,
     planShares,
     planShareCode,
+    trip: tripParam,
   } = route.params;
   /** Le Plan : voiture choisie sur la fiche (ou venant d'une fiche voiture), présélectionnée dans la réservation. */
   const [planVehicleId, setPlanVehicleId] = useState<string | null>(routePlanVehicleId ?? null);
@@ -546,6 +548,16 @@ const PropertyDetailsScreen: React.FC = () => {
           </View>
         ) : null}
 
+        {/* Voyage de groupe : proposer ce logement au groupe */}
+        {featureFlags.group_payment && property.property_type !== 'long_term_rental' ? (
+          <AddToTripButton
+            target={{ propertyId: property.id, title: property.title }}
+            label="Ajouter à un voyage de groupe"
+            style={{ marginHorizontal: 16, marginTop: 14, borderWidth: 1, borderColor: '#2E7D32', borderRadius: 14, paddingVertical: 13, alignItems: 'center', backgroundColor: 'rgba(46,125,50,0.06)' }}
+            textStyle={{ fontSize: 15, fontWeight: '700', color: '#2E7D32' }}
+          />
+        ) : null}
+
         {/* Le Plan : voitures avec chauffeur de la ville */}
         {featureFlags.group_payment && property.property_type !== 'long_term_rental' ? (
           <PropertyPlanCars propertyId={property.id} onPick={(vid) => handleBookNow(vid)} />
@@ -870,6 +882,7 @@ const PropertyDetailsScreen: React.FC = () => {
           initialPlanVehicleId={planVehicleId}
           initialGroupShares={planShares ?? null}
           planShareCode={planShareCode ?? null}
+          trip={tripParam ?? null}
           onDatesChange={(dates) => {
             // Sauvegarder les dates dans le context (qui les sauvegarde aussi dans AsyncStorage)
             saveSearchDates(dates);

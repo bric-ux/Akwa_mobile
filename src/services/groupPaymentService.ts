@@ -4,7 +4,8 @@
 import { supabase } from './supabase';
 import { getWebAppOrigin } from '../utils/shareListingLink';
 
-export type GroupShareInput = { label: string; amount: number };
+/** member_id : part d'un membre de voyage de groupe (liée à son compte). */
+export type GroupShareInput = { label: string; amount: number; member_id?: string };
 
 export type GroupShare = {
   id: string;
@@ -82,6 +83,8 @@ export function createGroupPayment(
     vehicle?: Record<string, unknown>;
     /** Plan partagé (code à 4 chiffres) : la cagnotte y est rattachée. */
     planShareCode?: string | null;
+    /** Voyage de groupe : la cagnotte y est rattachée (organisateur seulement). */
+    tripId?: string | null;
   } = {},
 ) {
   return callGroup<PayResult & { wave_launch_url: string; code: string; link: string; deadline: string }>({
@@ -92,6 +95,7 @@ export function createGroupPayment(
     vehicle: opts.vehicle,
     shares,
     plan_share_code: opts.planShareCode ?? undefined,
+    trip_id: opts.tripId ?? undefined,
   });
 }
 
@@ -142,6 +146,7 @@ export function equalShares(total: number, count: number, previous: GroupShareIn
   const n = Math.max(2, Math.min(GROUP_MAX_SHARES, count));
   const base = Math.floor(total / n);
   return Array.from({ length: n }, (_, i) => ({
+    ...(previous[i]?.member_id ? { member_id: previous[i].member_id } : {}),
     label: previous[i]?.label ?? (i === 0 ? 'Moi' : ''),
     amount: i === 0 ? total - base * (n - 1) : base,
   }));

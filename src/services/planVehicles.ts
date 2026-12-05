@@ -172,6 +172,37 @@ export async function findPlanVehicles(opts: {
     .slice(0, opts.limit ?? 6);
 }
 
+/** Prix réel d'une voiture avec chauffeur pour un séjour (null = indisponible). */
+export async function quotePlanVehicle(opts: {
+  vehicleId: string;
+  locationId: string | null;
+  checkIn: string;
+  checkOut: string;
+  quote: QuoteFn;
+}): Promise<PlanVehicleQuote | null> {
+  const [{ data: v }, cityIds] = await Promise.all([
+    supabase.from('vehicles').select('location_id').eq('id', opts.vehicleId).maybeSingle(),
+    cityLocationIds(opts.locationId),
+  ]);
+  const outOfTown = !!cityIds.length && !cityIds.includes((v as { location_id?: string } | null)?.location_id ?? '');
+  const { startDateTime, endDateTime } = planRentalWindow(opts.checkIn, opts.checkOut);
+  try {
+    const r = await opts.quote({
+      vehicleId: opts.vehicleId,
+      startDateTime,
+      endDateTime,
+      useDriver: true,
+      isOutOfTownRental: outOfTown,
+      paymentMethod: 'wave',
+      paymentCurrency: 'XOF',
+      quoteOnly: true,
+    });
+    return r.success && r.quote && r.quote.totalPrice > 0 ? r.quote : null;
+  } catch {
+    return null;
+  }
+}
+
 async function firstPhotos(table: 'vehicle_photos', key: 'vehicle_id', ids: string[]) {
   const { data } = await supabase.from(table).select(`${key}, url, display_order`).in(key, ids).order('display_order', { ascending: true });
   const m = new Map<string, string>();

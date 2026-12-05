@@ -40,6 +40,7 @@ import { formatCardLocationLabel } from '../utils/locationLabel';
 import PropertyMap from '../components/PropertyMap';
 import VehiclePlanStays from '../components/VehiclePlanStays';
 import { useFeatureFlags } from '../contexts/FeatureFlagsContext';
+import { AddToTripButton } from '../components/trips/AddToTripSheet';
 
 type VehicleDetailsRouteProp = RouteProp<RootStackParamList, 'VehicleDetails'>;
 
@@ -647,6 +648,15 @@ const VehicleDetailsScreen: React.FC = () => {
               ) : null}
             </View>
           </View>
+
+          {featureFlags.group_payment && (vehicle as any).with_driver === true && !isOwner ? (
+            <AddToTripButton
+              target={{ vehicleId: vehicle.id, title: (vehicle as any).title || `${vehicle.brand || ''} ${vehicle.model || ''}`.trim() || 'Voiture' }}
+              label="Ajouter à un voyage de groupe"
+              style={{ marginHorizontal: 16, marginTop: 14, borderWidth: 1, borderColor: '#2E7D32', borderRadius: 14, paddingVertical: 13, alignItems: 'center', backgroundColor: 'rgba(46,125,50,0.06)' }}
+              textStyle={{ fontSize: 15, fontWeight: '700', color: '#2E7D32' }}
+            />
+          ) : null}
 
           {/* Le Plan : logements de la ville, la voiture sera ajoutée à la réservation */}
           {featureFlags.group_payment && (vehicle as any).with_driver === true && !isOwner ? (

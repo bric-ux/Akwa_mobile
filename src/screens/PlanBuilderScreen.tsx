@@ -17,6 +17,8 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
+import { AddToTripButton } from '../components/trips/AddToTripSheet';
+import { addTripItem } from '../services/trips';
 import { useAuth } from '../services/AuthContext';
 import DateGuestsSelector from '../components/DateGuestsSelector';
 import DestinationSearchModal, { type DestinationSuggestion } from '../components/DestinationSearchModal';
@@ -174,6 +176,25 @@ export default function PlanBuilderScreen() {
       return;
     }
     navigation.navigate('PropertyDetails', params);
+  };
+
+  // Recherche lancée depuis un voyage de groupe : le Plan choisi y est proposé.
+  const tripId: string | undefined = pre.tripId;
+  const [proposing, setProposing] = useState(false);
+  const proposeToTrip = async () => {
+    if (!tripId || !selected) return;
+    setProposing(true);
+    try {
+      const added = await addTripItem(tripId, selected.stay.id, selected.car?.id ?? null);
+      Alert.alert(added ? 'Proposé au groupe' : 'Déjà dans la sélection', added ? 'Le groupe peut voter. Continuez à chercher ou revenez au voyage.' : undefined, [
+        { text: 'Continuer', style: 'cancel' },
+        { text: 'Voir le voyage', onPress: () => navigation.navigate('Trip', { id: tripId, tab: 'selection' }) },
+      ]);
+    } catch {
+      Alert.alert('Ajout impossible', "Ce voyage n'accepte plus de propositions.");
+    } finally {
+      setProposing(false);
+    }
   };
 
   // « Au groupe » : le Plan reçoit un code à 4 chiffres et sa propre page.
@@ -354,7 +375,7 @@ export default function PlanBuilderScreen() {
                 {plans.length} Plan{plans.length > 1 ? 's' : ''} pour vous à {cityName}
               </Text>
               <Text style={styles.small}>Prix réels, frais compris.</Text>
-              <TouchableOpacity
+              {!tripId && <TouchableOpacity
                 style={styles.groupLink}
                 onPress={() =>
                   navigation.navigate('Trips', {
@@ -372,7 +393,7 @@ export default function PlanBuilderScreen() {
               >
                 <Ionicons name="people" size={18} color="#fff" />
                 <Text style={styles.groupLinkText}>Organiser ce voyage à plusieurs</Text>
-              </TouchableOpacity>
+              </TouchableOpacity>}
               {overBudget > 0 && (
                 <View style={styles.warn}>
                   <Text style={styles.warnText}>
@@ -507,6 +528,21 @@ export default function PlanBuilderScreen() {
               </Text>
             </View>
           </View>
+          {tripId ? (
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+              <TouchableOpacity onPress={() => navigation.navigate('Trip', { id: tripId, tab: 'selection' })} style={styles.barBtn}>
+                <Text style={styles.barBtnText}>Retour au voyage</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={proposeToTrip}
+                disabled={proposing}
+                style={[styles.barBtn, { backgroundColor: GREEN, borderColor: GREEN, flex: 1.3 }, proposing && { opacity: 0.6 }]}
+              >
+                {proposing ? <ActivityIndicator color="#fff" /> : <Text style={[styles.barBtnText, { color: '#fff' }]}>🌴 Proposer au groupe</Text>}
+              </TouchableOpacity>
+            </View>
+          ) : (
+          <>
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
             <TouchableOpacity onPress={shareToGroup} disabled={sharing} style={[styles.barBtn, { borderColor: '#25D366' }, sharing && { opacity: 0.6 }]}>
               <Text style={[styles.barBtnText, { color: '#128C7E' }]}>Au groupe</Text>
@@ -522,6 +558,14 @@ export default function PlanBuilderScreen() {
               <Text style={[styles.barBtnText, { color: '#fff' }]}>On partage à {n}</Text>
             </TouchableOpacity>
           </View>
+          <AddToTripButton
+            target={{ propertyId: selected.stay.id, vehicleId: selected.car?.id ?? null, title: `${selected.stay.title}${selected.car ? ` + ${selected.car.title}` : ''}` }}
+            label="Ajouter à un voyage de groupe"
+            style={{ alignSelf: 'center', marginTop: 8, padding: 4 }}
+            textStyle={{ fontSize: 13, fontWeight: '700', color: '#475569', textDecorationLine: 'underline' }}
+          />
+          </>
+          )}
         </View>
       )}
 

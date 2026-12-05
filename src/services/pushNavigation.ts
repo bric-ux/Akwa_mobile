@@ -34,6 +34,12 @@ export function navigateFromPushData(
 
   const type = data.type || 'general';
 
+  // Voyage de groupe : message, paiement d'une part, réservation (edge function trip-notify).
+  if (type === 'trip' && data.tripId) {
+    navigationRef.navigate('Trip', { id: data.tripId });
+    return true;
+  }
+
   if (type === PUSH_TYPE_MESSAGE && data.conversationId) {
     navigationRef.navigate('Messaging', {
       conversationId: data.conversationId,

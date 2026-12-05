@@ -66,6 +66,8 @@ interface BookingModalProps {
   initialGroupShares?: number | null;
   /** Plan partagé par code : la cagnotte créée y est rattachée. */
   planShareCode?: string | null;
+  /** Voyage de groupe : une part par membre (liée à son compte), cagnotte rattachée au voyage. */
+  trip?: { id: string; members: { user_id: string; first_name: string }[] } | null;
 }
 
 const BookingModal: React.FC<BookingModalProps> = ({ 
@@ -81,6 +83,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
   initialPlanVehicleId,
   initialGroupShares,
   planShareCode,
+  trip,
 }) => {
   const { user } = useAuth();
   const { t, language } = useLanguage();
@@ -716,6 +719,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
             bookingType: planVehicle ? 'plan' : 'property',
             vehicle: planVehicle ? { ...planVehicle.quote.bookingInsert, totalPrice: planVehicle.quote.totalPrice } : undefined,
             planShareCode,
+            tripId: trip?.id ?? null,
           },
         );
         setOpeningStripe(false);
@@ -1421,7 +1425,14 @@ const BookingModal: React.FC<BookingModalProps> = ({
     setPayTogether(true);
     setPaymentPlan('full');
     setSelectedPaymentMethod('wave');
-    setGroupShares(equalShares(groupTotal, Math.min(initialGroupShares, 10)));
+    const members = trip?.members.slice(0, 10) ?? [];
+    setGroupShares(
+      equalShares(
+        groupTotal,
+        Math.min(initialGroupShares, 10),
+        members.map((m, i) => ({ label: i === 0 ? 'Moi' : m.first_name, amount: 0, member_id: i === 0 ? undefined : m.user_id })),
+      ),
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, initialGroupShares, planLoading, planVehicle, planOptions, canPayTogether, groupTotal]);
 

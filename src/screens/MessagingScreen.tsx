@@ -29,6 +29,7 @@ import BottomNavigationBar from '../components/BottomNavigationBar';
 import GuestModePlaceholder from '../components/GuestModePlaceholder';
 import { akwaHomeLogo } from '../utils/brandLogo';
 import { useTabNotificationBadges } from '../contexts/TabNotificationBadgesContext';
+import { listMyTrips } from '../services/trips';
 import {
   AKWAHOME_SUPPORT_READONLY,
   AKWAHOME_SUPPORT_SUBTITLE,
@@ -40,6 +41,14 @@ const { height: screenHeight } = Dimensions.get('window');
 
 const MessagingScreen: React.FC = () => {
   const navigation = useNavigation();
+  const [tripsUnread, setTripsUnread] = useState(0);
+  useFocusEffect(
+    useCallback(() => {
+      listMyTrips()
+        .then((l) => setTripsUnread(l.reduce((n, t) => n + (t.unread || 0), 0)))
+        .catch(() => {});
+    }, []),
+  );
   const route = useRoute();
   const { t } = useLanguage();
   const { user } = useAuth();
@@ -485,8 +494,17 @@ const MessagingScreen: React.FC = () => {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.tripsTitle}>Voyages de groupe</Text>
-          <Text style={styles.tripsSub} numberOfLines={1}>Invitez vos amis, choisissez ensemble, chacun paie sa part</Text>
+          <Text style={styles.tripsSub} numberOfLines={1}>
+            {tripsUnread > 0
+              ? `${tripsUnread} nouveau${tripsUnread > 1 ? 'x' : ''} message${tripsUnread > 1 ? 's' : ''}`
+              : 'Invitez vos amis, choisissez ensemble, chacun paie sa part'}
+          </Text>
         </View>
+        {tripsUnread > 0 ? (
+          <View style={styles.tripsBadge}>
+            <Text style={styles.tripsBadgeText}>{tripsUnread}</Text>
+          </View>
+        ) : null}
         <Ionicons name="chevron-forward" size={18} color="#94a3b8" />
       </TouchableOpacity>
 
@@ -680,6 +698,8 @@ const styles = StyleSheet.create({
   tripsIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#2E7D32', alignItems: 'center', justifyContent: 'center' },
   tripsTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a' },
   tripsSub: { fontSize: 13, color: '#475569', marginTop: 1 },
+  tripsBadge: { minWidth: 22, height: 22, borderRadius: 11, backgroundColor: '#2E7D32', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  tripsBadgeText: { color: '#fff', fontSize: 12, fontWeight: '800' },
   container: {
     flex: 1,
     backgroundColor: '#f8f9fa',

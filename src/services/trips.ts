@@ -34,6 +34,9 @@ export type Trip = {
   guests: number | null;
   budget: number | null;
   status: string;
+  chosen_property_id: string | null;
+  chosen_vehicle_id: string | null;
+  group_payment_id: string | null;
 };
 
 export type TripInvite = {
@@ -102,7 +105,9 @@ export async function listMyTrips(): Promise<TripSummary[]> {
 export async function getTrip(id: string): Promise<Trip | null> {
   const { data } = await db
     .from("trips")
-    .select("id, code, name, organizer_id, location_id, place_name, check_in, check_out, guests, budget, status")
+    .select(
+      "id, code, name, organizer_id, location_id, place_name, check_in, check_out, guests, budget, status, chosen_property_id, chosen_vehicle_id, group_payment_id",
+    )
     .eq("id", id)
     .maybeSingle();
   return (data as Trip) ?? null;
@@ -137,14 +142,19 @@ export async function markTripRead(tripId: string, userId: string) {
   await db.from("trip_members").update({ last_read_at: new Date().toISOString() }).eq("trip_id", tripId).eq("user_id", userId);
 }
 
-/** Nouveaux messages en direct (et rafraîchissement des membres quand quelqu'un rejoint). */
-export function subscribeTrip(tripId: string, onMessage: (m: TripMessage) => void) {
+/** Nouveaux messages en direct ; onItems quand la sélection change (ajout / retrait). */
+export function subscribeTrip(tripId: string, onMessage: (m: TripMessage) => void, onItems?: () => void) {
   const channel = supabase
     .channel(`trip:${tripId}`)
     .on(
       "postgres_changes" as never,
       { event: "INSERT", schema: "public", table: "trip_messages", filter: `trip_id=eq.${tripId}` },
       (payload: { new: TripMessage }) => onMessage(payload.new),
+    )
+    .on(
+      "postgres_changes" as never,
+      { event: "*", schema: "public", table: "trip_items", filter: `trip_id=eq.${tripId}` },
+      () => onItems?.(),
     )
     .subscribe();
   return () => {
@@ -162,4 +172,155 @@ const fmt = (s: string) => new Date(`${s}T12:00:00`).toLocaleDateString("fr-FR",
 export function tripDates(t: { check_in: string | null; check_out: string | null }) {
   if (!t.check_in || !t.check_out) return "Dates à choisir";
   return `${fmt(t.check_in)} → ${fmt(t.check_out)}`;
+}
+
+// ———————————————————————————————————————— sélection (étape 2)
+
+export type TripItem = {
+  id: string;
+  kind: "property" | "vehicle";
+  property_id: string | null;
+  vehicle_id: string | null;
+  added_by: string | null;
+  added_by_name: string;
+  created_at: string;
+  votes: number;
+  my_vote: boolean;
+  voters: string | null;
+  title: string;
+  photo: string | null;
+  subtitle: string | null;
+  capacity: number | null;
+  unit_price: number | null;
+  with_driver: boolean;
+};
+
+async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
+  const { data, error } = await db.rpc(fn, args);
+  if (error) throw error;
+  return data as T;
+}
+
+export const listTripItems = (tripId: string) => rpc<TripItem[]>("list_trip_items", { p_trip: tripId }).then((d) => d ?? []);
+export const addTripItem = (tripId: string, propertyId: string | null, vehicleId: string | null) =>
+  rpc<number>("add_trip_item", { p_trip: tripId, p_property: propertyId, p_vehicle: vehicleId });
+export const addTripFavorites = (tripId: string) => rpc<number>("add_trip_favorites", { p_trip: tripId });
+export const removeTripItem = (itemId: string) => rpc<void>("remove_trip_item", { p_item: itemId });
+export const voteTripItem = (itemId: string, on: boolean) => rpc<void>("vote_trip_item", { p_item: itemId, p_on: on });
+
+// ———————————————————————————————————————— choix + cagnotte (étape 3)
+
+export const chooseTrip = (tripId: string, propertyId: string | null, vehicleId: string | null) =>
+  rpc<void>("choose_trip", { p_trip: tripId, p_property: propertyId, p_vehicle: vehicleId });
+export const nudgeTrip = (tripId: string) => rpc<void>("trip_nudge", { p_trip: tripId });
+export const setTripMuted = (tripId: string, muted: boolean) => rpc<void>("set_trip_muted", { p_trip: tripId, p_muted: muted });
+export const leaveTrip = (tripId: string) => rpc<void>("leave_trip", { p_trip: tripId });
+
+export type TripPotShare = {
+  id: string;
+  label: string;
+  name: string;
+  amount: number;
+  status: "pending" | "paid";
+  is_organizer: boolean;
+  mine: boolean;
+  member: boolean;
+  paid_by: string;
+  paid_at: string | null;
+};
+export type TripPot = {
+  code: string;
+  status: string;
+  status_reason: string | null;
+  deadline: string;
+  total: number;
+  paid: number;
+  booking_type: string;
+  shares: TripPotShare[];
+};
+export const getTripPot = (tripId: string) => rpc<TripPot | null>("get_trip_pot", { p_trip: tripId });
+
+/** Lien de paiement de ma part (ou du reste, pour l'organisateur). */
+export async function payTripShare(opts: { code: string; shareId?: string; remaining?: boolean; method: "wave" | "card" }) {
+  const { data, error } = await supabase.functions.invoke("group-payment", {
+    body: { action: "pay", code: opts.code, share_id: opts.shareId, remaining: opts.remaining === true, method: opts.method },
+  });
+  if (error) {
+    let msg = "Paiement indisponible, réessayez.";
+    try {
+      const ctx = (error as { context?: Response }).context;
+      msg = (ctx ? (await ctx.json())?.error : null) || msg;
+    } catch {
+      /* message par défaut */
+    }
+    throw new Error(msg);
+  }
+  const url = (data as { url?: string })?.url;
+  if (!url) throw new Error((data as { error?: string })?.error || "Paiement indisponible, réessayez.");
+  return url;
+}
+
+export async function cancelTripPot(code: string) {
+  const { error } = await supabase.functions.invoke("group-payment", { body: { action: "cancel", code } });
+  if (error) throw error;
+}
+
+// ———————————————————————————————————————— séjour réservé (étape 4)
+
+export type TripStay = {
+  group_status: string;
+  check_in: string;
+  check_out: string;
+  guests: number;
+  total: number;
+  property: {
+    id: string;
+    title: string;
+    location_label: string | null;
+    check_in_time: string | null;
+    photo: string | null;
+    booking_status: string | null;
+    address: string | null;
+    latitude: number | null;
+    longitude: number | null;
+    host_name: string;
+  } | null;
+  vehicle: {
+    id: string;
+    title: string;
+    photo: string | null;
+    booking_status: string | null;
+    start_datetime: string | null;
+    end_datetime: string | null;
+    pickup_location: string | null;
+  } | null;
+  organizer_booking_id: string | null;
+  organizer_vehicle_booking_id: string | null;
+};
+export const getTripStay = (tripId: string) => rpc<TripStay | null>("get_trip_stay", { p_trip: tripId });
+
+/** « J-12 », « Demain », « Aujourd'hui », ou null une fois passé. */
+export function countdown(checkIn: string) {
+  const d = Math.round((Date.parse(`${checkIn}T00:00:00Z`) - Date.parse(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`)) / 86400000);
+  if (d < 0) return null;
+  if (d === 0) return "C'est aujourd'hui !";
+  if (d === 1) return "C'est demain !";
+  return `J-${d}`;
+}
+
+export const tripFcfa = (n: number) => `${Math.round(n).toLocaleString("fr-FR")} FCFA`;
+
+/** Mon réglage de sourdine pour ce voyage. */
+export async function getTripMuted(tripId: string, userId: string) {
+  const { data } = await db.from("trip_members").select("muted").eq("trip_id", tripId).eq("user_id", userId).maybeSingle();
+  return !!(data as { muted?: boolean } | null)?.muted;
+}
+
+/** Modifier les critères du voyage (organisateur). */
+export async function updateTrip(
+  tripId: string,
+  patch: { name?: string; check_in?: string | null; check_out?: string | null; guests?: number | null; budget?: number | null },
+) {
+  const { error } = await db.from("trips").update(patch).eq("id", tripId);
+  if (error) throw error;
 }

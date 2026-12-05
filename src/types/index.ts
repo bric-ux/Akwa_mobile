@@ -288,9 +288,12 @@ export type RootStackParamList = {
     planShares?: number;
     /** Plan partagé (code à 4 chiffres) d'où vient la réservation */
     planShareCode?: string;
+    trip?: { id: string; members: { user_id: string; first_name: string }[] };
   };
   PlanBuilder:
     | {
+        /** Recherche lancée depuis un voyage de groupe : les Plans y sont proposés. */
+        tripId?: string;
         cityId?: string;
         placeName?: string;
         checkIn?: string;
@@ -306,7 +309,7 @@ export type RootStackParamList = {
         prefill?: { cityId?: string; placeName?: string; checkIn?: string; checkOut?: string; guests?: number; budget?: number };
       }
     | undefined;
-  Trip: { id: string; invite?: boolean };
+  Trip: { id: string; invite?: boolean; tab?: 'chat' | 'selection' | 'sejour' };
   Booking: { propertyId: string };
   MonthlyRentalListingDetail: { listingId: string }; // Détail annonce en bail longue durée (voyageur)
   MonthlyRentalApply: { listingId: string; listingTitle: string };
