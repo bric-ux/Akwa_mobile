@@ -9,7 +9,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Property, Vehicle, MonthlyRentalListing } from '../types';
@@ -45,6 +45,8 @@ const FavoritesScreen: React.FC = () => {
   const [activeTab, setActiveTab] = useState<FavTab>('properties');
 
   const isVehicleFavoritesTab = route.name === 'VehicleFavoritesTab';
+  // Marge du haut appliquée à la main (comme la messagerie) : le SafeAreaView natif ne la donnait pas toujours dans l'onglet.
+  const insets = useSafeAreaInsets();
   const loading = propertiesLoading || vehiclesLoading || hotelsLoading || monthlyLoading;
 
   const loadFavorites = async () => {
@@ -109,12 +111,12 @@ const FavoritesScreen: React.FC = () => {
 
   if (loading && favorites.length + vehicleFavorites.length + hotelFavorites.length + monthlyFavorites.length === 0) {
     return (
-      <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+      <View style={[styles.container, { paddingTop: insets.top }]}>
         <View style={styles.centerContainer}>
           <Text style={styles.loadingText}>{t('favorites.loading')}</Text>
         </View>
         {!isInTabNavigator && <BottomNavigationBar activeScreen="favoris" />}
-      </SafeAreaView>
+      </View>
     );
   }
 
@@ -123,7 +125,7 @@ const FavoritesScreen: React.FC = () => {
 
   if (totalCount === 0) {
     return (
-      <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+      <View style={[styles.container, { paddingTop: insets.top }]}>
         <View style={styles.centerContainer}>
           <Ionicons name="heart-outline" size={80} color="#ccc" />
           <Text style={styles.emptyTitle}>{t('favorites.noFavorites')}</Text>
@@ -132,7 +134,7 @@ const FavoritesScreen: React.FC = () => {
           </Text>
         </View>
         {!isInTabNavigator && <BottomNavigationBar activeScreen="favoris" />}
-      </SafeAreaView>
+      </View>
     );
   }
 
@@ -148,7 +150,7 @@ const FavoritesScreen: React.FC = () => {
     : tabs.filter((tab) => tab.count > 0 || tab.key === activeTab);
 
   return (
-    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+    <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>{t('favorites.title')}</Text>
         <Text style={styles.headerSubtitle}>
@@ -231,7 +233,7 @@ const FavoritesScreen: React.FC = () => {
       )}
 
       {!isInTabNavigator && <BottomNavigationBar activeScreen="favoris" />}
-    </SafeAreaView>
+    </View>
   );
 };
 
@@ -285,7 +287,8 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   tabsScroll: {
-    maxHeight: 48,
+    flexGrow: 0,
+    flexShrink: 0,
     backgroundColor: '#fff',
     borderBottomWidth: 1,
     borderBottomColor: '#e9ecef',
