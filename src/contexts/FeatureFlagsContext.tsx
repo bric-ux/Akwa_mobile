@@ -205,7 +205,7 @@ export function FeatureFlagsProvider({ children }: { children: ReactNode }) {
       },
       group_payment: {
         label: 'Payer à plusieurs',
-        description: 'Cagnotte Wave entre amis pour réserver un logement.',
+        description: 'Cagnotte entre amis (Wave ou carte) pour réserver un logement ou un véhicule.',
       },
     };
     const meta = defaults[key];
