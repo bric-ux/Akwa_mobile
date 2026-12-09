@@ -37,7 +37,8 @@ export default function GroupSharesEditor({ total, shares, onChange, method, onM
         <Text style={styles.introText}>
           Vous payez votre part maintenant, puis vous partagez un lien à vos amis. Chacun paie sa part par Wave ou par
           carte, sans créer de compte. Quand tout est payé (sous 24 h), la demande part chez {who}. Si la cagnotte
-          n'est pas complète ou si {who} refuse, chacun est remboursé.
+          n'est pas complète ou si {who} refuse, chacun est remboursé. Les dates ne sont bloquées que 10 minutes
+          tant que votre part n'est pas payée.
         </Text>
       </View>
 

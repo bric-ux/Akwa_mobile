@@ -431,6 +431,23 @@ export const useVehicleBookings = () => {
         return { success: true, booking: null, quote: { bookingInsert: { ...bookingInsert }, totalPrice } };
       }
 
+      // Paiement en ligne (cagnotte, Wave, carte) : la location n'est créée qu'après paiement, par le
+      // serveur. Le permis est donc enregistré dès maintenant sur le compte, comme sur le site
+      // (sinon le propriétaire ne le voit pas). Les autres cas l'enregistrent après création (plus bas).
+      if (
+        bookingData.licenseDocumentUrl &&
+        authUser &&
+        (bookingData.group || bookingData.paymentMethod === 'wave' || bookingData.paymentMethod === 'card')
+      ) {
+        const { error: licenseError } = await supabase.from('license_documents').insert({
+          user_id: authUser.id,
+          vehicle_booking_id: null,
+          document_url: bookingData.licenseDocumentUrl,
+          document_type: 'driving_license',
+        });
+        if (licenseError) console.error('Erreur sauvegarde document permis:', licenseError);
+      }
+
       if (bookingData.group) {
         // Parts recalculées si le total a bougé entre l'affichage et la validation.
         const g = bookingData.group;
