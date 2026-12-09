@@ -15,6 +15,7 @@ import CitySearchInputModal from '../../components/CitySearchInputModal';
 import IdentityVerificationAlert from '../../components/IdentityVerificationAlert';
 import { PROPERTY_TYPES } from '../../constants/hostListingForm';
 import type { Amenity } from '../../types';
+import { HostNetPriceHint } from '../../components/HostNetPriceHint';
 
 const teddyAsset = require('../../../assets/teddy.png');
 
@@ -479,6 +480,7 @@ export default function BecomeHostGuidedFlow(props: BecomeHostGuidedFlowProps) {
                   keyboardType="numeric"
                   placeholderTextColor="#999"
                 />
+                <HostNetPriceHint price={formData.price} serviceType="property" unit="par nuit" />
               </View>
               <View style={styles.discountBox}>
                 <TouchableOpacity

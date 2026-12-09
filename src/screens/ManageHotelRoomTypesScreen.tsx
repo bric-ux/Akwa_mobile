@@ -23,6 +23,7 @@ import { supabase } from '../services/supabase';
 import { HOTEL_COLORS } from '../constants/colors';
 import type { RootStackParamList } from '../types';
 import { useLanguage } from '../contexts/LanguageContext';
+import { HostNetPriceHint } from '../components/HostNetPriceHint';
 
 type Route = RouteProp<RootStackParamList, 'ManageHotelRoomTypes'>;
 
@@ -458,6 +459,7 @@ export default function ManageHotelRoomTypesScreen() {
                 value={form.price_per_night}
                 onChangeText={(v) => setForm((f) => ({ ...f, price_per_night: v }))}
               />
+              <HostNetPriceHint price={form.price_per_night} serviceType="hotel" unit="par nuit" />
               <Text style={styles.label}>{t('hotelEstablishment.maxGuests')}</Text>
               <TextInput
                 style={styles.input}

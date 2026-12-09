@@ -19,6 +19,7 @@ import { useVehicles } from '../hooks/useVehicles';
 import { Vehicle } from '../types';
 import { VEHICLE_COLORS } from '../constants/colors';
 import { RootStackParamList } from '../types';
+import { HostNetPriceHint } from '../components/HostNetPriceHint';
 
 type VehiclePricingRouteProp = RouteProp<RootStackParamList, 'VehiclePricing'>;
 
@@ -152,6 +153,7 @@ const VehiclePricingScreen: React.FC = () => {
               keyboardType="numeric"
               placeholderTextColor="#999"
             />
+            <HostNetPriceHint price={pricePerDay} serviceType="vehicle" unit="par jour" />
           </View>
         </View>
 
@@ -171,6 +173,7 @@ const VehiclePricingScreen: React.FC = () => {
               keyboardType="numeric"
               placeholderTextColor="#999"
             />
+            <HostNetPriceHint price={pricePerWeek} serviceType="vehicle" unit="par semaine" />
             <Text style={styles.hint}>
               Laissez vide si vous ne souhaitez pas proposer de tarif hebdomadaire
             </Text>
@@ -193,6 +196,7 @@ const VehiclePricingScreen: React.FC = () => {
               keyboardType="numeric"
               placeholderTextColor="#999"
             />
+            <HostNetPriceHint price={pricePerMonth} serviceType="vehicle" unit="par mois" />
             <Text style={styles.hint}>
               Laissez vide si vous ne souhaitez pas proposer de tarif mensuel
             </Text>
@@ -215,6 +219,7 @@ const VehiclePricingScreen: React.FC = () => {
               keyboardType="numeric"
               placeholderTextColor="#999"
             />
+            <HostNetPriceHint price={pricePerHour} serviceType="vehicle" unit="par heure" />
             <Text style={styles.hint}>
               Laissez vide si vous ne proposez pas de location à l'heure
             </Text>
