@@ -8,13 +8,11 @@ type Facts = NonNullable<ReturnType<typeof useListingFacts>>;
 const fcfa = (n: number, lang: 'fr' | 'en') => `${Math.round(n).toLocaleString(lang === 'en' ? 'en-US' : 'fr-FR')} FCFA`;
 
 /**
- * « En bref » (public visé, prix par personne, atouts) et logements de la même résidence.
+ * « En bref » (public visé, atouts) et logements de la même résidence.
  * Même contenu que la fiche du site (website/src/components/ListingBrief.tsx).
  */
 export default function ListingBrief({
   facts,
-  maxGuests,
-  price,
   lang,
   onOpenListing,
 }: {
@@ -28,13 +26,6 @@ export default function ListingBrief({
   const [showAll, setShowAll] = useState(false);
   const rows: [string, string][] = [];
   if (facts.ideal) rows.push([en ? 'Ideal for' : 'Idéal pour', facts.ideal]);
-  if (facts.perPerson && maxGuests && price)
-    rows.push([
-      en ? 'Per person' : 'Par personne',
-      en
-        ? `About ${fcfa(facts.perPerson, lang)} per night (${fcfa(price, lang)} for ${maxGuests})`
-        : `Environ ${fcfa(facts.perPerson, lang)} la nuit (${fcfa(price, lang)} pour ${maxGuests})`,
-    ]);
   if (facts.features.length)
     rows.push([
       en ? 'Highlights' : 'Atouts',
