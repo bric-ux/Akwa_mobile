@@ -379,6 +379,7 @@ export type RootStackParamList = {
   AdminWaveTest: undefined;
   AdminMonthlyRental: undefined;
   AdminHotels: undefined;
+  AdminMediaLibrary: undefined;
   AdminFeatureFlags: undefined;
   AdminConversations: { conversationId?: string; tab?: 'all' | 'flagged' } | undefined;
   AdminReports: { reportId?: string } | undefined;
