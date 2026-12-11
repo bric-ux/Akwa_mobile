@@ -122,6 +122,7 @@ import AdminCommissionPaymentTestScreen from '../screens/AdminCommissionPaymentT
 import AdminWaveTestScreen from '../screens/AdminWaveTestScreen';
 import AdminMonthlyRentalScreen from '../screens/AdminMonthlyRentalScreen';
 import AdminHotelsScreen from '../screens/AdminHotelsScreen';
+import AdminMediaLibraryScreen from '../screens/AdminMediaLibraryScreen';
 import AdminFeatureFlagsScreen from '../screens/AdminFeatureFlagsScreen';
 import AdminConversationsScreen from '../screens/AdminConversationsScreen';
 import AdminReportsScreen from '../screens/AdminReportsScreen';
@@ -1331,6 +1332,14 @@ const AppNavigator = () => {
               component={AdminHotelsScreen}
               options={{
                 title: 'Modération hôtels',
+                headerShown: false,
+              }}
+            />
+            <Stack.Screen
+              name="AdminMediaLibrary"
+              component={AdminMediaLibraryScreen}
+              options={{
+                title: 'Médiathèque',
                 headerShown: false,
               }}
             />

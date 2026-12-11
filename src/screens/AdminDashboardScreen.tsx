@@ -30,6 +30,7 @@ const SEMI_ADMIN_ROUTES = new Set([
   'AdminHotels',
   'AdminMonthlyRental',
   'AddListingChoice',
+  'AdminMediaLibrary',
 ]);
 
 type ActionItem = {
@@ -67,6 +68,7 @@ const AdminDashboardScreen: React.FC = () => {
   const [testEmail, setTestEmail] = useState('');
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({
     create: false,
+    media: false,
     residences: true,
     vehicles: true,
     hotels: true,
@@ -239,6 +241,23 @@ const AdminDashboardScreen: React.FC = () => {
           icon: 'add-circle-outline',
           route: 'AddListingChoice',
           onPress: () => navigation.navigate('AddListingChoice'),
+        },
+      ],
+    },
+    {
+      id: 'media',
+      title: 'Contenu réseaux sociaux',
+      subtitle: 'Photos et vidéos des annonces',
+      icon: 'images-outline',
+      accent: '#7c3aed',
+      accentSoft: '#f5f3ff',
+      items: [
+        {
+          title: 'Médiathèque',
+          description: 'Résidences, véhicules, hôtels, bail longue durée : enregistrer dans la galerie',
+          icon: 'download-outline',
+          route: 'AdminMediaLibrary',
+          onPress: () => navigation.navigate('AdminMediaLibrary'),
         },
       ],
     },
