@@ -27,6 +27,7 @@ import { log, logError, logWarn } from '../utils/logger';
 import { getPricesForDateBatch } from '../utils/priceCalculator';
 import { resolveLocationIdsForSearchTerm } from '../lib/resolveSearchLocations';
 import { sortByPlaceMatch } from '../lib/placeMatchRank';
+import { fetchUnavailablePropertyIds } from '../services/availability';
 
 const SEARCH_LIST_TTL_MS = 2 * 60 * 1000;
 const searchListCache = new Map<string, { at: number; data: Property[] }>();
@@ -1078,7 +1079,7 @@ export const useProperties = (options?: UsePropertiesOptions) => {
       
       filteredData = propertiesWithDistance;
 
-      // Filtrer par disponibilité si des dates sont spécifiées (2 requêtes batch au lieu de 2N)
+      // Filtrer par disponibilité si des dates sont spécifiées (un appel SQL pour toute la liste)
       if (filters?.checkIn && filters?.checkOut && filteredData.length > 0) {
         if (__DEV__) console.log(`📅 Filtrage par disponibilité: ${filters.checkIn} - ${filters.checkOut}`);
         
@@ -1103,72 +1104,21 @@ export const useProperties = (options?: UsePropertiesOptions) => {
         
         if (__DEV__) console.log(`📅 Dates normalisées: ${normalizedCheckIn} - ${normalizedCheckOut}`);
         
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-        
-        const ids = filteredData.map((p) => p.id);
-        const chunkSize = 120;
-        type UnavailRange = { start_date: string; end_date: string };
-        const rangesByProperty = new Map<string, UnavailRange[]>();
-        let bookingsBatchOk = true;
-
-        const pushRanges = (propertyId: string, ranges: UnavailRange[]) => {
-          if (ranges.length === 0) return;
-          const existing = rangesByProperty.get(propertyId) || [];
-          existing.push(...ranges);
-          rangesByProperty.set(propertyId, existing);
-        };
-
+        // Via la fonction SQL publique : la table bookings est illisible pour un visiteur (RLS),
+        // une lecture directe renverrait une liste vide et tout paraîtrait disponible.
+        let unavailableIds: Set<string> | null = null;
         try {
-          for (let i = 0; i < ids.length; i += chunkSize) {
-            const chunk = ids.slice(i, i + chunkSize);
-
-            const [{ data: bookingsChunk, error: bookingsError }, { data: blockedChunk, error: blockedError }] =
-              await Promise.all([
-                supabase
-                  .from('bookings')
-                  .select('property_id, check_in_date, check_out_date')
-                  .in('property_id', chunk)
-                  .eq('status', 'confirmed')
-                  .gte('check_out_date', todayStr),
-                supabase
-                  .from('blocked_dates')
-                  .select('property_id, start_date, end_date')
-                  .in('property_id', chunk),
-              ]);
-
-            if (bookingsError) {
-              logError('❌ Batch réservations (disponibilité recherche):', bookingsError);
-              bookingsBatchOk = false;
-            } else {
-              (bookingsChunk || []).forEach((b: { property_id: string; check_in_date: string; check_out_date: string }) => {
-                pushRanges(b.property_id, [{ start_date: b.check_in_date, end_date: b.check_out_date }]);
-              });
-            }
-
-            if (blockedError) {
-              logError('❌ Batch blocked_dates (disponibilité recherche):', blockedError);
-            } else {
-              (blockedChunk || []).forEach((bd: { property_id: string; start_date: string; end_date: string }) => {
-                pushRanges(bd.property_id, [{ start_date: bd.start_date, end_date: bd.end_date }]);
-              });
-            }
-          }
-        } catch (batchErr) {
-          logError('❌ Erreur batch disponibilité, on conserve toutes les propriétés:', batchErr);
-          bookingsBatchOk = false;
+          unavailableIds = await fetchUnavailablePropertyIds(
+            filteredData.map((p) => p.id),
+            normalizedCheckIn,
+            normalizedCheckOut,
+          );
+        } catch (availabilityErr) {
+          logError('❌ Erreur vérification disponibilité, on conserve toutes les propriétés:', availabilityErr);
         }
 
-        const availableProperties = bookingsBatchOk
-          ? filteredData.filter((property) => {
-              const unavailableDates = rangesByProperty.get(property.id) || [];
-              return !unavailableDates.some(({ start_date, end_date }) => {
-                const normalizedStart = normalizeDate(start_date);
-                const normalizedEnd = normalizeDate(end_date);
-                return normalizedCheckIn < normalizedEnd && normalizedCheckOut > normalizedStart;
-              });
-            })
+        const availableProperties = unavailableIds
+          ? filteredData.filter((property) => !unavailableIds!.has(property.id))
           : [...filteredData];
         
         if (__DEV__) {

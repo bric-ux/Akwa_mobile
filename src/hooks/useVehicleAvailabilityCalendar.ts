@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../services/supabase';
+import { fetchVehicleBusyRanges } from '../services/availability';
 
 interface UnavailableDate {
   start_date: string;
@@ -177,6 +178,21 @@ export const useVehicleAvailabilityCalendar = (vehicleId: string) => {
           endExclusive: false,
         });
         console.log(`📅 [useVehicleAvailabilityCalendar] Ajout date bloquée: ${blockedStart} - ${blockedEnd}`);
+      });
+      
+      // Plages publiques (fonction SQL SECURITY DEFINER) : seules visibles pour un visiteur
+      // ou un utilisateur qui n'est ni le locataire ni le propriétaire, la table
+      // vehicle_bookings étant protégée par RLS. On ajoute celles qui manquent.
+      const publicRanges = await fetchVehicleBusyRanges(vehicleId);
+      (publicRanges || []).forEach((range) => {
+        const key = `${range.start_date}-${range.end_date}`;
+        if (unavailableMap.has(key)) return;
+        unavailableMap.set(key, {
+          start_date: range.start_date,
+          end_date: range.end_date,
+          reason: range.reason,
+          endExclusive: range.kind === 'booking',
+        });
       });
       
       // Convertir le Map en array
