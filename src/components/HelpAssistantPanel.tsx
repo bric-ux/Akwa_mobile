@@ -29,7 +29,7 @@ const INTRO_MESSAGE =
   "Bonjour ! Je suis l'assistant AkwaHome. Posez votre question (en quelques mots) ou choisissez un thème ci-dessous. Si je n'ai pas la réponse, vous pourrez envoyer votre message à l'équipe par e-mail.";
 
 const ESCALATION_HINT =
-  "Je n'ai pas encore de réponse précise à cela. Un membre de l'équipe AkwaHome pourra vous répondre par e-mail. Utilisez le bouton « Envoyer au support » : nous transmettons votre question à support@akwahome.com.";
+  "Je n'ai pas encore de réponse précise à cela. Un membre de l'équipe AkwaHome pourra vous répondre par e-mail. Utilisez le bouton « Envoyer au support » : nous transmettons votre question à accueil@akwahome.com.";
 
 let msgSeq = 0;
 function nextId(prefix: string) {
@@ -128,7 +128,7 @@ const HelpAssistantPanel: React.FC = () => {
       Alert.alert(
         'Envoi impossible',
         e?.message ||
-          "Le message n'a pas pu être envoyé. Réessayez plus tard ou écrivez directement à support@akwahome.com depuis votre boîte mail."
+          "Le message n'a pas pu être envoyé. Réessayez plus tard ou écrivez directement à accueil@akwahome.com depuis votre boîte mail."
       );
     } finally {
       setSending(false);

@@ -424,8 +424,8 @@ const SettingsScreen: React.FC = () => {
           <SettingItem
             icon="mail-outline"
             title={t('settings.supportAkwaHome')}
-            subtitle="support@akwahome.com"
-            onPress={() => Alert.alert(t('settings.support'), 'Écrivez-nous à support@akwahome.com')}
+            subtitle="accueil@akwahome.com"
+            onPress={() => Alert.alert(t('settings.support'), 'Écrivez-nous à accueil@akwahome.com')}
           />
         </View>
 
