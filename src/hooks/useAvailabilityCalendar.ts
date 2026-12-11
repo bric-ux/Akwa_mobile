@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../services/supabase';
+import { fetchPropertyBusyRanges } from '../services/availability';
 
 interface UnavailableDate {
   start_date: string;
@@ -193,7 +194,24 @@ export const useAvailabilityCalendar = (
         unavailableMap.set(key, {
           start_date: blockedStart,
           end_date: blockedEnd,
-          reason: blocked.reason || 'Bloqué manuellement'
+          reason: blocked.reason || 'Bloqué manuellement',
+          // L'hôte choisit le premier et le dernier jour bloqués : fin inclusive.
+          endExclusive: false,
+        });
+      });
+
+      // Plages publiques (fonction SQL SECURITY DEFINER) : seules visibles pour un visiteur
+      // ou un utilisateur qui n'est ni le voyageur ni l'hôte, la table bookings étant
+      // protégée par RLS. On ajoute celles qui ne sont pas déjà présentes.
+      const publicRanges = await fetchPropertyBusyRanges(propertyId);
+      (publicRanges || []).forEach((range) => {
+        const key = `${range.start_date}-${range.end_date}`;
+        if (unavailableMap.has(key)) return;
+        unavailableMap.set(key, {
+          start_date: range.start_date,
+          end_date: range.end_date,
+          reason: range.reason,
+          endExclusive: range.kind === 'booking',
         });
       });
       

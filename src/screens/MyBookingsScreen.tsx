@@ -876,7 +876,7 @@ const MyBookingsScreen: React.FC = () => {
           <Ionicons name="people" size={20} color="#2E7D32" />
           <View style={{ flex: 1 }}>
             <Text style={styles.groupBannerTitle} numberOfLines={1}>
-              Cagnotte en cours · {g.properties?.title || 'Logement'}
+              Cagnotte en cours · {g.properties?.title || g.vehicles?.title || `${g.vehicles?.brand || ''} ${g.vehicles?.model || ''}`.trim() || 'Logement'}
             </Text>
             <Text style={styles.groupBannerText}>
               {g.status === 'collecting' ? 'Suivre les paiements et relancer vos amis' : 'Création de la réservation…'}

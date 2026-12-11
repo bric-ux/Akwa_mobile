@@ -34,6 +34,11 @@ const fcfa = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} FCFA`;
 const fmtDate = (d: string) =>
   new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'long' });
 
+const fmtTime = (d: string) =>
+  new Date(d).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+const fmtWhen = (d: string) =>
+  new Date(d).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+
 function remainingLabel(deadline: string, now: number) {
   const ms = new Date(deadline).getTime() - now;
   if (ms <= 0) return 'terminé';
@@ -78,6 +83,8 @@ export default function GroupPaymentScreen() {
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [payShare, setPayShare] = useState<GroupShare | null>(null);
+  /** Part payée par son titulaire connecté (organisateur ou membre du voyage) : pas de nom ni de numéro à saisir. */
+  const [payOwn, setPayOwn] = useState(false);
   const [payerName, setPayerName] = useState('');
   const [payerPhone, setPayerPhone] = useState('');
   const mounted = useRef(true);
@@ -122,6 +129,8 @@ export default function GroupPaymentScreen() {
 
   const link = groupPaymentLink(code);
   const collecting = group?.status === 'collecting';
+  /** Part de l'organisateur pas encore payée : dates bloquées 10 min, les amis attendent. */
+  const onHold = collecting && !!group?.hold_until;
   const isVehicle = group?.booking_type === 'vehicle';
   const pct = group ? Math.min(100, Math.round((group.paid_total / group.total_price) * 100)) : 0;
   const remaining = group ? Math.max(0, group.total_price - group.paid_total) : 0;
@@ -186,7 +195,25 @@ export default function GroupPaymentScreen() {
   };
 
   const renderStatus = () => {
-    if (!group || group.status === 'collecting') return null;
+    if (!group) return null;
+    if (onHold && group.hold_until) {
+      return (
+        <View style={[styles.banner, styles.bannerWarn]}>
+          <Ionicons name="time-outline" size={22} color="#e65100" />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.bannerTitle}>
+              {group.is_organizer ? `Payez votre part avant ${fmtTime(group.hold_until)}` : `En attente de ${group.organizer_first_name || "l'organisateur"}`}
+            </Text>
+            <Text style={styles.bannerText}>
+              {group.is_organizer
+                ? `Les dates ne sont bloquées que 10 minutes tant que votre part n'est pas payée. Ensuite, vos amis auront jusqu'au ${fmtWhen(group.collect_until ?? group.deadline)} pour payer.`
+                : `Les dates sont bloquées 10 minutes, le temps que ${group.organizer_first_name || "l'organisateur"} paie sa part (avant ${fmtTime(group.hold_until)}). Vous pourrez payer la vôtre juste après.`}
+            </Text>
+          </View>
+        </View>
+      );
+    }
+    if (group.status === 'collecting') return null;
     if (group.status === 'complete' || group.status === 'booking') {
       return (
         <View style={[styles.banner, styles.bannerOk]}>
@@ -306,7 +333,8 @@ export default function GroupPaymentScreen() {
                 <Text style={styles.muted}>
                   {group.shares.filter((s) => s.status === 'paid').length} / {group.shares.length} parts payées
                 </Text>
-                {collecting && <Text style={styles.muted}>Reste {remainingLabel(group.deadline, now)}</Text>}
+                {collecting && !onHold && <Text style={styles.muted}>Reste {remainingLabel(group.deadline, now)}</Text>}
+                {onHold && <Text style={styles.muted}>Dates bloquées encore {remainingLabel(group.deadline, now)}</Text>}
               </View>
             </View>
           </View>
@@ -329,10 +357,20 @@ export default function GroupPaymentScreen() {
                   <Ionicons name="checkmark-circle" size={16} color="#2E7D32" />
                   <Text style={styles.paidText}>Payé</Text>
                 </View>
-              ) : collecting && !group.is_organizer ? (
-                <TouchableOpacity style={styles.waveBtnSmall} disabled={busy} onPress={() => setPayShare(s)}>
+              ) : collecting && s.is_organizer && group.is_organizer ? (
+                <TouchableOpacity style={styles.waveBtnSmall} disabled={busy} onPress={() => { setPayOwn(true); setPayShare(s); }}>
+                  <Text style={styles.waveBtnText}>Payer ma part</Text>
+                </TouchableOpacity>
+              ) : collecting && !group.is_organizer && !onHold && s.mine ? (
+                <TouchableOpacity style={styles.waveBtnSmall} disabled={busy} onPress={() => { setPayOwn(true); setPayShare(s); }}>
+                  <Text style={styles.waveBtnText}>Payer ma part</Text>
+                </TouchableOpacity>
+              ) : collecting && !group.is_organizer && !onHold && !s.member && !s.is_organizer ? (
+                <TouchableOpacity style={styles.waveBtnSmall} disabled={busy} onPress={() => { setPayOwn(false); setPayShare(s); }}>
                   <Text style={styles.waveBtnText}>Payer cette part</Text>
                 </TouchableOpacity>
+              ) : s.member && !s.mine && !s.is_organizer && collecting ? (
+                <Text style={styles.muted}>Part de {s.label || 'un membre'}</Text>
               ) : (
                 <Text style={styles.muted}>En attente</Text>
               )}
@@ -360,7 +398,7 @@ export default function GroupPaymentScreen() {
 
           {collecting && group.is_organizer && (
             <View style={{ gap: 8, marginTop: 8 }}>
-              {remaining > 0 && (
+              {remaining > 0 && !onHold && (
                 <TouchableOpacity
                   style={styles.primaryBtn}
                   disabled={busy}
@@ -373,7 +411,7 @@ export default function GroupPaymentScreen() {
                   )}
                 </TouchableOpacity>
               )}
-              {remaining > 0 && <MethodPicker value={payMethod} onChange={setPayMethod} />}
+              {remaining > 0 && !onHold && <MethodPicker value={payMethod} onChange={setPayMethod} />}
               <TouchableOpacity style={styles.ghostBtn} disabled={busy} onPress={confirmCancel}>
                 <Text style={styles.ghostBtnText}>Annuler la cagnotte</Text>
               </TouchableOpacity>
@@ -412,21 +450,25 @@ export default function GroupPaymentScreen() {
                 <Ionicons name="close" size={24} color="#333" />
               </TouchableOpacity>
             </View>
-            <Text style={styles.inputLabel}>Votre nom</Text>
-            <TextInput style={styles.input} value={payerName} onChangeText={setPayerName} placeholder="Prénom Nom" placeholderTextColor="#999" />
-            <Text style={styles.inputLabel}>Votre numéro (confirmation et éventuel remboursement)</Text>
-            <TextInput
-              style={styles.input}
-              value={payerPhone}
-              onChangeText={setPayerPhone}
-              keyboardType="phone-pad"
-              placeholder="07 12 34 56 78"
-              placeholderTextColor="#999"
-            />
+            {!payOwn && (
+              <>
+                <Text style={styles.inputLabel}>Votre nom</Text>
+                <TextInput style={styles.input} value={payerName} onChangeText={setPayerName} placeholder="Prénom Nom" placeholderTextColor="#999" />
+                <Text style={styles.inputLabel}>Votre numéro (confirmation et éventuel remboursement)</Text>
+                <TextInput
+                  style={styles.input}
+                  value={payerPhone}
+                  onChangeText={setPayerPhone}
+                  keyboardType="phone-pad"
+                  placeholder="07 12 34 56 78"
+                  placeholderTextColor="#999"
+                />
+              </>
+            )}
             <MethodPicker value={payMethod} onChange={setPayMethod} />
             <TouchableOpacity
-              style={[styles.waveBtn, payMethod === 'card' && { backgroundColor: '#222' }, (!payerName.trim() || payerPhone.replace(/\D/g, '').length < 8 || busy) && { opacity: 0.5 }]}
-              disabled={!payerName.trim() || payerPhone.replace(/\D/g, '').length < 8 || busy}
+              style={[styles.waveBtn, payMethod === 'card' && { backgroundColor: '#222' }, ((!payOwn && (!payerName.trim() || payerPhone.replace(/\D/g, '').length < 8)) || busy) && { opacity: 0.5 }]}
+              disabled={(!payOwn && (!payerName.trim() || payerPhone.replace(/\D/g, '').length < 8)) || busy}
               onPress={() => {
                 const s = payShare;
                 setPayShare(null);

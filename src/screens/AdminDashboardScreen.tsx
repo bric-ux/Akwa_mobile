@@ -81,8 +81,9 @@ const AdminDashboardScreen: React.FC = () => {
   const loadStats = useCallback(async () => {
     try {
       if (!isFullAdmin) {
+        // Semi-admin : pas d'aperçu global, mais les réservations par service (lecture seule).
         setStats(null);
-        setBookingBreakdown(null);
+        setBookingBreakdown(isStaff ? await fetchAdminBookingBreakdown() : null);
         return;
       }
       const [dash, breakdown] = await Promise.all([
@@ -96,7 +97,7 @@ const AdminDashboardScreen: React.FC = () => {
     } finally {
       setLoadingStats(false);
     }
-  }, [isFullAdmin]);
+  }, [isFullAdmin, isStaff]);
 
   useFocusEffect(
     useCallback(() => {
@@ -574,14 +575,14 @@ const AdminDashboardScreen: React.FC = () => {
           <Text style={styles.headerTitle}>Administration</Text>
           <Text style={styles.headerSub}>
             {isSemiAdmin
-              ? 'Semi-admin — création, candidatures & identité'
+              ? 'Semi-admin — création, candidatures, identité & réservations'
               : 'Pilotage de la plateforme'}
           </Text>
         </View>
         <TouchableOpacity
           style={styles.headerBtn}
           onPress={loadStats}
-          disabled={loadingStats || !isFullAdmin}
+          disabled={loadingStats || !isStaff}
         >
           {loadingStats ? (
             <ActivityIndicator size="small" color="#0f172a" />
@@ -722,10 +723,10 @@ const AdminDashboardScreen: React.FC = () => {
           );
         })}
 
-        {isFullAdmin ? (
+        {isStaff ? (
           <>
             <Text style={styles.kicker}>Réservations</Text>
-            {loadingStats && !stats ? (
+            {loadingStats && !bookingBreakdown ? (
               <View style={{ paddingVertical: 24, alignItems: 'center' }}>
                 <ActivityIndicator size="small" color="#64748b" />
               </View>

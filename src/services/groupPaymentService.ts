@@ -14,6 +14,10 @@ export type GroupShare = {
   is_organizer: boolean;
   status: 'pending' | 'paid';
   paid_by: string | null;
+  /** Part d'un membre de voyage : seul ce membre (connecté) peut la payer. */
+  member?: boolean;
+  /** Part du membre connecté. */
+  mine?: boolean;
 };
 
 export type GroupPayment = {
@@ -21,6 +25,10 @@ export type GroupPayment = {
   status: string;
   status_reason: string | null;
   deadline: string;
+  /** Tant que l'organisateur n'a pas payé sa part : fin du blocage de 10 min des dates. */
+  hold_until?: string | null;
+  /** Date limite pour réunir l'argent une fois la cagnotte ouverte. */
+  collect_until?: string | null;
   check_in_date: string;
   check_out_date: string;
   guests_count: number;
@@ -126,7 +134,7 @@ export function cancelGroupPayment(code: string) {
 export async function listMyOpenGroupPayments(userId: string) {
   const { data } = await supabase
     .from('group_payments')
-    .select('code, status, deadline, total_price, check_in_date, check_out_date, properties(title)')
+    .select('code, status, deadline, total_price, check_in_date, check_out_date, properties(title), vehicles(title, brand, model)')
     .eq('organizer_id', userId)
     .in('status', ['collecting', 'complete', 'booking'])
     .order('created_at', { ascending: false });
@@ -138,6 +146,7 @@ export async function listMyOpenGroupPayments(userId: string) {
     check_in_date: string;
     check_out_date: string;
     properties: { title?: string } | null;
+    vehicles: { title?: string; brand?: string; model?: string } | null;
   }>;
 }
 

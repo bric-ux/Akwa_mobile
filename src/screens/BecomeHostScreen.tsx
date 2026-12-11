@@ -48,6 +48,7 @@ import {
 import BecomeHostGuidedFlow from './becomeHost/BecomeHostGuidedFlow';
 import { displayEmailOrPhone, isPhonePseudoEmail } from '../lib/displayContact';
 import AdminCreateForUserPanel, { AdminTargetUser } from '../components/admin/AdminCreateForUserPanel';
+import { HostNetPriceHint } from '../components/HostNetPriceHint';
 
 const CANCELLATION_POLICIES = [
   { 
@@ -2299,6 +2300,7 @@ const BecomeHostScreen: React.FC = ({ route }: any) => {
             returnKeyType="next"
             onSubmitEditing={() => handleInputSubmit('price')}
           />
+          <HostNetPriceHint price={formData.price} serviceType="property" unit="par nuit" />
         </View>
       )}
       {listingType === 'monthly' && (

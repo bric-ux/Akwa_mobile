@@ -35,6 +35,8 @@ import PropertyMap from '../components/PropertyMap';
 import { supabase } from '../services/supabase';
 import { getPriceForDate, getAveragePriceForPeriod } from '../utils/priceCalculator';
 import { useLanguage } from '../contexts/LanguageContext';
+import { useListingFacts } from '../hooks/useListingFacts';
+import ListingBrief from '../components/ListingBrief';
 import { useCurrency } from '../hooks/useCurrency';
 import PropertyReviews from '../components/PropertyReviews';
 import { useSearchDatesContext } from '../contexts/SearchDatesContext';
@@ -87,6 +89,7 @@ const PropertyDetailsScreen: React.FC = () => {
   const { hostProfile, getHostProfile, loading: hostProfileLoading } = useHostProfile();
   const { dates: searchDates, setDates: saveSearchDates } = useSearchDatesContext();
   const [property, setProperty] = useState<Property | null>(null);
+  const facts = useListingFacts(property as any, language === 'en' ? 'en' : 'fr');
   const [loading, setLoading] = useState(true);
   const [loadFailure, setLoadFailure] = useState<LoadFailureKind | null>(null);
   const [showBookingModal, setShowBookingModal] = useState(false);
@@ -438,9 +441,19 @@ const PropertyDetailsScreen: React.FC = () => {
 
         <View style={styles.titleContainer}>
           <View style={styles.titleTextWrap}>
-            <Text style={styles.title}>
-              {localizedListingText(language, property.title, property.title_en)}
-            </Text>
+            {facts?.useHeadline ? (
+              // Nom court partagé par plusieurs logements (« Oasis Assinie ») : le titre dit ce qu'est le logement.
+              <>
+                <Text style={styles.titleEyebrow}>
+                  {(property.title || '').replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}\u{20E3}]/gu, '').replace(/\s+/g, ' ').trim()}
+                </Text>
+                <Text style={styles.title}>{facts.headline}</Text>
+              </>
+            ) : (
+              <Text style={styles.title}>
+                {localizedListingText(language, property.title, property.title_en)}
+              </Text>
+            )}
           </View>
         </View>
         
@@ -509,6 +522,16 @@ const PropertyDetailsScreen: React.FC = () => {
             </View>
           ) : null;
         })()}
+
+        {facts ? (
+          <ListingBrief
+            facts={facts}
+            maxGuests={property.max_guests}
+            price={property.price_per_night}
+            lang={language === 'en' ? 'en' : 'fr'}
+            onOpenListing={(id) => (navigation as any).push('PropertyDetails', { propertyId: id })}
+          />
+        ) : null}
 
         {(Number(property.review_count) || 0) > 0 ? (
           <PropertyReviews propertyId={property.id} hostId={property.host_id} />
@@ -1067,6 +1090,12 @@ const styles = StyleSheet.create({
     color: '#2c3e50',
     marginBottom: 10,
     flexShrink: 1,
+  },
+  titleEyebrow: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#64748b',
+    marginBottom: 2,
   },
   titleContainer: {
     flexDirection: 'row',

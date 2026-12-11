@@ -25,6 +25,7 @@ import {
   friendlyHostApplicationDbError,
   mapHostApplicationDiscounts,
 } from '../utils/hostApplicationNumbers';
+import { HostNetPriceHint } from '../components/HostNetPriceHint';
 
 type PropertyPricingRouteProp = RouteProp<RootStackParamList, 'PropertyPricing'>;
 
@@ -579,6 +580,7 @@ const PropertyPricingScreen: React.FC = () => {
                       placeholder="Ex: 25000"
                       keyboardType="numeric"
                     />
+                    <HostNetPriceHint price={newPriceAmount} serviceType="property" unit="par nuit" />
                     <TouchableOpacity
                       style={styles.addPriceButton}
                       onPress={handleAddDynamicPrice}
@@ -740,6 +742,7 @@ const PropertyPricingScreen: React.FC = () => {
                   keyboardType="numeric"
                   onFocus={handleBasePriceFocus}
                 />
+                <HostNetPriceHint price={basePrice} serviceType="property" unit="par nuit" />
                 <Text style={styles.helpText}>
                   Ce prix sera utilisé par défaut pour toutes les dates sans prix personnalisé
                 </Text>

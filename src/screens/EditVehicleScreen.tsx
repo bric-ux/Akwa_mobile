@@ -30,6 +30,7 @@ import {
   normalizeVehicleFeatureCodes,
   vehicleFeatureLabel,
 } from '../catalog/vehicleFeatureCatalog';
+import { HostNetPriceHint } from '../components/HostNetPriceHint';
 
 const MAX_EDIT_VEHICLE_VIDEOS = 5;
 
@@ -707,6 +708,7 @@ const EditVehicleScreen: React.FC = () => {
               onChangeText={(value) => handleInputChange('price_per_day', value)}
               keyboardType="numeric"
             />
+            <HostNetPriceHint price={formData.price_per_day} serviceType="vehicle" unit="par jour" />
 
             <Text style={styles.label}>Prix par semaine (XOF)</Text>
             <TextInput
@@ -716,6 +718,7 @@ const EditVehicleScreen: React.FC = () => {
               onChangeText={(value) => handleInputChange('price_per_week', value)}
               keyboardType="numeric"
             />
+            <HostNetPriceHint price={formData.price_per_week} serviceType="vehicle" unit="par semaine" />
 
             <Text style={styles.label}>Prix par mois (XOF)</Text>
             <TextInput
@@ -725,6 +728,7 @@ const EditVehicleScreen: React.FC = () => {
               onChangeText={(value) => handleInputChange('price_per_month', value)}
               keyboardType="numeric"
             />
+            <HostNetPriceHint price={formData.price_per_month} serviceType="vehicle" unit="par mois" />
 
             <Text style={styles.label}>Caution (XOF)</Text>
             <TextInput
@@ -791,6 +795,7 @@ const EditVehicleScreen: React.FC = () => {
                   onChangeText={(value) => handleInputChange('price_per_hour', value)}
                   keyboardType="numeric"
                 />
+                <HostNetPriceHint price={formData.price_per_hour} serviceType="vehicle" unit="par heure" />
 
                 <Text style={styles.label}>Durée minimum de location (heures)</Text>
                 <TextInput
@@ -874,6 +879,7 @@ const EditVehicleScreen: React.FC = () => {
                   onChangeText={(value) => handleInputChange('out_of_town_price_per_day', value)}
                   keyboardType="numeric"
                 />
+                <HostNetPriceHint price={formData.out_of_town_price_per_day} serviceType="vehicle" unit="par jour hors ville" />
                 <Text style={[styles.label, { marginTop: 12 }]}>Prix par heure hors ville (XOF) *</Text>
                 <TextInput
                   style={styles.input}
@@ -882,6 +888,7 @@ const EditVehicleScreen: React.FC = () => {
                   onChangeText={(value) => handleInputChange('out_of_town_price_per_hour', value)}
                   keyboardType="numeric"
                 />
+                <HostNetPriceHint price={formData.out_of_town_price_per_hour} serviceType="vehicle" unit="par heure hors ville" />
               </View>
             )}
           </View>

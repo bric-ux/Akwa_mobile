@@ -36,6 +36,7 @@ import {
   HOTEL_ROOM_CATEGORIES,
   formatHotelTime,
 } from '../constants/hotelListing';
+import { HostNetPriceHint } from '../components/HostNetPriceHint';
 
 type DraftRoom = {
   key: string;
@@ -953,6 +954,7 @@ export default function AddHotelEstablishmentScreen() {
                   keyboardType="number-pad"
                 />
               </View>
+              <HostNetPriceHint price={room.price_per_night} serviceType="hotel" unit="par nuit" />
               <View style={styles.roomRow}>
                 <TextInput
                   style={[styles.input, styles.roomHalf]}
