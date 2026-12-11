@@ -28,7 +28,7 @@ import { useLanguage } from '../contexts/LanguageContext';
 import VehicleFiltersModal from '../components/VehicleFiltersModal';
 import VehicleTypeModal from '../components/VehicleTypeModal';
 import RentalModeModal from '../components/RentalModeModal';
-import { supabase } from '../services/supabase';
+import { fetchUnavailableVehicleIds } from '../services/availability';
 import { LocationResult, useLocationSearch } from '../hooks/useLocationSearch';
 import { loadRecentSearches, pushRecentSearch } from '../lib/recentSearches';
 import { useCurrency } from '../hooks/useCurrency';
@@ -288,13 +288,15 @@ const VehiclesScreen: React.FC = () => {
     
     // Si les dates sont définies, vérifier la disponibilité
     try {
-      const { data: isAvailable, error: availabilityError } = await supabase
-        .rpc('check_vehicle_hourly_availability', {
-          p_vehicle_id: vehicle.id,
-          p_start_datetime: startDateTime,
-          p_end_datetime: endDateTime,
-          p_exclude_booking_id: null
-        });
+      // Réservations, blocages et cagnottes en cours
+      let availabilityError: unknown = null;
+      let isAvailable = false;
+      try {
+        const unavailable = await fetchUnavailableVehicleIds([vehicle.id], startDateTime, endDateTime);
+        isAvailable = !unavailable.has(vehicle.id);
+      } catch (e) {
+        availabilityError = e;
+      }
       
       if (availabilityError) {
         Alert.alert(t('common.error'), t('vehicles.availabilityCheckError'));
@@ -341,13 +343,15 @@ const VehiclesScreen: React.FC = () => {
     setPendingVehicleForAvailability(null);
     
     try {
-      const { data: isAvailable, error: availabilityError } = await supabase
-        .rpc('check_vehicle_hourly_availability', {
-          p_vehicle_id: vehicle.id,
-          p_start_datetime: start,
-          p_end_datetime: end,
-          p_exclude_booking_id: null
-        });
+      // Réservations, blocages et cagnottes en cours
+      let availabilityError: unknown = null;
+      let isAvailable = false;
+      try {
+        const unavailable = await fetchUnavailableVehicleIds([vehicle.id], start, end);
+        isAvailable = !unavailable.has(vehicle.id);
+      } catch (e) {
+        availabilityError = e;
+      }
       
       if (availabilityError) {
         Alert.alert(t('common.error'), t('vehicles.availabilityCheckError'));

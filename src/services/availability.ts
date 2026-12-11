@@ -112,3 +112,67 @@ export const fetchPropertyBusyRanges = (propertyId: string) =>
 /** Plages occupées d'un véhicule (réservations, cagnottes, blocages). `null` si indisponible. */
 export const fetchVehicleBusyRanges = (vehicleId: string) =>
   fetchBusyRanges('get_vehicle_busy_ranges', { p_vehicle_id: vehicleId });
+
+/**
+ * Parmi `vehicleIds`, renvoie ceux qui sont indisponibles sur [startIso, endIso)
+ * (réservations, blocages et cagnottes en cours), en un seul appel.
+ * Repli véhicule par véhicule si la migration n'est pas en ligne ; dans ce repli,
+ * un véhicule dont la vérification échoue est considéré indisponible (comportement historique).
+ */
+export async function fetchUnavailableVehicleIds(
+  vehicleIds: string[],
+  startIso: string,
+  endIso: string,
+): Promise<Set<string>> {
+  const unavailable = new Set<string>();
+  if (vehicleIds.length === 0) return unavailable;
+
+  for (let i = 0; i < vehicleIds.length; i += RPC_CHUNK) {
+    const chunk = vehicleIds.slice(i, i + RPC_CHUNK);
+    const { data, error } = await supabase.rpc('get_unavailable_vehicle_ids', {
+      p_vehicle_ids: chunk,
+      p_start: startIso,
+      p_end: endIso,
+    });
+    if (error) {
+      if (!isMissingFunction(error)) console.error('❌ [availability] get_unavailable_vehicle_ids:', error);
+      return fetchUnavailableVehicleIdsFallback(vehicleIds, startIso, endIso);
+    }
+    for (const row of (data || []) as unknown[]) {
+      const id =
+        typeof row === 'string'
+          ? row
+          : (row as Record<string, string>)?.get_unavailable_vehicle_ids;
+      if (id) unavailable.add(id);
+    }
+  }
+  return unavailable;
+}
+
+async function fetchUnavailableVehicleIdsFallback(
+  vehicleIds: string[],
+  startIso: string,
+  endIso: string,
+): Promise<Set<string>> {
+  const unavailable = new Set<string>();
+  for (let i = 0; i < vehicleIds.length; i += FALLBACK_CHUNK) {
+    const chunk = vehicleIds.slice(i, i + FALLBACK_CHUNK);
+    const results = await Promise.all(
+      chunk.map(async (id) => {
+        try {
+          const { data, error } = await supabase.rpc('check_vehicle_hourly_availability', {
+            p_vehicle_id: id,
+            p_start_datetime: startIso,
+            p_end_datetime: endIso,
+            p_exclude_booking_id: null,
+          });
+          return error || data !== true ? id : null;
+        } catch {
+          return id;
+        }
+      }),
+    );
+    results.forEach((id) => id && unavailable.add(id));
+  }
+  return unavailable;
+}

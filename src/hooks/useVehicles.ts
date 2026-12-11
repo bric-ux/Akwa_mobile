@@ -9,6 +9,7 @@ import { isWithinRadius } from '../utils/distance';
 import { notifyAdminsModerationPush } from '../services/notifyAdminsModerationPush';
 import { vehicleFeatureCode, VEHICLE_FEATURE_CATALOG } from '../catalog/vehicleFeatureCatalog';
 import { sortByPlaceMatch } from '../lib/placeMatchRank';
+import { fetchUnavailableVehicleIds } from '../services/availability';
 
 function vehicleHasFeature(stored: string[] | null | undefined, selected: string): boolean {
   if (!stored?.length) return false;
@@ -220,103 +221,32 @@ export const useVehicles = () => {
         rentalType: filters?.rentalType
       });
       
+      // Une seule vérification pour toute la liste (réservations, blocages, cagnottes en cours)
+      const filterByAvailability = async (startIso: string, endIso: string) => {
+        const unavailable = await fetchUnavailableVehicleIds(
+          availableVehicles.map((v: any) => v.id),
+          startIso,
+          endIso,
+        );
+        const before = availableVehicles.length;
+        availableVehicles = availableVehicles.filter((v: any) => !unavailable.has(v.id));
+        console.log(`📊 [useVehicles] ${availableVehicles.length} véhicule(s) disponible(s) sur ${before}`);
+      };
+
       // Si recherche par heure
       if (filters?.startDateTime && filters?.endDateTime && filters?.rentalType === 'hourly') {
-        const startDateTime = new Date(filters.startDateTime);
-        const endDateTime = new Date(filters.endDateTime);
-        
-        // Vérifier la disponibilité pour chaque véhicule
-        const availabilityChecks = await Promise.all(
-          availableVehicles.map(async (vehicle: any) => {
-            try {
-              const { data: availabilityData, error: availabilityError } = await supabase
-                .rpc('check_vehicle_hourly_availability', {
-                  p_vehicle_id: vehicle.id,
-                  p_start_datetime: startDateTime.toISOString(),
-                  p_end_datetime: endDateTime.toISOString(),
-                  p_exclude_booking_id: null
-                });
-              
-              if (availabilityError) {
-                console.error(`❌ [useVehicles] Erreur pour véhicule ${vehicle.id}:`, availabilityError);
-                return false;
-              }
-              
-              // La fonction SQL retourne true si disponible, false si indisponible
-              const isActuallyAvailable = availabilityData === true;
-              
-              console.log(`🔍 [useVehicles] Véhicule ${vehicle.id} (${vehicle.title || vehicle.brand}): isAvailable=${availabilityData} (type: ${typeof availabilityData}), disponible=${isActuallyAvailable}`);
-              
-              return isActuallyAvailable;
-            } catch (error) {
-              console.error('Error in availability check:', error);
-              return false;
-            }
-          })
-        );
-        
-        availableVehicles = availableVehicles.filter((_: any, index: number) => 
-          availabilityChecks[index]
+        await filterByAvailability(
+          new Date(filters.startDateTime).toISOString(),
+          new Date(filters.endDateTime).toISOString(),
         );
       }
-      // Si recherche par jour - utiliser la fonction SQL avec datetime pour une vérification précise
+      // Si recherche par jour - bornes de journée locales
       else if (filters?.startDate && filters?.endDate) {
         console.log(`✅ [useVehicles] Filtrage par jour activé: ${filters.startDate} - ${filters.endDate}`);
-        const startDateTime = localDayBoundsIso(filters.startDate, false);
-        const endDateTime = localDayBoundsIso(filters.endDate, true);
-        
-        console.log(`🔍 [useVehicles] Filtrage par dates avec datetime: ${startDateTime} - ${endDateTime}`);
-        
-        // Optimisation: Batch processing pour éviter de saturer la connexion
-        // Traiter les véhicules par lots de 10 pour limiter les requêtes parallèles
-        const BATCH_SIZE = 10;
-        const availabilityChecks: boolean[] = [];
-        
-        for (let i = 0; i < availableVehicles.length; i += BATCH_SIZE) {
-          const batch = availableVehicles.slice(i, i + BATCH_SIZE);
-          const batchResults = await Promise.all(
-            batch.map(async (vehicle: any) => {
-              try {
-                const { data: isAvailable, error: availabilityError } = await supabase
-                  .rpc('check_vehicle_hourly_availability', {
-                    p_vehicle_id: vehicle.id,
-                    p_start_datetime: startDateTime,
-                    p_end_datetime: endDateTime,
-                    p_exclude_booking_id: null
-                  });
-                
-                if (availabilityError) {
-                  console.error(`❌ [useVehicles] Erreur pour véhicule ${vehicle.id}:`, availabilityError);
-                  return false;
-                }
-                
-                // La fonction SQL retourne true si disponible, false si indisponible
-                const isActuallyAvailable = isAvailable === true;
-                
-                return isActuallyAvailable;
-              } catch (error) {
-                console.error(`❌ [useVehicles] Erreur pour véhicule ${vehicle.id}:`, error);
-                return false;
-              }
-            })
-          );
-          availabilityChecks.push(...batchResults);
-        }
-        
-        // Log détaillé des résultats
-        const availableCount = availabilityChecks.filter(Boolean).length;
-        const unavailableCount = availabilityChecks.length - availableCount;
-        console.log(`📊 [useVehicles] Résultats: ${availableCount} disponible(s), ${unavailableCount} indisponible(s) sur ${availableVehicles.length} véhicule(s) vérifié(s)`);
-        
-        availableVehicles = availableVehicles.filter((_: any, index: number) => {
-          const isAvailable = availabilityChecks[index];
-          if (!isAvailable) {
-            console.log(`🚫 [useVehicles] Véhicule ${availableVehicles[index].id} filtré (indisponible)`);
-          }
-          return isAvailable;
-        });
-        
-        console.log(`✅ [useVehicles] ${availableVehicles.length} véhicule(s) disponible(s) sur ${data?.length || 0} après filtrage par dates`);
+        await filterByAvailability(
+          localDayBoundsIso(filters.startDate, false),
+          localDayBoundsIso(filters.endDate, true),
+        );
       } else {
         console.log(`⚠️ [useVehicles] Pas de filtrage par dates - startDate: ${filters?.startDate}, endDate: ${filters?.endDate}`);
       }
