@@ -65,7 +65,7 @@ const AdminMediaLibraryScreen: React.FC = () => {
   const [open, setOpen] = useState<MediaListing | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-  const [preview, setPreview] = useState<MediaItem | null>(null);
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
 
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -115,6 +115,7 @@ const AdminMediaLibraryScreen: React.FC = () => {
 
   const openListing = (l: MediaListing) => {
     setSelected(new Set());
+    setViewerIndex(null);
     setOpen(l);
   };
 
@@ -194,7 +195,7 @@ const AdminMediaLibraryScreen: React.FC = () => {
 
         <View style={styles.toolbar}>
           <Text style={styles.toolbarText}>
-            {selected.size ? `${selected.size} sélectionné${selected.size > 1 ? 's' : ''}` : 'Touchez pour sélectionner · appui long pour voir'}
+            {selected.size ? `${selected.size} sélectionné${selected.size > 1 ? 's' : ''}` : 'Touchez pour voir · pastille pour sélectionner'}
           </Text>
           <TouchableOpacity
             onPress={() => setSelected(allSelected ? new Set() : new Set(open.media.map((m) => m.url)))}
@@ -215,12 +216,10 @@ const AdminMediaLibraryScreen: React.FC = () => {
             const isSel = selected.has(item.url);
             return (
               <Pressable
-                onPress={() => !progress && toggle(item.url)}
-                onLongPress={() => setPreview(item)}
+                onPress={() => setViewerIndex(index)}
+                onLongPress={() => !progress && toggle(item.url)}
                 style={{ width: tile, height: tile }}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: isSel }}
-                accessibilityLabel={`${item.isVideo ? 'Vidéo' : 'Photo'} ${index + 1}`}
+                accessibilityLabel={`Voir ${item.isVideo ? 'la vidéo' : 'la photo'} ${index + 1}`}
               >
                 {item.isVideo ? (
                   <View style={[styles.videoTile, { width: tile, height: tile }]}>
@@ -237,9 +236,16 @@ const AdminMediaLibraryScreen: React.FC = () => {
                   />
                 )}
                 {isSel ? <View style={styles.selOverlay} /> : null}
-                <View style={[styles.check, isSel && styles.checkOn]}>
+                <Pressable
+                  onPress={() => !progress && toggle(item.url)}
+                  hitSlop={10}
+                  style={[styles.check, isSel && styles.checkOn]}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: isSel }}
+                  accessibilityLabel={`Sélectionner ${item.isVideo ? 'la vidéo' : 'la photo'} ${index + 1}`}
+                >
                   {isSel ? <Ionicons name="checkmark" size={14} color="#fff" /> : null}
-                </View>
+                </Pressable>
               </Pressable>
             );
           }}
@@ -272,17 +278,83 @@ const AdminMediaLibraryScreen: React.FC = () => {
           )}
         </View>
 
-        <Modal visible={!!preview} animationType="fade" transparent onRequestClose={() => setPreview(null)}>
-          <View style={styles.previewBg}>
-            {preview?.isVideo ? (
-              <AppVideo source={{ uri: preview.url }} style={styles.previewMedia} nativeControls shouldPlay />
-            ) : preview ? (
-              <Image source={preview.url} style={styles.previewMedia} contentFit="contain" />
-            ) : null}
-            <TouchableOpacity style={styles.previewClose} onPress={() => setPreview(null)} accessibilityLabel="Fermer">
-              <Ionicons name="close" size={28} color="#fff" />
-            </TouchableOpacity>
-          </View>
+        <Modal
+          visible={viewerIndex !== null}
+          animationType="fade"
+          onRequestClose={() => setViewerIndex(null)}
+          supportedOrientations={['portrait', 'landscape']}
+        >
+          {viewerIndex !== null ? (
+            <View style={styles.viewerBg}>
+              <FlatList
+                data={open.media}
+                keyExtractor={(m) => m.url}
+                horizontal
+                pagingEnabled
+                showsHorizontalScrollIndicator={false}
+                initialScrollIndex={viewerIndex}
+                getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
+                onMomentumScrollEnd={(e) => setViewerIndex(Math.round(e.nativeEvent.contentOffset.x / width))}
+                renderItem={({ item, index }) => (
+                  <View style={{ width, flex: 1, justifyContent: 'center' }}>
+                    {item.isVideo ? (
+                      index === viewerIndex ? (
+                        <AppVideo source={{ uri: item.url }} style={styles.viewerMedia} nativeControls shouldPlay />
+                      ) : (
+                        <View style={[styles.viewerMedia, styles.videoTile]}>
+                          <Ionicons name="videocam" size={40} color="#fff" />
+                        </View>
+                      )
+                    ) : (
+                      <Image source={item.url} style={styles.viewerMedia} contentFit="contain" transition={150} />
+                    )}
+                  </View>
+                )}
+              />
+
+              <SafeAreaView edges={['top']} style={styles.viewerTop}>
+                <TouchableOpacity onPress={() => setViewerIndex(null)} style={styles.viewerIconBtn} accessibilityLabel="Fermer">
+                  <Ionicons name="close" size={28} color="#fff" />
+                </TouchableOpacity>
+                <Text style={styles.viewerCounter}>
+                  {viewerIndex + 1} / {open.media.length}
+                </Text>
+                <View style={styles.viewerIconBtn} />
+              </SafeAreaView>
+
+              {(() => {
+                const current = open.media[viewerIndex];
+                if (!current) return null;
+                const isSel = selected.has(current.url);
+                return (
+                  <SafeAreaView edges={['bottom']} style={styles.viewerBottom}>
+                    <TouchableOpacity
+                      style={[styles.viewerSelectBtn, isSel && styles.viewerSelectBtnOn]}
+                      onPress={() => !progress && toggle(current.url)}
+                      disabled={!!progress}
+                    >
+                      <Ionicons name={isSel ? 'checkmark-circle' : 'ellipse-outline'} size={20} color="#fff" />
+                      <Text style={styles.viewerBtnText}>{isSel ? 'Sélectionnée' : 'Sélectionner'}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.viewerSaveBtn}
+                      onPress={() => save([current])}
+                      disabled={!!progress}
+                    >
+                      {progress ? (
+                        <ActivityIndicator color="#fff" />
+                      ) : (
+                        <>
+                          <Ionicons name="download-outline" size={20} color="#fff" />
+                          <Text style={styles.viewerBtnText}>Enregistrer</Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+                  </SafeAreaView>
+                );
+              })()}
+            </View>
+          ) : null}
         </Modal>
       </SafeAreaView>
     );
@@ -511,9 +583,59 @@ const styles = StyleSheet.create({
   secondaryText: { color: ACCENT, fontWeight: '700', fontSize: 14 },
   progressRow: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingVertical: 13 },
   progressText: { fontSize: 15, fontWeight: '600', color: '#0f172a' },
-  previewBg: { flex: 1, backgroundColor: '#000', justifyContent: 'center' },
-  previewMedia: { width: '100%', height: '80%' },
-  previewClose: { position: 'absolute', top: 48, right: 16, padding: 6 },
+  viewerBg: { flex: 1, backgroundColor: '#000' },
+  viewerMedia: { width: '100%', height: '100%' },
+  viewerTop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 8,
+    paddingBottom: 6,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+  },
+  viewerIconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  viewerCounter: { color: '#fff', fontSize: 15, fontWeight: '600' },
+  viewerBottom: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 12,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+  },
+  viewerSelectBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    marginBottom: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.7)',
+  },
+  viewerSelectBtnOn: { backgroundColor: 'rgba(230,126,34,0.35)', borderColor: ACCENT },
+  viewerSaveBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    marginBottom: 12,
+    borderRadius: 10,
+    backgroundColor: ACCENT,
+  },
+  viewerBtnText: { color: '#fff', fontWeight: '700', fontSize: 15 },
 });
 
 export default AdminMediaLibraryScreen;
