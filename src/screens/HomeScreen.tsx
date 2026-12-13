@@ -27,6 +27,7 @@ import { HOME_EXPLORE_HORIZONTAL_GUTTER } from '../constants/homeExploreLayout';
 import { EXPLORE_SHELF_CARD_WIDTH } from '../constants/exploreShelfCard';
 import { VEHICLE_COLORS } from '../constants/colors';
 import { runAfterInteractions } from '../utils/runAfterInteractions';
+import { TAB_BAR_SPACE, TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
 
 /** Titres explore + première carte : alignés sur le carrousel « trésors CI » */
 const EXPLORE_GUTTER = HOME_EXPLORE_HORIZONTAL_GUTTER;
@@ -474,7 +475,7 @@ const HomeScreen: React.FC = () => {
           keyExtractor={exploreKeyExtractor}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={scrollContentStyle}
+          contentContainerStyle={[scrollContentStyle, TAB_BAR_SPACE_STYLE]}
           ListHeaderComponent={listHeader}
           ListFooterComponent={listFooter}
           ListEmptyComponent={listEmptyComponent}
@@ -495,7 +496,7 @@ const HomeScreen: React.FC = () => {
         />
 
         <TeddyExploreFab
-          bottomOffset={Math.max(insets.bottom, 6) + 10}
+          bottomOffset={TAB_BAR_SPACE - 4}
           fabVisibleFromScroll={teddyFabVisibleFromScroll}
         />
       </View>

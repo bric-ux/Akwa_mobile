@@ -40,6 +40,7 @@ import {
   HostFinancialOverview,
 } from '../components/HostBookingFinancialAlerts';
 import { useTabNotificationBadges } from '../contexts/TabNotificationBadgesContext';
+import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
 
 type HostVehicleBookingsRouteParams = {
   vehicleId?: string;
@@ -833,7 +834,7 @@ const HostVehicleBookingsScreen: React.FC = () => {
                 </TouchableOpacity>
                 );
               }}
-              contentContainerStyle={styles.listContainer}
+              contentContainerStyle={[styles.listContainer, TAB_BAR_SPACE_STYLE]}
               refreshControl={
                 <RefreshControl
                   refreshing={refreshing}
@@ -936,7 +937,7 @@ const HostVehicleBookingsScreen: React.FC = () => {
               data={filteredBookings}
               renderItem={renderBooking}
               keyExtractor={(item) => item.id}
-              contentContainerStyle={filteredBookings.length === 0 ? styles.emptyContainer : styles.listContainer}
+              contentContainerStyle={[filteredBookings.length === 0 ? styles.emptyContainer : styles.listContainer, TAB_BAR_SPACE_STYLE]}
               ListEmptyComponent={renderEmptyState}
               refreshControl={
                 <RefreshControl

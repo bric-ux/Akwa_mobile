@@ -38,6 +38,7 @@ import { supabase } from '../services/supabase';
 import { HOTEL_COLORS } from '../constants/colors';
 import { useLanguage } from '../contexts/LanguageContext';
 import { listMyOpenGroupPayments } from '../services/groupPaymentService';
+import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
 
 type HotelBookingListItem = {
   id: string;
@@ -945,7 +946,7 @@ const MyBookingsScreen: React.FC = () => {
                 : renderBookingItem
           }
           keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.listContainer}
+          contentContainerStyle={[styles.listContainer, TAB_BAR_SPACE_STYLE]}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}

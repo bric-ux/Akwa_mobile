@@ -45,6 +45,7 @@ import VehicleMapView from '../components/VehicleMapView';
 import CurrencyBadge from '../components/CurrencyBadge';
 import { VehicleType } from '../types';
 import { resolvePreciseLocationFromDevice } from '../lib/geolocation';
+import { TAB_BAR_SPACE, TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
 
 const { width, height } = Dimensions.get('window');
 
@@ -1618,7 +1619,7 @@ const VehiclesScreen: React.FC = () => {
                 data={locationSearchResults}
                 keyExtractor={(item) => item.id}
                 style={styles.locationResultsList}
-                contentContainerStyle={styles.locationResultsContent}
+                contentContainerStyle={[styles.locationResultsContent, TAB_BAR_SPACE_STYLE]}
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
                 ListEmptyComponent={
@@ -1964,7 +1965,7 @@ const VehiclesScreen: React.FC = () => {
                     <Ionicons name="chevron-forward" size={20} color="#999" />
                   </TouchableOpacity>
                 )}
-                contentContainerStyle={styles.alternativeVehiclesList}
+                contentContainerStyle={[styles.alternativeVehiclesList, TAB_BAR_SPACE_STYLE]}
                 ListEmptyComponent={
                   <View style={styles.alternativeVehiclesEmpty}>
                     <Text style={styles.alternativeVehiclesEmptyText}>
@@ -3007,7 +3008,7 @@ const styles = StyleSheet.create({
   },
   listButton: {
     position: 'absolute',
-    bottom: 70,
+    bottom: TAB_BAR_SPACE + 4,
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
@@ -3033,7 +3034,7 @@ const styles = StyleSheet.create({
   },
   mapButton: {
     position: 'absolute',
-    bottom: 70,
+    bottom: TAB_BAR_SPACE + 4,
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
@@ -3180,7 +3181,7 @@ const styles = StyleSheet.create({
   },
   vehiclesHorizontalList: {
     position: 'absolute',
-    bottom: 80,
+    bottom: TAB_BAR_SPACE + 14,
     left: 0,
     right: 0,
     height: 200,

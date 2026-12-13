@@ -36,6 +36,7 @@ import {
   AKWAHOME_SUPPORT_TITLE,
   isAdminSupportConversation,
 } from '../constants/supportMessaging';
+import { FLOATING_TAB_BAR_OPTIONS } from '../navigation/floatingTabBar';
 
 const { height: screenHeight } = Dimensions.get('window');
 
@@ -91,6 +92,14 @@ const MessagingScreen: React.FC = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [openedFromParam, setOpenedFromParam] = useState(false);
   const [phoneError, setPhoneError] = useState(false);
+
+  // Fil ouvert : la barre flottante passerait sur la zone de saisie, on la masque.
+  useEffect(() => {
+    if (!isInTabNavigator) return;
+    (navigation as any).setOptions({
+      tabBarStyle: showConversations ? FLOATING_TAB_BAR_OPTIONS.tabBarStyle : { display: 'none' },
+    });
+  }, [showConversations, isInTabNavigator, navigation]);
   
   const flatListRef = useRef<FlatList>(null);
   const inputRef = useRef<TextInput>(null);
