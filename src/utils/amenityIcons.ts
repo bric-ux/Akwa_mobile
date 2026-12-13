@@ -216,6 +216,8 @@ export const getAmenityIonicIcon = (amenityName: string): string => {
     
     // Divers
     'Linge de maison fourni': 'bed',
+    'drap': 'bed-outline',
+    'Draps fournis': 'bed-outline',
     'Serviettes': 'water',
     'Produits de toilette': 'medical',
     'Ascenseur': 'business-outline',
@@ -224,8 +226,28 @@ export const getAmenityIonicIcon = (amenityName: string): string => {
     'Chauffage central': 'flame',
   };
 
+  if (iconMap[amenityName]) return iconMap[amenityName];
+
   // Recherche par mots-clés si pas de correspondance exacte
   const lowerName = amenityName.toLowerCase();
+  // Équipements ajoutés à la main par les hôtes (même règles que le site, src/lib/amenityIcons.ts)
+  if (lowerName.includes('drap') || lowerName.includes('literie') || lowerName.includes('linge de lit')) return 'bed-outline';
+  if (lowerName.includes('aéroport') || lowerName.includes('aeroport') || lowerName.includes('airport')) return 'airplane-outline';
+  if (lowerName.includes('ponton') || lowerName.includes('bateau') || lowerName.includes('pirogue')) return 'boat-outline';
+  if (lowerName.includes('pêche') || lowerName.includes('peche')) return 'fish-outline';
+  if (lowerName.includes('apatam') || lowerName.includes('paillote') || lowerName.includes('parasol') || lowerName.includes('transat')) return 'umbrella-outline';
+  if (lowerName.includes('barbecue') || lowerName.includes('grill')) return 'flame-outline';
+  if (lowerName.includes('électrogène') || lowerName.includes('electrogene') || lowerName.includes('onduleur') || lowerName.includes('solaire')) return 'flash-outline';
+  if (lowerName.includes('gardien') || lowerName.includes('vigile')) return 'shield-checkmark-outline';
+  if (lowerName.includes('travail') || lowerName.includes('bureau')) return 'laptop-outline';
+  if (lowerName.includes('baignoire')) return 'water-outline';
+  if (lowerName.includes('sèche linge') || lowerName.includes('sèche-linge')) return 'shirt-outline';
+  if (lowerName.includes('fer à repasser') || lowerName.includes('fer a repasser')) return 'shirt-outline';
+  if (lowerName.includes('sèche-cheveux') || lowerName.includes('seche-cheveux')) return 'cloud-outline';
+  if (lowerName.includes('netflix') || lowerName.includes('canal')) return 'tv-outline';
+  if (lowerName.includes('restaurant')) return 'restaurant-outline';
+  if (lowerName.includes('véhicule') || lowerName.includes('vehicule') || lowerName.includes('navette')) return 'car-outline';
+  if (lowerName.includes('aspirateur')) return 'sparkles-outline';
   if (lowerName.includes('wifi') || lowerName.includes('internet')) return 'wifi';
   if (lowerName.includes('parking') || lowerName.includes('voiture') || lowerName.includes('garage')) return 'car';
   if (lowerName.includes('piscine')) return 'water';
@@ -242,7 +264,7 @@ export const getAmenityIonicIcon = (amenityName: string): string => {
   if (lowerName.includes('machine à laver') || lowerName.includes('lave-linge')) return 'shirt';
   if (lowerName.includes('télévision') || lowerName.includes('tv')) return 'tv';
   
-  return iconMap[amenityName] || 'home'; // Icône par défaut
+  return 'checkmark-circle-outline'; // Icône par défaut (la maison laissait croire à un logement)
 };
 
 // Fonction pour obtenir l'icône d'un équipement avec fallback
