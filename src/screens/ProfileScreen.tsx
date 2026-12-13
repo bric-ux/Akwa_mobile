@@ -31,6 +31,7 @@ import {
   parseMonthlyCandidatureAlertsSeen,
 } from '../utils/monthlyCandidatureAlerts';
 import { runAfterInteractions } from '../utils/runAfterInteractions';
+import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
 
 const ProfileScreen: React.FC = () => {
   const navigation = useNavigation();
@@ -613,7 +614,7 @@ const ProfileScreen: React.FC = () => {
     <Animated.View style={{ flex: 1, opacity: contentOpacity }}>
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <ScrollView 
-        contentContainerStyle={[styles.scrollContainer, { paddingBottom: 80 }]}
+        contentContainerStyle={[[styles.scrollContainer, { paddingBottom: 80 }], TAB_BAR_SPACE_STYLE]}
       >
         {/* Header */}
         <View style={styles.header}>

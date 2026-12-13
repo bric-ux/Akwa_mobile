@@ -18,6 +18,7 @@ import { notifyHotelBookingStatusChange } from '../services/hotelBookingNotifica
 import { HOTEL_COLORS } from '../constants/colors';
 import { useCurrency } from '../hooks/useCurrency';
 import { useLanguage } from '../contexts/LanguageContext';
+import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
 
 type BookingRow = {
   id: string;
@@ -182,7 +183,7 @@ export default function HotelOwnerBookingsScreen() {
         <FlatList
           data={rows}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={rows.length === 0 ? styles.emptyWrap : styles.list}
+          contentContainerStyle={[rows.length === 0 ? styles.emptyWrap : styles.list, TAB_BAR_SPACE_STYLE]}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}

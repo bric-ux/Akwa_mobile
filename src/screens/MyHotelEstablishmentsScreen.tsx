@@ -16,6 +16,7 @@ import { supabase } from '../services/supabase';
 import { HOTEL_COLORS } from '../constants/colors';
 import MediaThumb from '../components/MediaThumb';
 import { useLanguage } from '../contexts/LanguageContext';
+import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
 
 type HotelRow = {
   id: string;
@@ -108,7 +109,7 @@ export default function MyHotelEstablishmentsScreen() {
         <FlatList
           data={rows}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={rows.length === 0 ? styles.emptyWrap : styles.list}
+          contentContainerStyle={[rows.length === 0 ? styles.emptyWrap : styles.list, TAB_BAR_SPACE_STYLE]}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}

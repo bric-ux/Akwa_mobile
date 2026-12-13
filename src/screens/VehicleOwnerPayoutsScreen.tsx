@@ -13,6 +13,7 @@ import { useAuth } from '../services/AuthContext';
 import { supabase } from '../services/supabase';
 import { useCurrency } from '../hooks/useCurrency';
 import { VEHICLE_COLORS } from '../constants/colors';
+import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
 
 interface PayoutRow {
   id: string;
@@ -107,7 +108,7 @@ const VehicleOwnerPayoutsScreen: React.FC = () => {
 
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, TAB_BAR_SPACE_STYLE]}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[VEHICLE_COLORS.primary]} />
         }

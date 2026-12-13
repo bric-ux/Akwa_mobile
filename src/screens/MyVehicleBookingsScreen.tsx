@@ -35,6 +35,7 @@ import ContactOwnerButton from '../components/ContactOwnerButton';
 import MediaThumb from '../components/MediaThumb';
 import { getVehicleCoverUrl, isVideoUrl } from '../utils/media';
 import { useTabNotificationBadges } from '../contexts/TabNotificationBadgesContext';
+import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
 
 const MyVehicleBookingsScreen: React.FC = () => {
   const { t } = useLanguage();
@@ -711,7 +712,7 @@ const MyVehicleBookingsScreen: React.FC = () => {
           data={displayItems}
           renderItem={activeTab === 'properties' ? renderPropertyBookingItem : renderBookingItem}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.listContainer}
+          contentContainerStyle={[styles.listContainer, TAB_BAR_SPACE_STYLE]}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}

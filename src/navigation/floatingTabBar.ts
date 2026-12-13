@@ -6,17 +6,15 @@ import type { BottomTabNavigationOptions } from '@react-navigation/bottom-tabs';
  * Menu du bas : barre flottante arrondie, détachée des bords (même forme que le site mobile,
  * src/lib/bottomNav.ts de cote-d-ivoire-stays).
  *
- * La barre est posée par-dessus (position absolue) pour que le tour et le dessous gardent
- * le fond gris des écrans au lieu d'une bande blanche ; l'écran reçoit en échange une marge
- * basse de la hauteur de la barre, donc aucun contenu n'est caché dessous.
+ * La barre est posée par-dessus l'écran (position absolue) : le contenu défile derrière et
+ * reste visible autour, comme sur le site. Les listes des écrans d'onglets ajoutent
+ * TAB_BAR_SPACE_STYLE en bas pour que leur dernier élément remonte au-dessus de la barre.
  */
-const SCREEN_BG = '#f8f9fa'; // fond des écrans d'onglets (HomeScreen, MyBookingsScreen…)
 const BAR_HEIGHT = 70;
 const GAP = Platform.OS === 'android' ? 10 : 6;
 const bottomInset = initialWindowMetrics?.insets.bottom ?? 0;
 
 export const FLOATING_TAB_BAR_OPTIONS: BottomTabNavigationOptions = {
-  sceneStyle: { backgroundColor: SCREEN_BG, paddingBottom: BAR_HEIGHT + GAP + bottomInset },
   tabBarStyle: {
     position: 'absolute',
     left: 10,
@@ -40,3 +38,7 @@ export const FLOATING_TAB_BAR_OPTIONS: BottomTabNavigationOptions = {
   tabBarItemStyle: { paddingHorizontal: 0 },
   tabBarLabelStyle: { fontSize: 10, marginTop: 1, letterSpacing: -0.1 },
 };
+
+/** Espace à laisser en bas d'une liste d'écran d'onglet pour passer au-dessus de la barre. */
+export const TAB_BAR_SPACE = BAR_HEIGHT + GAP + bottomInset + 12;
+export const TAB_BAR_SPACE_STYLE = { paddingBottom: TAB_BAR_SPACE };

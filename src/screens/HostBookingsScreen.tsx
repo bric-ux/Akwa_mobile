@@ -39,6 +39,7 @@ import { useCurrency } from '../hooks/useCurrency';
 import MediaThumb from '../components/MediaThumb';
 import { getPropertyCoverUrl, isVideoUrl } from '../utils/media';
 import { useTabNotificationBadges } from '../contexts/TabNotificationBadgesContext';
+import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
 
 const HostBookingsScreen: React.FC = () => {
   const navigation = useNavigation();
@@ -998,7 +999,7 @@ const HostBookingsScreen: React.FC = () => {
                   tintColor="#e67e22"
                 />
               }
-              contentContainerStyle={styles.listContainer}
+              contentContainerStyle={[styles.listContainer, TAB_BAR_SPACE_STYLE]}
             />
           )}
         </>
@@ -1125,7 +1126,7 @@ const HostBookingsScreen: React.FC = () => {
                 </View>
                 );
               }}
-              contentContainerStyle={styles.listContainer}
+              contentContainerStyle={[styles.listContainer, TAB_BAR_SPACE_STYLE]}
             />
           )}
         </>

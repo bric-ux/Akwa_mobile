@@ -24,6 +24,7 @@ import { getPropertyCoverUrl, isVideoUrl } from '../utils/media';
 import { getPropertyPublicWebUrl, shareListingLink } from '../utils/shareListingLink';
 import { useTabNotificationBadges } from '../contexts/TabNotificationBadgesContext';
 import { getPropertyCardLocationLabel } from '../utils/locationLabel';
+import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
 
 type TabType = 'applications' | 'properties';
 
@@ -443,7 +444,7 @@ const MyPropertiesScreen: React.FC = () => {
             data={sortedProperties}
             keyExtractor={(item) => item.id}
             renderItem={renderPropertyItem}
-            contentContainerStyle={styles.listContainer}
+            contentContainerStyle={[styles.listContainer, TAB_BAR_SPACE_STYLE]}
             showsVerticalScrollIndicator={false}
             refreshControl={
               <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={['#2E7D32']} />
@@ -463,7 +464,7 @@ const MyPropertiesScreen: React.FC = () => {
             data={applications}
             keyExtractor={(item) => item.id}
             renderItem={({ item }) => renderApplication(item)}
-            contentContainerStyle={styles.listContainer}
+            contentContainerStyle={[styles.listContainer, TAB_BAR_SPACE_STYLE]}
             showsVerticalScrollIndicator={false}
             refreshControl={
               <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={['#2E7D32']} />

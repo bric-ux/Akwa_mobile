@@ -21,6 +21,7 @@ import { VEHICLE_COLORS } from '../constants/colors';
 import { getCommissionRates } from '../lib/commissions';
 import { calculateHostNetAmount } from '../lib/hostNetAmount';
 import { useCurrency } from '../hooks/useCurrency';
+import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
 
 interface DetailedStats {
   totalVehicles: number;
@@ -220,7 +221,7 @@ const VehicleOwnerStatsScreen: React.FC = () => {
         </TouchableOpacity>
       </View>
 
-      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={TAB_BAR_SPACE_STYLE} style={styles.content} showsVerticalScrollIndicator={false}>
         {/* Sélecteur de véhicule */}
         {vehicles.length > 1 && (
           <View style={styles.filterContainer}>
@@ -378,7 +379,7 @@ const VehicleOwnerStatsScreen: React.FC = () => {
                 <Ionicons name="close" size={24} color="#333" />
               </TouchableOpacity>
             </View>
-            <FlatList
+            <FlatList contentContainerStyle={TAB_BAR_SPACE_STYLE}
               data={[{ id: 'all', title: 'Tous les véhicules' }, ...vehicles]}
               keyExtractor={(item) => item.id}
               renderItem={({ item }) => (

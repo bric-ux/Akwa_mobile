@@ -26,6 +26,7 @@ import HotelEstablishmentCard from '../components/HotelEstablishmentCard';
 import MonthlyRentalListingCard from '../components/MonthlyRentalListingCard';
 import BottomNavigationBar from '../components/BottomNavigationBar';
 import GuestModePlaceholder from '../components/GuestModePlaceholder';
+import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
 
 type FavTab = 'properties' | 'vehicles' | 'hotels' | 'monthly';
 
@@ -186,7 +187,7 @@ const FavoritesScreen: React.FC = () => {
             <PropertyCard property={item} onPress={handlePropertyPress} variant="list" />
           )}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={[styles.listContainer, { paddingBottom: 80 }]}
+          contentContainerStyle={[[styles.listContainer, { paddingBottom: 80 }], TAB_BAR_SPACE_STYLE]}
           showsVerticalScrollIndicator={false}
         />
       )}
@@ -201,7 +202,7 @@ const FavoritesScreen: React.FC = () => {
             />
           )}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={[styles.listContainer, { paddingBottom: 80 }]}
+          contentContainerStyle={[[styles.listContainer, { paddingBottom: 80 }], TAB_BAR_SPACE_STYLE]}
           showsVerticalScrollIndicator={false}
         />
       )}
@@ -216,7 +217,7 @@ const FavoritesScreen: React.FC = () => {
             />
           )}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={[styles.listContainer, { paddingBottom: 80 }]}
+          contentContainerStyle={[[styles.listContainer, { paddingBottom: 80 }], TAB_BAR_SPACE_STYLE]}
           showsVerticalScrollIndicator={false}
         />
       )}
@@ -227,7 +228,7 @@ const FavoritesScreen: React.FC = () => {
             <VehicleCard vehicle={item} onPress={handleVehiclePress} variant="list" />
           )}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={[styles.listContainer, { paddingBottom: 80 }]}
+          contentContainerStyle={[[styles.listContainer, { paddingBottom: 80 }], TAB_BAR_SPACE_STYLE]}
           showsVerticalScrollIndicator={false}
         />
       )}
