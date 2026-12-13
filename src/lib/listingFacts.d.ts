@@ -21,6 +21,7 @@ export function listingHeadlines(listings: ListingFactsInput[], lang?: Lang): Ma
 export function pricePerPerson(p: ListingFactsInput): number;
 export function idealFor(p: ListingFactsInput, lang?: Lang): string;
 export function sameResidence<T extends ListingFactsInput>(p: ListingFactsInput, listings: T[]): T[];
+export function residencePosition(p: ListingFactsInput, siblings: ListingFactsInput[], lang?: Lang): string[];
 export function groupSizeBuckets<T extends ListingFactsInput>(
   listings: T[],
   lang?: Lang,

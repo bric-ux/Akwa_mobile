@@ -186,6 +186,41 @@ export function sameResidence(p, listings) {
     .sort((a, b) => (Number(a.max_guests) || 0) - (Number(b.max_guests) || 0) || (Number(a.price_per_night) || 0) - (Number(b.price_per_night) || 0));
 }
 
+/**
+ * Ce qui distingue un logement des autres de sa résidence : « le plus grand des 20 logements »,
+ * « le seul avec salle de sport », « le moins cher pour 15 voyageurs »… (vide hors résidence).
+ * @param {any[]} siblings autres logements de la même résidence (cf. sameResidence)
+ * @returns {string[]}
+ */
+export function residencePosition(p, siblings, lang = "fr") {
+  const en = lang === "en";
+  const others = siblings || [];
+  if (!others.length) return [];
+  const n = others.length + 1;
+  const g = Number(p?.max_guests) || 0;
+  const price = Number(p?.price_per_night) || 0;
+  const out = [];
+  const og = others.map((o) => Number(o.max_guests) || 0);
+  const op = others.map((o) => Number(o.price_per_night) || 0).filter(Boolean);
+  if (g && og.every((x) => x < g)) out.push(en ? `the largest of the ${n} places` : `le plus grand des ${n} logements`);
+  else if (g && og.every((x) => x > g)) out.push(en ? `the smallest of the ${n} places` : `le plus petit des ${n} logements`);
+  if (price && op.length && op.every((x) => x > price)) out.push(en ? "the most affordable" : "le moins cher");
+  else if (price && g) {
+    const same = others.filter((o) => (Number(o.max_guests) || 0) === g && Number(o.price_per_night) > 0);
+    if (same.length && same.every((o) => Number(o.price_per_night) > price))
+      out.push(en ? `the most affordable for ${g} guests` : `le moins cher pour ${g} voyageurs`);
+  }
+  // Atouts que n'a aucun autre logement de la résidence.
+  const mine = [...listingFeatures(p, lang), ...extrasOf(p, lang)];
+  const theirs = new Set(others.flatMap((o) => [...listingFeatures(o, lang), ...extrasOf(o, lang)]));
+  const only = mine.filter((x) => !theirs.has(x) && !/equipment|equipement|équipement/.test(x));
+  if (only.length) {
+    const withWord = (x) => (/^(au|en|pres|près|vue|on |by |near|lagoon view)/.test(x) ? x : `${en ? "with" : "avec"} ${x}`);
+    out.push(en ? `the only one ${joinFr(only.map(withWord), en)}` : `le seul ${joinFr(only.map(withWord), en)}`);
+  }
+  return out;
+}
+
 const GROUP_BUCKETS = [
   { min: 1, max: 2, fr: "Pour 2 personnes", en: "For 2 people" },
   { min: 3, max: 8, fr: "De 3 à 8 personnes", en: "3 to 8 people" },
