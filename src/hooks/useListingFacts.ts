@@ -6,6 +6,7 @@ import {
   listingFeatures,
   listingHeadlines,
   pricePerPerson,
+  residencePosition,
   sameResidence,
   type ListingFactsInput,
 } from "../lib/listingFacts";
@@ -56,6 +57,7 @@ export function useListingFacts(property: ResidenceSibling | null | undefined, l
       ideal: idealFor(property, lang),
       perPerson: pricePerPerson(property),
       features: listingFeatures(property, lang),
+      position: residencePosition(property, siblings, lang),
       siblings: siblings.map((s) => ({ ...s, headline: headlinesUi.get(s.id) || s.title || "" })),
     };
   }, [property, hostListings, lang]);

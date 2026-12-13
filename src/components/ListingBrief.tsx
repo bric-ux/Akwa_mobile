@@ -32,6 +32,11 @@ export default function ListingBrief({
       facts.features.map((f, i) => (i ? f : f.charAt(0).toUpperCase() + f.slice(1))).join(', '),
     ]);
 
+  if (facts.position?.length) {
+    const pos = facts.position.join(', ');
+    rows.push([en ? 'In the residence' : 'Dans la résidence', pos.charAt(0).toUpperCase() + pos.slice(1)]);
+  }
+
   const siblings = facts.siblings;
   const visible = showAll ? siblings : siblings.slice(0, 5);
   if (!rows.length && !siblings.length) return null;
