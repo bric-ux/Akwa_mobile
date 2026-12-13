@@ -19,6 +19,14 @@ import { useICalSync, ICalLink } from '../hooks/useICalSync';
 import { supabase } from '../services/supabase';
 import * as Clipboard from 'expo-clipboard';
 
+const ICAL_PLATFORMS = [
+  { value: 'airbnb', label: 'Airbnb' },
+  { value: 'booking', label: 'Booking.com' },
+  { value: 'vrbo', label: 'Vrbo' },
+  { value: 'other', label: 'Autre site' },
+];
+const platformLabel = (value: string) => ICAL_PLATFORMS.find((p) => p.value === value)?.label || value;
+
 const PropertyCalendarScreen: React.FC = () => {
   const navigation = useNavigation();
   const route = useRoute();
@@ -40,6 +48,11 @@ const PropertyCalendarScreen: React.FC = () => {
   const [icalUrl, setICalUrl] = useState('');
   const [icalPlatform, setICalPlatform] = useState('airbnb');
   const [exportUrl, setExportUrl] = useState<string>('');
+  const freePlatforms = ICAL_PLATFORMS.filter((p) => !icalLinks.some((l) => l.platform === p.value));
+
+  useEffect(() => {
+    if (!freePlatforms.some((p) => p.value === icalPlatform)) setICalPlatform(freePlatforms[0]?.value || '');
+  }, [icalLinks]);
 
   useEffect(() => {
     loadBlockedDates();
@@ -80,13 +93,14 @@ const PropertyCalendarScreen: React.FC = () => {
       return;
     }
     
-    const result = await addICalLink(propertyId, icalPlatform, icalUrl);
+    const platform = icalPlatform;
+    const result = await addICalLink(propertyId, platform, icalUrl);
     if (result.success) {
       setICalUrl('');
       setShowICalForm(false);
       await loadICalLinks();
-      await refetch();
-      await loadBlockedDates();
+      // Première importation tout de suite, sans attendre la mise à jour automatique.
+      await handleSyncCalendar(platform);
     }
   };
 
@@ -99,16 +113,17 @@ const PropertyCalendarScreen: React.FC = () => {
     }
   };
 
-  const handleRemoveICalLink = async (linkId: string) => {
+  const handleRemoveICalLink = async (linkId: string, platform: string) => {
     Alert.alert(
-      'Confirmer la suppression',
-      'Êtes-vous sûr de vouloir supprimer ce lien de synchronisation ?',
+      `Retirer ${platformLabel(platform)} ?`,
+      'Les dates importées depuis ce site seront libérées.',
       [
         { text: 'Annuler', style: 'cancel' },
         {
-          text: 'Supprimer',
+          text: 'Retirer',
           style: 'destructive',
           onPress: async () => {
+            await clearSyncedBlockedDates(propertyId, platform, true);
             const result = await removeICalLink(linkId);
             if (result.success) {
               await loadICalLinks();
@@ -121,27 +136,11 @@ const PropertyCalendarScreen: React.FC = () => {
     );
   };
 
-  const handleClearLinkBlockedDates = async (platform: string) => {
-    Alert.alert(
-      'Retirer les blocages',
-      `Supprimer tous les blocages ajoutés via la synchronisation ${platform} ?`,
-      [
-        { text: 'Annuler', style: 'cancel' },
-        {
-          text: 'Retirer',
-          style: 'destructive',
-          onPress: async () => {
-            const result = await clearSyncedBlockedDates(propertyId, platform);
-            if (result.success) {
-              await loadBlockedDates();
-              await refetch();
-              await loadICalLinks();
-            }
-          },
-        },
-      ]
-    );
-  };
+  // Les périodes terminées n'intéressent plus l'hôte : on n'affiche que celles à venir.
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const upcomingPeriods = unavailableDates
+    .filter((period) => period.end_date >= todayStr)
+    .sort((a, b) => a.start_date.localeCompare(b.start_date));
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -470,13 +469,13 @@ const PropertyCalendarScreen: React.FC = () => {
 
         {/* Périodes indisponibles */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Périodes indisponibles</Text>
+          <Text style={styles.sectionTitle}>Périodes indisponibles à venir</Text>
           {calendarLoading ? (
             <ActivityIndicator size="small" color="#e67e22" />
-          ) : unavailableDates.length === 0 ? (
+          ) : upcomingPeriods.length === 0 ? (
             <Text style={styles.emptyText}>Aucune période indisponible</Text>
           ) : (
-            unavailableDates.map((period, index) => {
+            upcomingPeriods.map((period, index) => {
               const isBlocked = blockedDatesList.find(
                 b => b.start_date === period.start_date && b.end_date === period.end_date
               );
@@ -518,170 +517,126 @@ const PropertyCalendarScreen: React.FC = () => {
           )}
         </View>
 
-        {/* Lien d'export iCal */}
+        {/* Synchronisation Airbnb, Booking… (même contenu que le site, src/components/ICalSyncPanel.tsx) */}
         <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Ionicons name="share-outline" size={20} color="#e67e22" style={{ marginRight: 8 }} />
-            <Text style={styles.sectionTitle}>Lien d'export pour autres sites</Text>
-          </View>
+          <Text style={styles.syncTitle}>Synchroniser avec Airbnb, Booking…</Text>
           <Text style={styles.sectionSubtitle}>
-            Copiez ce lien pour synchroniser votre calendrier avec d'autres plateformes (Airbnb, Booking.com, etc.)
+            Pour éviter les doubles réservations, les calendriers se mettent à jour automatiquement dans les deux sens.
           </Text>
-          
-          <View style={styles.exportUrlContainer}>
-            <Text style={styles.exportUrlText} numberOfLines={1}>
-              {exportUrl}
+
+          <View style={styles.syncStep}>
+            <Text style={styles.syncStepTitle}>1. Vos dates AkwaHome sur Airbnb ou Booking</Text>
+            <Text style={styles.syncStepText}>
+              Copiez ce lien et collez-le dans le calendrier d'Airbnb ou de Booking, option « Importer un calendrier ».
             </Text>
-            <TouchableOpacity
-              style={styles.copyButton}
-              onPress={handleCopyExportUrl}
-            >
-              <Ionicons name="copy-outline" size={20} color="#e67e22" />
-              <Text style={styles.copyButtonText}>Copier</Text>
-            </TouchableOpacity>
+            <View style={styles.exportUrlContainer}>
+              <Text style={styles.exportUrlText} numberOfLines={1}>
+                {exportUrl}
+              </Text>
+              <TouchableOpacity style={styles.copyButton} onPress={handleCopyExportUrl}>
+                <Ionicons name="copy-outline" size={18} color="#fff" />
+                <Text style={styles.copyButtonText}>Copier</Text>
+              </TouchableOpacity>
+            </View>
           </View>
-        </View>
 
-        {/* Synchronisation iCal */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Ionicons name="link" size={20} color="#e67e22" style={{ marginRight: 8 }} />
-            <Text style={styles.sectionTitle}>Synchronisation Airbnb & autres plateformes</Text>
-          </View>
-          <Text style={styles.sectionSubtitle}>
-            Importez automatiquement les réservations depuis d'autres plateformes via iCal
-          </Text>
+          <View style={[styles.syncStep, styles.syncStepLast]}>
+            <Text style={styles.syncStepTitle}>2. Vos réservations Airbnb ou Booking sur AkwaHome</Text>
+            <Text style={styles.syncStepText}>
+              Sur Airbnb ou Booking, choisissez « Exporter le calendrier », copiez le lien obtenu et collez-le ci-dessous.
+              Les dates réservées là-bas seront bloquées ici.
+            </Text>
 
-          {!showICalForm ? (
-            <TouchableOpacity
-              style={styles.addICalButton}
-              onPress={() => setShowICalForm(true)}
-            >
-              <Ionicons name="add-circle-outline" size={20} color="#e67e22" />
-              <Text style={styles.addICalButtonText}>Ajouter une synchronisation</Text>
-            </TouchableOpacity>
-          ) : (
-            <View style={styles.icalForm}>
-              <View style={styles.inputSection}>
-                <Text style={styles.label}>Plateforme</Text>
-                <View style={styles.platformSelector}>
-                  {['airbnb', 'booking', 'vrbo', 'other'].map((platform) => (
+            {icalLinks.map((link) => (
+              <View key={link.id} style={styles.icalLinkCard}>
+                <View style={styles.icalLinkInfo}>
+                  <Text style={styles.icalLinkName}>{platformLabel(link.platform)}</Text>
+                  <Text style={styles.syncDate}>
+                    {link.last_synced_at
+                      ? `Mis à jour le ${new Date(link.last_synced_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} à ${new Date(link.last_synced_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`
+                      : 'Pas encore importé'}
+                  </Text>
+                </View>
+                <View style={styles.icalLinkActions}>
+                  <TouchableOpacity
+                    style={[styles.syncButton, { marginRight: 16 }]}
+                    onPress={() => handleSyncCalendar(link.platform)}
+                    disabled={icalLoading}
+                    accessibilityLabel={`Mettre à jour ${platformLabel(link.platform)}`}
+                  >
+                    <Ionicons name="refresh" size={20} color="#475569" />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.deleteButton}
+                    onPress={() => handleRemoveICalLink(link.id, link.platform)}
+                    disabled={icalLoading}
+                    accessibilityLabel={`Retirer ${platformLabel(link.platform)}`}
+                  >
+                    <Ionicons name="trash-outline" size={20} color="#94a3b8" />
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ))}
+
+            {freePlatforms.length > 0 && (showICalForm || icalLinks.length === 0) ? (
+              <View style={styles.icalForm}>
+                <View style={styles.platformRow}>
+                  {freePlatforms.map((p) => (
                     <TouchableOpacity
-                      key={platform}
-                      style={[
-                        styles.platformOption,
-                        icalPlatform === platform && styles.platformOptionActive,
-                        { marginRight: 8, marginBottom: 8 }
-                      ]}
-                      onPress={() => setICalPlatform(platform)}
+                      key={p.value}
+                      style={[styles.platformOption, icalPlatform === p.value && styles.platformOptionActive]}
+                      onPress={() => setICalPlatform(p.value)}
                     >
-                      <Text style={[
-                        styles.platformOptionText,
-                        icalPlatform === platform && styles.platformOptionTextActive
-                      ]}>
-                        {platform.charAt(0).toUpperCase() + platform.slice(1)}
+                      <Text style={[styles.platformOptionText, icalPlatform === p.value && styles.platformOptionTextActive]}>
+                        {p.label}
                       </Text>
                     </TouchableOpacity>
                   ))}
                 </View>
-              </View>
-
-              <View style={styles.inputSection}>
-                <Text style={styles.label}>URL du calendrier iCal</Text>
                 <TextInput
-                  style={styles.textInput}
+                  style={[styles.textInput, { marginBottom: 10 }]}
                   value={icalUrl}
                   onChangeText={setICalUrl}
-                  placeholder="https://www.airbnb.com/calendar/ical/..."
-                  keyboardType="url"
+                  placeholder="https://www.airbnb.fr/calendar/ical/…"
+                  placeholderTextColor="#94a3b8"
                   autoCapitalize="none"
                   autoCorrect={false}
+                  keyboardType="url"
                 />
-                <Text style={styles.hint}>
-                  Copiez l'URL iCal depuis les paramètres de votre calendrier sur {icalPlatform}
-                </Text>
-              </View>
-
-              <View style={styles.actionButtons}>
-                <TouchableOpacity
-                  style={[styles.actionButton, styles.blockButton]}
-                  onPress={handleAddICalLink}
-                  disabled={icalLoading || !icalUrl.trim()}
-                >
-                  {icalLoading ? (
-                    <ActivityIndicator color="#fff" />
-                  ) : (
-                    <>
-                      <Ionicons name="checkmark-circle" size={20} color="#fff" />
+                <View style={styles.actionButtons}>
+                  <TouchableOpacity
+                    style={[styles.actionButton, styles.blockButton, (!icalUrl.trim() || icalLoading) && { opacity: 0.5 }]}
+                    onPress={handleAddICalLink}
+                    disabled={icalLoading || !icalUrl.trim()}
+                  >
+                    {icalLoading ? (
+                      <ActivityIndicator size="small" color="#fff" />
+                    ) : (
                       <Text style={styles.actionButtonText}>Ajouter</Text>
-                    </>
-                  )}
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.actionButton, styles.cancelButton]}
-                  onPress={() => {
-                    setShowICalForm(false);
-                    setICalUrl('');
-                  }}
-                >
-                  <Ionicons name="close" size={20} color="#fff" />
-                  <Text style={styles.actionButtonText}>Annuler</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          )}
-
-          {/* Liste des synchronisations actives */}
-          {icalLinks.length > 0 && (
-            <View style={styles.icalLinksList}>
-              <Text style={styles.subsectionTitle}>Synchronisations actives</Text>
-              {icalLinks.map((link) => (
-                <View key={link.id} style={styles.icalLinkCard}>
-                  <View style={styles.icalLinkInfo}>
-                    <View style={styles.platformBadge}>
-                      <Text style={styles.platformBadgeText}>
-                        {link.platform.charAt(0).toUpperCase() + link.platform.slice(1)}
-                      </Text>
-                    </View>
-                    {link.last_synced_at && (
-                      <Text style={styles.syncDate}>
-                        Dernière sync: {new Date(link.last_synced_at).toLocaleDateString('fr-FR', {
-                          day: '2-digit',
-                          month: '2-digit',
-                          year: 'numeric',
-                          hour: '2-digit',
-                          minute: '2-digit'
-                        })}
-                      </Text>
                     )}
-                  </View>
-                  <View style={styles.icalLinkActions}>
+                  </TouchableOpacity>
+                  {icalLinks.length > 0 && (
                     <TouchableOpacity
-                      style={[styles.syncButton, { marginRight: 12 }]}
-                      onPress={() => handleSyncCalendar(link.platform)}
-                      disabled={icalLoading}
+                      style={[styles.actionButton, styles.cancelButton]}
+                      onPress={() => {
+                        setShowICalForm(false);
+                        setICalUrl('');
+                      }}
                     >
-                      <Ionicons name="refresh" size={18} color="#e67e22" />
+                      <Text style={styles.actionButtonText}>Annuler</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.syncButton, { marginRight: 12 }]}
-                      onPress={() => handleClearLinkBlockedDates(link.platform)}
-                      disabled={icalLoading}
-                    >
-                      <Ionicons name="remove-circle-outline" size={18} color="#e67e22" />
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={styles.deleteButton}
-                      onPress={() => handleRemoveICalLink(link.id)}
-                      disabled={icalLoading}
-                    >
-                      <Ionicons name="trash-outline" size={18} color="#e74c3c" />
-                    </TouchableOpacity>
-                  </View>
+                  )}
                 </View>
-              ))}
-            </View>
-          )}
+              </View>
+            ) : (
+              freePlatforms.length > 0 && (
+                <TouchableOpacity style={styles.addICalButton} onPress={() => setShowICalForm(true)}>
+                  <Ionicons name="add" size={18} color="#334155" />
+                  <Text style={styles.addICalButtonText}>Ajouter un autre site</Text>
+                </TouchableOpacity>
+              )
+            )}
+          </View>
         </View>
 
         {/* Légende */}
@@ -698,7 +653,7 @@ const PropertyCalendarScreen: React.FC = () => {
             </View>
             <View style={styles.legendItem}>
               <View style={[styles.legendColor, { backgroundColor: '#6c5ce7' }]} />
-              <Text style={styles.legendText}>Bloqué (sync iCal)</Text>
+              <Text style={styles.legendText}>Bloqué (Airbnb, Booking…)</Text>
             </View>
             <View style={styles.legendItem}>
               <View style={[styles.legendColor, { backgroundColor: '#e74c3c' }]} />
@@ -1067,23 +1022,18 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 16,
     borderWidth: 1,
-    borderColor: '#e67e22',
-    borderStyle: 'dashed',
+    borderColor: '#cbd5e1',
     borderRadius: 8,
     backgroundColor: '#fff',
   },
   addICalButtonText: {
     fontSize: 14,
-    color: '#e67e22',
+    color: '#334155',
     fontWeight: '500',
     marginLeft: 8,
   },
   icalForm: {
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#e9ecef',
-    borderRadius: 8,
-    backgroundColor: '#f8f9fa',
+    marginTop: 4,
   },
   platformSelector: {
     flexDirection: 'row',
@@ -1170,15 +1120,54 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontWeight: '600',
   },
+  syncTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#0f172a',
+    marginBottom: 4,
+  },
+  syncStep: {
+    borderTopWidth: 1,
+    borderTopColor: '#e2e8f0',
+    paddingTop: 14,
+    paddingBottom: 14,
+  },
+  syncStepLast: {
+    paddingBottom: 0,
+  },
+  syncStepTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0f172a',
+    marginBottom: 4,
+  },
+  syncStepText: {
+    fontSize: 13,
+    color: '#475569',
+    lineHeight: 19,
+    marginBottom: 10,
+  },
+  icalLinkName: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0f172a',
+  },
+  platformRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 10,
+  },
   exportUrlContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: '#f8fafc',
     borderRadius: 8,
-    padding: 12,
-    marginTop: 12,
+    paddingVertical: 6,
+    paddingLeft: 12,
+    paddingRight: 6,
     borderWidth: 1,
-    borderColor: '#e9ecef',
+    borderColor: '#e2e8f0',
   },
   exportUrlText: {
     flex: 1,
@@ -1189,14 +1178,14 @@ const styles = StyleSheet.create({
   copyButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f0f0f0',
+    backgroundColor: '#e67e22',
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 6,
     gap: 6,
   },
   copyButtonText: {
-    color: '#e67e22',
+    color: '#fff',
     fontSize: 14,
     fontWeight: '600',
   },

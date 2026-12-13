@@ -35,6 +35,19 @@ export const useICalSync = () => {
     platform: string,
     importUrl: string
   ): Promise<{ success: boolean }> => {
+    const url = importUrl.trim();
+    if (!/^(https?|webcal):\/\//i.test(url)) {
+      Alert.alert('Lien invalide', 'Le lien doit commencer par https://');
+      return { success: false };
+    }
+    // Erreur fréquente : coller ici le lien AkwaHome, fait pour Airbnb.
+    if (/export-ical|akwahome\.com\/api\/ical/i.test(url)) {
+      Alert.alert(
+        'Ce lien est votre lien AkwaHome',
+        'Collez-le dans Airbnb ou Booking, pas ici. Ici, collez le lien exporté par Airbnb ou Booking.',
+      );
+      return { success: false };
+    }
     setLoading(true);
     try {
       // Pour l'export URL, on utilise une URL générique (sera géré côté serveur)
@@ -46,7 +59,7 @@ export const useICalSync = () => {
         .upsert({
           property_id: propertyId,
           platform,
-          import_url: importUrl,
+          import_url: url.replace(/^webcal:/i, 'https:'),
           export_url: exportUrl,
           sync_enabled: true,
         }, {
@@ -55,7 +68,6 @@ export const useICalSync = () => {
 
       if (error) throw error;
 
-      Alert.alert('Succès', 'Lien iCal ajouté avec succès');
       return { success: true };
     } catch (error: any) {
       console.error('Error adding iCal link:', error);
@@ -104,7 +116,7 @@ export const useICalSync = () => {
 
       if (error) throw error;
 
-      Alert.alert('Succès', 'Lien iCal supprimé');
+      Alert.alert('Calendrier retiré', 'Les dates importées depuis ce site ont été libérées.');
       return { success: true };
     } catch (error: any) {
       console.error('Error removing iCal link:', error);
@@ -117,7 +129,8 @@ export const useICalSync = () => {
 
   const clearSyncedBlockedDates = async (
     propertyId: string,
-    platform: string
+    platform: string,
+    silent = false
   ): Promise<{ success: boolean; deletedCount?: number }> => {
     setLoading(true);
     try {
@@ -130,10 +143,7 @@ export const useICalSync = () => {
 
       if (error) throw error;
 
-      Alert.alert(
-        'Succès',
-        `Blocages retirés (${count ?? 0}) pour ${platform}`
-      );
+      if (!silent) Alert.alert('Succès', `Blocages retirés (${count ?? 0}) pour ${platform}`);
       return { success: true, deletedCount: count ?? 0 };
     } catch (error: any) {
       console.error('Error clearing synced blocked dates:', error);
