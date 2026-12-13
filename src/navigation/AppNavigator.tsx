@@ -141,6 +141,8 @@ import {
   useTabNotificationBadges,
 } from '../contexts/TabNotificationBadgesContext';
 import { TabBarBadgeIcon } from '../components/TabBarBadgeIcon';
+import { TabBarAvatarIcon } from '../components/TabBarAvatarIcon';
+import { FLOATING_TAB_BAR_OPTIONS } from './floatingTabBar';
 
 // Types
 import { RootStackParamList, TabParamList, HostTabParamList, VehicleTabParamList, VehicleOwnerTabParamList, MonthlyRentalTabParamList, HotelOwnerTabParamList } from '../types';
@@ -165,6 +167,9 @@ const TabNavigator = () => {
     <Tab.Navigator
       screenOptions={({ route }) => ({
         tabBarIcon: ({ focused, color, size }) => {
+          if (route.name.endsWith('ProfileTab')) {
+            return <TabBarAvatarIcon focused={focused} color={color} size={size} />;
+          }
           let iconName: keyof typeof Ionicons.glyphMap;
           let badgeCount = 0;
 
@@ -194,6 +199,7 @@ const TabNavigator = () => {
             />
           );
         },
+        ...FLOATING_TAB_BAR_OPTIONS,
         tabBarActiveTintColor: '#e67e22',
         tabBarInactiveTintColor: 'gray',
         headerShown: false,
@@ -238,6 +244,9 @@ const HostTabNavigator = () => {
       initialRouteName="HostPropertiesTab"
       screenOptions={({ route }) => ({
         tabBarIcon: ({ focused, color, size }) => {
+          if (route.name.endsWith('ProfileTab')) {
+            return <TabBarAvatarIcon focused={focused} color={color} size={size} />;
+          }
           let iconName: keyof typeof Ionicons.glyphMap;
           let badgeCount = 0;
 
@@ -270,6 +279,7 @@ const HostTabNavigator = () => {
             />
           );
         },
+        ...FLOATING_TAB_BAR_OPTIONS,
         tabBarActiveTintColor: HOST_COLORS.primary,
         tabBarInactiveTintColor: 'gray',
         headerShown: false,
@@ -319,6 +329,9 @@ const VehicleOwnerTabNavigator = () => {
       initialRouteName="VehicleOwnerVehiclesTab"
       screenOptions={({ route }) => ({
         tabBarIcon: ({ focused, color, size }) => {
+          if (route.name.endsWith('ProfileTab')) {
+            return <TabBarAvatarIcon focused={focused} color={color} size={size} />;
+          }
           let iconName: keyof typeof Ionicons.glyphMap;
           let badgeCount = 0;
 
@@ -351,6 +364,7 @@ const VehicleOwnerTabNavigator = () => {
             />
           );
         },
+        ...FLOATING_TAB_BAR_OPTIONS,
         tabBarActiveTintColor: VEHICLE_COLORS.primary,
         tabBarInactiveTintColor: 'gray',
         headerShown: false,
@@ -400,6 +414,9 @@ const VehicleTabNavigator = () => {
       initialRouteName="VehiclesTab"
       screenOptions={({ route }) => ({
         tabBarIcon: ({ focused, color, size }) => {
+          if (route.name.endsWith('ProfileTab')) {
+            return <TabBarAvatarIcon focused={focused} color={color} size={size} />;
+          }
           let iconName: keyof typeof Ionicons.glyphMap;
           let badgeCount = 0;
 
@@ -429,6 +446,7 @@ const VehicleTabNavigator = () => {
             />
           );
         },
+        ...FLOATING_TAB_BAR_OPTIONS,
         tabBarActiveTintColor: TRAVELER_COLORS.primary,
         tabBarInactiveTintColor: 'gray',
         headerShown: false,
@@ -473,6 +491,9 @@ const MonthlyRentalOwnerTabNavigator = () => {
       initialRouteName="MonthlyRentalListingsTab"
       screenOptions={({ route }) => ({
         tabBarIcon: ({ focused, color, size }) => {
+          if (route.name.endsWith('ProfileTab')) {
+            return <TabBarAvatarIcon focused={focused} color={color} size={size} />;
+          }
           let iconName: keyof typeof Ionicons.glyphMap;
           let badgeCount = 0;
           if (route.name === 'MonthlyRentalListingsTab') {
@@ -499,6 +520,7 @@ const MonthlyRentalOwnerTabNavigator = () => {
             />
           );
         },
+        ...FLOATING_TAB_BAR_OPTIONS,
         tabBarActiveTintColor: MONTHLY_RENTAL_COLORS.primary,
         tabBarInactiveTintColor: 'gray',
         headerShown: false,
@@ -543,6 +565,9 @@ const HotelOwnerTabNavigator = () => {
       initialRouteName="HotelEstablishmentsTab"
       screenOptions={({ route }) => ({
         tabBarIcon: ({ focused, color, size }) => {
+          if (route.name.endsWith('ProfileTab')) {
+            return <TabBarAvatarIcon focused={focused} color={color} size={size} />;
+          }
           let iconName: keyof typeof Ionicons.glyphMap;
           let badgeCount = 0;
           if (route.name === 'HotelEstablishmentsTab') {
@@ -567,6 +592,7 @@ const HotelOwnerTabNavigator = () => {
             />
           );
         },
+        ...FLOATING_TAB_BAR_OPTIONS,
         tabBarActiveTintColor: HOTEL_COLORS.primary,
         tabBarInactiveTintColor: 'gray',
         headerShown: false,
