@@ -38,6 +38,9 @@
         "track": "production",
         "releaseStatus": "completed",
         "serviceAccountKeyPath": "./google-service-account.json"
+      },
+      "ios": {
+        "ascAppId": "6759828066"
       }
     }
   }
