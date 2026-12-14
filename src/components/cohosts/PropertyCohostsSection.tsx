@@ -6,6 +6,7 @@ import {
   KeyboardAvoidingView,
   Modal,
   Platform,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -27,7 +28,7 @@ const ROLES: CohostRole[] = ['calendar_messages', 'full'];
 const displayName = (c: OwnerCohost) =>
   [c.cohost_first_name, c.cohost_last_name].filter(Boolean).join(' ').trim() || c.invited_email;
 
-function RolePicker({ value, onChange }: { value: CohostRole; onChange: (r: CohostRole) => void }) {
+function RolePicker({ value, onChange }: { value: CohostRole | null; onChange: (r: CohostRole) => void }) {
   return (
     <View style={{ gap: 8 }}>
       {ROLES.map((r) => (
@@ -51,12 +52,20 @@ export default function PropertyCohostsSection({ propertyId, hostId }: { propert
   const { cohosts, loading, invite, changeRole, revoke, resend } = usePropertyCohosts(propertyId);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [email, setEmail] = useState('');
-  const [role, setRole] = useState<CohostRole>('calendar_messages');
+  const [role, setRole] = useState<CohostRole | null>(null);
+  const [manageOpen, setManageOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [roleEdit, setRoleEdit] = useState<OwnerCohost | null>(null);
   const [roleEditValue, setRoleEditValue] = useState<CohostRole>('calendar_messages');
 
+  const resetInvite = () => {
+    setInviteOpen(false);
+    setEmail('');
+    setRole(null);
+  };
+
   const submitInvite = async () => {
+    if (!role) return;
     const value = email.trim();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)) {
       Alert.alert('Adresse email invalide');
@@ -65,14 +74,12 @@ export default function PropertyCohostsSection({ propertyId, hostId }: { propert
     setBusy(true);
     try {
       await invite(value, role, hostId);
-      setInviteOpen(false);
-      setEmail('');
-      setRole('calendar_messages');
+      resetInvite();
       Alert.alert('Invitation envoyée', `Un email a été envoyé à ${value}.`);
     } catch (e) {
       const msg = String((e as any)?.message || '');
       if (msg === 'email_failed' || msg === 'email_not_configured') {
-        setInviteOpen(false);
+        resetInvite();
         Alert.alert('Invitation créée, email non parti', 'Utilisez « Renvoyer l’invitation » dans quelques minutes.');
       } else {
         Alert.alert(cohostErrorMessage(e));
@@ -147,75 +154,121 @@ export default function PropertyCohostsSection({ propertyId, hostId }: { propert
     }
   };
 
+  const active = cohosts.filter((c) => c.status === 'accepted').length;
+  const pending = cohosts.filter((c) => c.status === 'pending').length;
+  const summary = loading
+    ? ''
+    : cohosts.length === 0
+      ? 'Aucun'
+      : [active ? `${active} actif${active > 1 ? 's' : ''}` : '', pending ? `${pending} en attente` : '']
+          .filter(Boolean)
+          .join(' · ');
+
+  const closeManage = () => {
+    if (busy) return;
+    setManageOpen(false);
+    resetInvite();
+  };
+
   return (
-    <View style={styles.card}>
-      <View style={styles.headerRow}>
-        <View style={{ flex: 1 }}>
-          <View style={styles.titleRow}>
-            <Ionicons name="people-outline" size={20} color="#64748b" />
-            <Text style={styles.title}>Co-hôtes</Text>
-          </View>
-          <Text style={styles.subtitle}>Confiez la gestion de ce logement à une personne de confiance.</Text>
-        </View>
-        <TouchableOpacity style={styles.inviteButton} onPress={() => setInviteOpen(true)}>
-          <Ionicons name="person-add-outline" size={16} color="#0f172a" />
-          <Text style={styles.inviteButtonText}>Inviter</Text>
-        </TouchableOpacity>
-      </View>
+    <>
+      <TouchableOpacity style={styles.entryRow} onPress={() => setManageOpen(true)} activeOpacity={0.7}>
+        <Ionicons name="people-outline" size={22} color="#16a085" />
+        <Text style={styles.entryLabel}>Co-hôtes</Text>
+        <Text style={styles.entrySummary}>{summary}</Text>
+        <Ionicons name="chevron-forward" size={18} color="#94a3b8" />
+      </TouchableOpacity>
 
-      {!loading &&
-        cohosts.map((c) => (
-          <TouchableOpacity key={c.id} style={styles.row} onPress={() => openActions(c)}>
-            {c.cohost_avatar_url ? (
-              <Image source={{ uri: c.cohost_avatar_url }} style={styles.avatar} />
-            ) : (
-              <View style={[styles.avatar, styles.avatarFallback]}>
-                <Text style={styles.avatarLetter}>{displayName(c).charAt(0).toUpperCase()}</Text>
-              </View>
-            )}
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={styles.rowName} numberOfLines={1}>
-                {displayName(c)}
-              </Text>
-              <Text style={styles.rowMeta} numberOfLines={1}>
-                {c.status === 'pending' ? 'En attente · ' : ''}
-                {COHOST_ROLE_LABEL[c.role]}
-              </Text>
-            </View>
-            <Ionicons name="ellipsis-horizontal" size={18} color="#64748b" />
-          </TouchableOpacity>
-        ))}
-
-      <Modal visible={inviteOpen} animationType="slide" transparent onRequestClose={() => { if (!busy) setInviteOpen(false); }}>
+      <Modal visible={manageOpen} animationType="slide" transparent onRequestClose={closeManage}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalBackdrop}>
+          <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={closeManage} />
           <View style={styles.sheet}>
-            <Text style={styles.sheetTitle}>Inviter un co-hôte</Text>
-            <Text style={styles.sheetText}>
-              La personne reçoit un email pour accepter avec son compte AkwaHome. Vous pourrez la retirer à tout moment.
-            </Text>
-            <Text style={styles.label}>Email</Text>
-            <TextInput
-              value={email}
-              onChangeText={setEmail}
-              placeholder="nom@exemple.com"
-              placeholderTextColor="#94a3b8"
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoCorrect={false}
-              style={styles.input}
-            />
-            <Text style={styles.label}>Niveau</Text>
-            <RolePicker value={role} onChange={setRole} />
-            <TouchableOpacity
-              style={[styles.primary, (busy || !email.trim()) && { opacity: 0.5 }]}
-              disabled={busy || !email.trim()}
-              onPress={submitInvite}
-            >
-              {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Envoyer l’invitation</Text>}
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.secondary} disabled={busy} onPress={() => setInviteOpen(false)}>
-              <Text style={styles.secondaryText}>Annuler</Text>
-            </TouchableOpacity>
+            <View style={styles.grabber} />
+            {!inviteOpen ? (
+              <>
+                <View style={styles.sheetHeader}>
+                  <Text style={styles.sheetTitle}>Co-hôtes</Text>
+                  <TouchableOpacity onPress={closeManage} hitSlop={10}>
+                    <Ionicons name="close" size={22} color="#64748b" />
+                  </TouchableOpacity>
+                </View>
+                <Text style={styles.sheetText}>Confiez la gestion de ce logement à une personne de confiance.</Text>
+
+                {!loading && cohosts.length === 0 && (
+                  <View style={styles.empty}>
+                    <Text style={styles.emptyText}>Aucun co-hôte pour le moment.</Text>
+                  </View>
+                )}
+
+                {cohosts.length > 0 && (
+                  <ScrollView style={{ maxHeight: 320, marginTop: 8 }}>
+                    {cohosts.map((c, i) => (
+                      <TouchableOpacity
+                        key={c.id}
+                        style={[styles.row, i === 0 && { borderTopWidth: 0 }]}
+                        onPress={() => openActions(c)}
+                      >
+                        {c.cohost_avatar_url ? (
+                          <Image source={{ uri: c.cohost_avatar_url }} style={styles.avatar} />
+                        ) : (
+                          <View style={[styles.avatar, styles.avatarFallback]}>
+                            <Text style={styles.avatarLetter}>{displayName(c).charAt(0).toUpperCase()}</Text>
+                          </View>
+                        )}
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text style={styles.rowName} numberOfLines={1}>
+                            {displayName(c)}
+                          </Text>
+                          <Text style={styles.rowMeta} numberOfLines={1}>
+                            {c.status === 'pending' ? 'En attente · ' : ''}
+                            {COHOST_ROLE_LABEL[c.role]}
+                          </Text>
+                        </View>
+                        <Ionicons name="ellipsis-horizontal" size={18} color="#64748b" />
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                )}
+
+                <TouchableOpacity style={styles.primary} onPress={() => setInviteOpen(true)}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Ionicons name="person-add-outline" size={18} color="#fff" />
+                    <Text style={styles.primaryText}>Inviter un co-hôte</Text>
+                  </View>
+                </TouchableOpacity>
+              </>
+            ) : (
+              <>
+                <TouchableOpacity onPress={resetInvite} disabled={busy} style={styles.back} hitSlop={8}>
+                  <Ionicons name="arrow-back" size={18} color="#64748b" />
+                  <Text style={styles.backText}>Retour</Text>
+                </TouchableOpacity>
+                <Text style={styles.sheetTitle}>Inviter un co-hôte</Text>
+                <Text style={styles.sheetText}>
+                  La personne reçoit un email pour accepter avec son compte AkwaHome. Vous pourrez la retirer à tout moment.
+                </Text>
+                <Text style={styles.label}>Email</Text>
+                <TextInput
+                  value={email}
+                  onChangeText={setEmail}
+                  placeholder="nom@exemple.com"
+                  placeholderTextColor="#94a3b8"
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  style={styles.input}
+                />
+                <Text style={styles.label}>Niveau</Text>
+                <RolePicker value={role} onChange={setRole} />
+                <TouchableOpacity
+                  style={[styles.primary, (busy || !email.trim() || !role) && { opacity: 0.5 }]}
+                  disabled={busy || !email.trim() || !role}
+                  onPress={submitInvite}
+                >
+                  {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Envoyer l’invitation</Text>}
+                </TouchableOpacity>
+              </>
+            )}
           </View>
         </KeyboardAvoidingView>
       </Modal>
@@ -235,36 +288,27 @@ export default function PropertyCohostsSection({ propertyId, hostId }: { propert
           </View>
         </View>
       </Modal>
-    </View>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    padding: 16,
-    marginHorizontal: 20,
-    marginTop: 4,
-    marginBottom: 16,
-  },
-  headerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  title: { fontSize: 17, fontWeight: '600', color: '#0f172a' },
-  subtitle: { fontSize: 13, color: '#64748b', marginTop: 4, lineHeight: 18 },
-  inviteButton: {
+  entryRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    gap: 12,
+    backgroundColor: '#fff',
+    paddingHorizontal: 20,
+    paddingVertical: 18,
   },
-  inviteButtonText: { fontSize: 14, fontWeight: '500', color: '#0f172a' },
+  entryLabel: { flex: 1, fontSize: 15, fontWeight: '500', color: '#333' },
+  entrySummary: { fontSize: 13, color: '#64748b' },
+  grabber: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: '#e2e8f0', marginBottom: 14 },
+  sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  empty: { backgroundColor: '#f8fafc', borderRadius: 10, paddingVertical: 22, alignItems: 'center', marginTop: 16 },
+  emptyText: { fontSize: 14, color: '#64748b' },
+  back: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 8, alignSelf: 'flex-start' },
+  backText: { fontSize: 14, color: '#64748b' },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -272,7 +316,6 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderTopWidth: 1,
     borderTopColor: '#f1f5f9',
-    marginTop: 4,
   },
   avatar: { width: 36, height: 36, borderRadius: 18 },
   avatarFallback: { backgroundColor: '#f1f5f9', alignItems: 'center', justifyContent: 'center' },
