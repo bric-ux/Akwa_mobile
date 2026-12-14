@@ -51,6 +51,7 @@ const HostBookingsScreen: React.FC = () => {
   const { canReviewGuest } = useGuestReviews();
   const [bookings, setBookings] = useState<HostBooking[]>([]);
   const [allProperties, setAllProperties] = useState<any[]>([]);
+  const [cohostRoles, setCohostRoles] = useState<Record<string, string>>({});
   const [refreshing, setRefreshing] = useState(false);
   const [selectedPropertyId, setSelectedPropertyId] = useState<string | null>(null);
   // Ouverture directe depuis une notification ou un lien SMS (param openBookingId).
@@ -119,6 +120,7 @@ const HostBookingsScreen: React.FC = () => {
       // Logements co-gérés : réservations en lecture seule.
       const { data: cohostedData } = await (supabase as any).rpc('my_cohosted_properties');
       const cohosted: any[] = cohostedData || [];
+      setCohostRoles(Object.fromEntries(cohosted.map((c) => [c.property_id, c.role])));
 
       // Charger les réservations
       const hostBookings = await getHostBookings(cohosted.map((c) => c.property_id));
@@ -565,6 +567,8 @@ const HostBookingsScreen: React.FC = () => {
     // Co-gestion : consultation seulement (accepter / annuler = hôte principal).
     const readOnly =
       !!user && !!(item.properties as any)?.host_id && (item.properties as any).host_id !== user.id;
+    // Co-hôte « Gestion complète » : peut accepter / refuser une demande en attente.
+    const cohostFull = readOnly && cohostRoles[(item.properties as any)?.id] === 'full';
     return (
     <View style={styles.bookingCard}>
       <View style={styles.bookingHeader}>
@@ -757,7 +761,7 @@ const HostBookingsScreen: React.FC = () => {
         today.setHours(0, 0, 0, 0);
         const hasAlreadyStarted = checkInDate <= today;
 
-        const shouldShowButtons = !readOnly && item.status === 'pending';
+        const shouldShowButtons = (!readOnly || cohostFull) && item.status === 'pending';
         
         if (shouldShowButtons) {
           console.log('🔘 [HostBookingsScreen] Boutons d\'action pour réservation:', {
@@ -796,8 +800,12 @@ const HostBookingsScreen: React.FC = () => {
         );
       })()}
 
-      {readOnly && (
-        <Text style={styles.cohostNote}>Co-gestion : l’hôte principal accepte ou annule.</Text>
+      {readOnly && !(cohostFull && item.status === 'pending') && (
+        <Text style={styles.cohostNote}>
+          {cohostFull
+            ? 'Co-gestion : l’annulation reste à l’hôte principal.'
+            : 'Co-gestion : l’hôte principal accepte ou annule.'}
+        </Text>
       )}
 
       {/* Bouton Annuler pour les réservations confirmées ou en cours */}

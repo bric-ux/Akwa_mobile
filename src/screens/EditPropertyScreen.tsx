@@ -1,3 +1,4 @@
+import { useAuth } from '../services/AuthContext';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
@@ -54,6 +55,9 @@ const EditPropertyScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
   
   const [property, setProperty] = useState<Property | null>(null);
+  const { user: authUser } = useAuth();
+  // Co-hôte « Gestion complète » : mêmes écrans, sans les réglages de paiement.
+  const isCohostEditor = !!authUser && !!(property as any)?.host_id && (property as any).host_id !== authUser.id;
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [availableAmenities, setAvailableAmenities] = useState<any[]>([]);
@@ -356,7 +360,8 @@ const EditPropertyScreen: React.FC = () => {
           ? customAmenities.split(',').map(a => a.trim()).filter(a => a.length > 0)
           : null,
         auto_booking: formData.auto_booking,
-        allow_partial_payment: formData.allow_partial_payment,
+        // Paiement partiel : réglage de paiement, réservé à l'hôte principal.
+        ...(isCohostEditor ? {} : { allow_partial_payment: formData.allow_partial_payment }),
         ...discounts,
         cancellation_policy: formData.cancellation_policy || 'flexible',
         virtual_tour_url: normalizedTour,
@@ -1312,7 +1317,7 @@ const EditPropertyScreen: React.FC = () => {
             'Accepter automatiquement les réservations sans validation manuelle'
           )}
 
-          {renderSwitchField(
+          {!isCohostEditor && renderSwitchField(
             'Autoriser le paiement partiel',
             'allow_partial_payment',
             formData.allow_partial_payment,
