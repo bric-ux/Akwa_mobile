@@ -475,13 +475,27 @@ const MessagingScreen: React.FC = () => {
     );
   }
 
-  const renderMessage = ({ item }: { item: Message }) => (
-    <MessageBubble
-      message={item}
-      isOwn={item.sender_id === user?.id}
-      showAvatar={false}
-    />
-  );
+  const renderMessage = ({ item }: { item: Message }) => {
+    const conv = selectedConversation;
+    const isMe = item.sender_id === user?.id;
+    const support = !conv || isAdminSupportConversation(conv);
+    const viewerIsGuest = !!conv && user?.id === conv.guest_id;
+    const fromGuest = !!conv && item.sender_id === conv.guest_id;
+    const fromHost = !!conv && item.sender_id === conv.host_id;
+    // Côté hôte/co-hôte : les messages des autres membres de l'équipe vont à droite.
+    const isTeam = !support && !isMe && !viewerIsGuest && !fromGuest;
+    const firstName = (item.sender_name || '').split(' ')[0];
+    const label = support
+      ? undefined
+      : isTeam
+        ? `${firstName && firstName !== 'Utilisateur' ? `${firstName} · ` : ''}${fromHost ? 'hôte' : 'co-hôte'}`
+        : viewerIsGuest && !isMe && !fromHost
+          ? 'Co-hôte'
+          : undefined;
+    return (
+      <MessageBubble message={item} isOwn={isMe} isTeam={isTeam} label={label} showAvatar={false} />
+    );
+  };
 
   const renderConversationList = () => (
     <View style={styles.conversationContainer}>
@@ -544,7 +558,11 @@ const MessagingScreen: React.FC = () => {
       )}
 
       <ConversationList
-        conversations={conversations}
+        conversations={
+          route.name === 'HostMessagingTab'
+            ? conversations
+            : conversations.filter((c) => !user || c.guest_id === user.id || c.host_id === user.id)
+        }
         onSelectConversation={handleSelectConversation}
         onOpenOffer={(conv) => {
           if (isAdminSupportConversation(conv)) return;

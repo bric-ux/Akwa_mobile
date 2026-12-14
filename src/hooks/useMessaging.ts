@@ -22,12 +22,19 @@ export const useMessaging = () => {
     setError(null);
     
     try {
+      // Co-hôtes : conversations des logements co-gérés (aucun changement sans co-gestion).
+      const { data: cohosted } = await (supabase as any).rpc('my_cohosted_properties');
+      const cohostedIds: string[] = ((cohosted || []) as { property_id: string }[]).map((c) => c.property_id);
+      const participantFilter =
+        cohostedIds.length > 0
+          ? `guest_id.eq.${userId},host_id.eq.${userId},property_id.in.(${cohostedIds.join(',')})`
+          : `guest_id.eq.${userId},host_id.eq.${userId}`;
       // D'abord, testons une requête simple
       log('🔄 [useMessaging] Test requête simple...');
       const { data: simpleData, error: simpleError } = await supabase
         .from('conversations')
         .select('*')
-        .or(`guest_id.eq.${userId},host_id.eq.${userId}`)
+        .or(participantFilter)
         .order('updated_at', { ascending: false });
 
       if (simpleError) {
@@ -71,7 +78,7 @@ export const useMessaging = () => {
             avatar_url
           )
         `)
-        .or(`guest_id.eq.${userId},host_id.eq.${userId}`)
+        .or(participantFilter)
         .order('updated_at', { ascending: false });
 
       if (error) {
@@ -373,8 +380,9 @@ export const useMessaging = () => {
             .single();
           if (!conversation) return;
 
+          // Un message de l'hôte ou d'un co-hôte va au voyageur ; celui du voyageur va à l'hôte.
           const recipientId =
-            senderId === conversation.host_id ? conversation.guest_id : conversation.host_id;
+            senderId === conversation.guest_id ? conversation.host_id : conversation.guest_id;
           if (!recipientId || recipientId === senderId) return;
 
           const isAdminSupport = conversation.kind === AKWAHOME_SUPPORT_KIND;
@@ -692,11 +700,18 @@ export const useMessaging = () => {
     try {
       const { data: conversation } = await supabase
         .from('conversations')
-        .select('guest_id, host_id')
+        .select('guest_id, host_id, property_id, kind')
         .eq('id', message.conversation_id)
         .single();
       
-      return conversation && (conversation.guest_id === userId || conversation.host_id === userId);
+      if (!conversation) return false;
+      if (conversation.guest_id === userId || conversation.host_id === userId) return true;
+      // Co-hôte du logement (jamais pour les conversations du support).
+      if (!conversation.property_id || conversation.kind === 'admin_support') return false;
+      const { data: isCohost } = await (supabase as any).rpc('is_property_cohost', {
+        p_property_id: conversation.property_id,
+      });
+      return isCohost === true;
     } catch (error) {
       console.error('Erreur lors de la vérification du message:', error);
       return false;

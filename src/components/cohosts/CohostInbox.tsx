@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Alert, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import { Ionicons } from '@expo/vector-icons';
 import { COHOST_ROLE_LABEL, cohostErrorMessage, useMyCohosting } from '../../hooks/useCohosts';
 
 /**
@@ -72,21 +73,45 @@ export default function CohostInbox() {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Logements que je co-gère</Text>
           {cohosted.map((c) => (
-            <TouchableOpacity
-              key={c.cohost_id}
-              style={[styles.card, styles.cardRow]}
-              onPress={() => navigation.navigate('PropertyDetails', { propertyId: c.property_id })}
-            >
-              {thumb(c.property_photo)}
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={styles.cardTitle} numberOfLines={1}>
-                  {c.property_title}
-                </Text>
-                <Text style={styles.cardMeta} numberOfLines={1}>
-                  Hôte : {c.host_first_name || '—'} · {COHOST_ROLE_LABEL[c.role]}
-                </Text>
+            <View key={c.cohost_id} style={styles.card}>
+              <TouchableOpacity
+                style={styles.cardRow}
+                onPress={() => navigation.navigate('PropertyDetails', { propertyId: c.property_id })}
+              >
+                {thumb(c.property_photo)}
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={styles.cardTitle} numberOfLines={1}>
+                    {c.property_title}
+                  </Text>
+                  <Text style={styles.cardMeta} numberOfLines={1}>
+                    Hôte : {c.host_first_name || '—'} · {COHOST_ROLE_LABEL[c.role]}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+              <View style={styles.actions}>
+                <TouchableOpacity
+                  style={[styles.btn, styles.btnOutline, styles.btnRow]}
+                  onPress={() => navigation.navigate('PropertyCalendar', { propertyId: c.property_id })}
+                >
+                  <Ionicons name="calendar-outline" size={15} color="#3498db" />
+                  <Text style={styles.btnSmallText}>Calendrier</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.btn, styles.btnOutline, styles.btnRow]}
+                  onPress={() => navigation.navigate('HostBookingsTab')}
+                >
+                  <Ionicons name="receipt-outline" size={15} color="#2E7D32" />
+                  <Text style={styles.btnSmallText}>Réservations</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.btn, styles.btnOutline, styles.btnRow]}
+                  onPress={() => navigation.navigate('HostMessagingTab')}
+                >
+                  <Ionicons name="chatbubble-outline" size={15} color="#e67e22" />
+                  <Text style={styles.btnSmallText}>Messages</Text>
+                </TouchableOpacity>
               </View>
-            </TouchableOpacity>
+            </View>
           ))}
         </View>
       )}
@@ -115,5 +140,7 @@ const styles = StyleSheet.create({
   btnOutline: { borderWidth: 1, borderColor: '#e2e8f0' },
   btnOutlineText: { color: '#0f172a', fontSize: 14, fontWeight: '500' },
   btnDark: { backgroundColor: '#0f172a' },
+  btnRow: { flexDirection: 'row', justifyContent: 'center', gap: 5 },
+  btnSmallText: { color: '#0f172a', fontSize: 12, fontWeight: '500' },
   btnDarkText: { color: '#fff', fontSize: 14, fontWeight: '600' },
 });

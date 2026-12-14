@@ -14,14 +14,21 @@ interface MessageBubbleProps {
   isOwn: boolean;
   showAvatar?: boolean;
   onPress?: () => void;
+  /** Message d'un autre membre de l'équipe (hôte / co-hôte) : à droite, en gris. */
+  isTeam?: boolean;
+  /** Petite mention au-dessus du texte (ex. « Awa · co-hôte »). */
+  label?: string;
 }
 
 const MessageBubble: React.FC<MessageBubbleProps> = ({
   message,
   isOwn,
   showAvatar = false,
-  onPress
+  onPress,
+  isTeam = false,
+  label,
 }) => {
+  const light = isOwn || isTeam;
   const formatTime = (dateString: string) => {
     const date = new Date(dateString);
     // Fuseau de l'appareil (pas Abidjan/UTC figé) : l’instant ISO de la BDD est correct, l’affichage suit la position locale
@@ -68,7 +75,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
     return (
       <Text style={[
         styles.messageText,
-        isOwn ? styles.ownMessageText : styles.otherMessageText
+        light ? styles.ownMessageText : styles.otherMessageText
       ]}>
         {String(message.message ?? '')}
       </Text>
@@ -78,7 +85,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
   return (
     <View style={[
       styles.messageContainer,
-      isOwn ? styles.ownMessage : styles.otherMessage
+      light ? styles.ownMessage : styles.otherMessage
     ]}>
       {!isOwn && showAvatar && (
         <View style={styles.avatarContainer}>
@@ -90,14 +97,17 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
       
       <View style={[
         styles.messageBubble,
-        isOwn ? styles.ownBubble : styles.otherBubble
+        isOwn ? styles.ownBubble : isTeam ? styles.teamBubble : styles.otherBubble
       ]}>
+        {label ? (
+          <Text style={[styles.label, light ? styles.labelLight : styles.labelDark]}>{label}</Text>
+        ) : null}
         {renderMessageContent()}
         
         <View style={styles.messageFooter}>
           <Text style={[
             styles.messageTime,
-            isOwn ? styles.ownMessageTime : styles.otherMessageTime
+            light ? styles.ownMessageTime : styles.otherMessageTime
           ]}>
             {formatTime(message.created_at)}
           </Text>
@@ -166,6 +176,21 @@ const styles = StyleSheet.create({
   ownBubble: {
     backgroundColor: '#007AFF',
     borderBottomRightRadius: 4,
+  },
+  teamBubble: {
+    backgroundColor: '#64748b',
+    borderBottomRightRadius: 4,
+  },
+  label: {
+    fontSize: 11,
+    fontWeight: '600',
+    marginBottom: 2,
+  },
+  labelLight: {
+    color: 'rgba(255, 255, 255, 0.75)',
+  },
+  labelDark: {
+    color: '#64748b',
   },
   otherBubble: {
     backgroundColor: '#f0f0f0',
