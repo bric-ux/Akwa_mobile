@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useMyProperties } from '../hooks/useMyProperties';
 import { useAuth } from '../services/AuthContext';
+import CohostInbox from '../components/cohosts/CohostInbox';
 import { Property } from '../hooks/useProperties';
 import { useHostApplications } from '../hooks/useHostApplications';
 import { HostApplication } from '../hooks/useHostApplications';
@@ -438,12 +439,16 @@ const MyPropertiesScreen: React.FC = () => {
             <Text style={styles.loadingText}>{t('host.loadingProperties')}</Text>
           </View>
         ) : properties.length === 0 ? (
-          renderEmptyState()
+          <ScrollView contentContainerStyle={[styles.listContainer, TAB_BAR_SPACE_STYLE]}>
+            <CohostInbox />
+            {renderEmptyState()}
+          </ScrollView>
         ) : (
           <FlatList
             data={sortedProperties}
             keyExtractor={(item) => item.id}
             renderItem={renderPropertyItem}
+            ListHeaderComponent={<CohostInbox />}
             contentContainerStyle={[styles.listContainer, TAB_BAR_SPACE_STYLE]}
             showsVerticalScrollIndicator={false}
             refreshControl={

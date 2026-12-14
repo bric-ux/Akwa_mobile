@@ -32,6 +32,7 @@ import {
 } from '../utils/monthlyCandidatureAlerts';
 import { runAfterInteractions } from '../utils/runAfterInteractions';
 import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
+import { fetchHasCohostAccess } from '../hooks/useCohosts';
 
 const ProfileScreen: React.FC = () => {
   const navigation = useNavigation();
@@ -50,6 +51,7 @@ const ProfileScreen: React.FC = () => {
   const { getMyVehicles } = useVehicles();
   const [showEmailVerification, setShowEmailVerification] = useState(false);
   const [hasPendingApplications, setHasPendingApplications] = useState(false);
+  const [hasCohostAccess, setHasCohostAccess] = useState(false);
   const [hasVehicles, setHasVehicles] = useState(false);
   const [hasMonthlyListings, setHasMonthlyListings] = useState(false);
   const [hasHotels, setHasHotels] = useState(false);
@@ -100,6 +102,7 @@ const ProfileScreen: React.FC = () => {
   const loadSpaceExtras = React.useCallback(async () => {
     if (!user) {
       setHasPendingApplications(false);
+      setHasCohostAccess(false);
       setHasVehicles(false);
       setHasMonthlyListings(false);
       setHasHotels(false);
@@ -109,7 +112,8 @@ const ProfileScreen: React.FC = () => {
     }
     try {
       // Résoudre tout avant de setState → lignes Espace affichées ensemble (pas de pop progressif)
-      const [pending, vehicles, monthly, hotels, candidatureAlerts] = await Promise.all([
+      const [pending, vehicles, monthly, hotels, candidatureAlerts, cohost] = await Promise.all([
+
         (async () => {
           try {
             const applications = await getApplications();
@@ -167,8 +171,10 @@ const ProfileScreen: React.FC = () => {
             return 0;
           }
         })(),
+        fetchHasCohostAccess(),
       ]);
       setHasPendingApplications(pending);
+      setHasCohostAccess(cohost);
       setHasVehicles(vehicles);
       setHasMonthlyListings(monthly);
       setHasHotels(hotels);
@@ -445,7 +451,7 @@ const ProfileScreen: React.FC = () => {
   }
 
   // Ajouter l'élément hôte si l'utilisateur est hôte OU a des candidatures en cours
-  if (spacesUiReady && (profile?.is_host || hasPendingApplications) && !isInHostMode) {
+  if (spacesUiReady && (profile?.is_host || hasPendingApplications || hasCohostAccess) && !isInHostMode) {
     menuItems.push(hostSpaceItem);
   }
 
@@ -736,7 +742,7 @@ const ProfileScreen: React.FC = () => {
           </View>
         ) : (
           <>
-            {(profile?.is_host || hasPendingApplications) && !isInHostMode && (
+            {(profile?.is_host || hasPendingApplications || hasCohostAccess) && !isInHostMode && (
               <View style={styles.hostSpaceContainer}>
                 <TouchableOpacity
                   style={styles.hostSpaceButton}

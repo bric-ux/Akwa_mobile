@@ -1,3 +1,4 @@
+import { fetchHasCohostAccess } from '../hooks/useCohosts';
 import React from 'react';
 import { Alert, Platform } from 'react-native';
 import { NavigationContainer, useNavigationContainerRef, CommonActions, DefaultTheme } from '@react-navigation/native';
@@ -681,7 +682,8 @@ const AppNavigator = () => {
                     .eq('host_id', user.id)
                     .limit(1);
 
-                  const isHost = profile?.is_host || (properties && properties.length > 0);
+                  const isHost =
+                    profile?.is_host || (properties && properties.length > 0) || (await fetchHasCohostAccess());
 
                   if (isHost) {
                     navigationRef.dispatch(
