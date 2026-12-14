@@ -576,6 +576,11 @@ const AuthScreen: React.FC = () => {
             {authMethod === 'phone' ? (
               isLogin ? (
                 <PhoneSignInForm
+                  onEmailDetected={(detectedEmail, detectedPassword) => {
+                    setEmail(detectedEmail);
+                    if (detectedPassword) setPassword(detectedPassword);
+                    setAuthMethod('email');
+                  }}
                   onSuccess={async () => {
                     setLoading(true);
                     try {

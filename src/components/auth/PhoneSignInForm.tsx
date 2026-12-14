@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -28,9 +28,11 @@ type Mode = 'signin' | 'forgot-send' | 'forgot-verify';
 
 type Props = {
   onSuccess: () => void | Promise<void>;
+  /** Le remplissage automatique iOS a mis un email dans le champ téléphone : basculer sur la connexion email. */
+  onEmailDetected?: (email: string, password: string) => void;
 };
 
-const PhoneSignInForm: React.FC<Props> = ({ onSuccess }) => {
+const PhoneSignInForm: React.FC<Props> = ({ onSuccess, onEmailDetected }) => {
   const [mode, setMode] = useState<Mode>('signin');
   const [dial, setDial] = useState('+225');
   const [local, setLocal] = useState('');
@@ -42,6 +44,14 @@ const PhoneSignInForm: React.FC<Props> = ({ onSuccess }) => {
   const [normalizedPhone, setNormalizedPhone] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // iOS traite le champ avant le mot de passe comme « identifiant » et peut y coller l'email
+  // enregistré dans le trousseau. On attend un instant que le mot de passe arrive aussi.
+  useEffect(() => {
+    if (!onEmailDetected || !local.includes('@')) return;
+    const timer = setTimeout(() => onEmailDetected(local.trim(), password), 150);
+    return () => clearTimeout(timer);
+  }, [local, password, onEmailDetected]);
 
   const handleSignIn = async () => {
     setError(null);
