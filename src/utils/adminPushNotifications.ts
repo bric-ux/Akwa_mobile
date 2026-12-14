@@ -108,6 +108,8 @@ export async function adminSendPushNotifications(params: {
   body: string;
   data?: Record<string, string>;
   type?: string;
+  /** false : push seule, sans message dans la messagerie support (annonces à tous). */
+  supportMessage?: boolean;
 }): Promise<AdminSendPushResult> {
   const { data, error } = await supabase.functions.invoke('admin-send-push', {
     body: params,
