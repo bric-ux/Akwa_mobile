@@ -7,6 +7,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SaveSheetProvider } from '../components/trips/SaveSheet';
+import FeatureAnnouncementModal from '../components/FeatureAnnouncementModal';
 import { useAuth } from '../services/AuthContext';
 import { supabase } from '../services/supabase';
 import { HOST_COLORS, VEHICLE_COLORS, TRAVELER_COLORS, MONTHLY_RENTAL_COLORS, HOTEL_COLORS } from '../constants/colors';
@@ -1617,6 +1618,7 @@ const AppNavigator = () => {
       </SaveSheetProvider>
       <StripeReturnHandler navigationRef={navigationRef} />
       <WaveReturnHandler />
+      <FeatureAnnouncementModal navigationRef={navigationRef} />
       </AuthSessionFade>
       </AdminNotificationsProvider>
       </ToastProvider>

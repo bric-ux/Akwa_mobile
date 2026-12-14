@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useAuth } from '../services/AuthContext';
+import AdminAnnouncementCard from '../components/admin/AdminAnnouncementCard';
 import { useUserProfile } from '../hooks/useUserProfile';
 import {
   adminSendPushNotifications,
@@ -201,6 +202,7 @@ const AdminPushNotificationScreen: React.FC = () => {
         </View>
       ) : (
         <ScrollView style={styles.content} keyboardShouldPersistTaps="handled">
+          <AdminAnnouncementCard />
           <Text style={styles.intro}>
             Envoyez un message uniquement en notification push sur l’application mobile. Seuls les
             utilisateurs ayant installé l’app et activé les notifications sont ciblés.
