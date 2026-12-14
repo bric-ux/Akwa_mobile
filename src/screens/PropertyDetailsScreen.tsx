@@ -89,6 +89,22 @@ const PropertyDetailsScreen: React.FC = () => {
   const { hostProfile, getHostProfile, loading: hostProfileLoading } = useHostProfile();
   const { dates: searchDates, setDates: saveSearchDates } = useSearchDatesContext();
   const [property, setProperty] = useState<Property | null>(null);
+  /** Co-hôtes (prénom + photo uniquement), affichés discrètement sous l'hôte. */
+  const [publicCohosts, setPublicCohosts] = useState<{ first_name: string; avatar_url: string | null }[]>([]);
+  const cohostsPropertyId = property?.id ?? null;
+  useEffect(() => {
+    setPublicCohosts([]);
+    if (!cohostsPropertyId) return;
+    let cancelled = false;
+    (supabase as any)
+      .rpc('property_public_cohosts', { p_property_id: cohostsPropertyId })
+      .then(({ data, error }: { data: { first_name: string; avatar_url: string | null }[] | null; error: unknown }) => {
+        if (!cancelled) setPublicCohosts(error ? [] : data || []);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cohostsPropertyId]);
   const facts = useListingFacts(property as any, language === 'en' ? 'en' : 'fr');
   const [loading, setLoading] = useState(true);
   const [loadFailure, setLoadFailure] = useState<LoadFailureKind | null>(null);
@@ -793,6 +809,29 @@ const PropertyDetailsScreen: React.FC = () => {
                 </View>
               </View>
             </TouchableOpacity>
+            {publicCohosts.length > 0 ? (
+              <View style={styles.cohostRow}>
+                <View style={styles.cohostAvatars}>
+                  {publicCohosts.map((c, i) =>
+                    c.avatar_url ? (
+                      <Image
+                        key={i}
+                        source={c.avatar_url}
+                        style={[styles.cohostAvatar, i > 0 && styles.cohostAvatarOverlap]}
+                        contentFit="cover"
+                      />
+                    ) : (
+                      <View key={i} style={[styles.cohostAvatar, styles.cohostInitial, i > 0 && styles.cohostAvatarOverlap]}>
+                        <Text style={styles.cohostInitialText}>{c.first_name.charAt(0).toUpperCase()}</Text>
+                      </View>
+                    ),
+                  )}
+                </View>
+                <Text style={styles.cohostText} numberOfLines={1}>
+                  {publicCohosts.length > 1 ? 'Co-hôtes' : 'Co-hôte'} : {publicCohosts.map((c) => c.first_name).join(', ')}
+                </Text>
+              </View>
+            ) : null}
           </View>
         )}
 
@@ -1375,6 +1414,13 @@ const styles = StyleSheet.create({
     fontSize: 18,
     color: '#dc3545',
   },
+  cohostRow: { flexDirection: 'row', alignItems: 'center', marginTop: 10, gap: 8 },
+  cohostAvatars: { flexDirection: 'row' },
+  cohostAvatar: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: '#fff' },
+  cohostAvatarOverlap: { marginLeft: -6 },
+  cohostInitial: { backgroundColor: '#e2e8f0', alignItems: 'center', justifyContent: 'center' },
+  cohostInitialText: { fontSize: 11, fontWeight: '600', color: '#475569' },
+  cohostText: { flex: 1, fontSize: 14, color: '#64748b' },
   hostCard: {
     backgroundColor: '#fff',
     borderRadius: 12,
