@@ -33,6 +33,8 @@ interface PayoutRow {
     properties: { title: string } | null;
   } | null;
   payment: { status: string; paid_at: string | null } | null;
+  /** Co-hôtes : « to_cohost » = versement destiné au co-hôte ; « as_cohost » = je suis le co-hôte payé. */
+  cohostRole?: 'to_cohost' | 'as_cohost' | null;
 }
 
 const formatDate = (iso: string) => {
@@ -54,8 +56,8 @@ const HostPayoutsScreen: React.FC = () => {
       // Requête minimale d'abord pour vérifier que host_payouts est bien lu (RLS)
       const { data: rawData, error: rawError } = await supabase
         .from('host_payouts')
-        .select('id, host_amount, payout_details, admin_payment_status, admin_paid_at, scheduled_for, booking_id, payment_id')
-        .eq('host_id', user.id)
+        .select('id, host_id, beneficiary_user_id, host_amount, payout_details, admin_payment_status, admin_paid_at, scheduled_for, booking_id, payment_id')
+        .or(`host_id.eq.${user.id},beneficiary_user_id.eq.${user.id}`)
         .order('scheduled_for', { ascending: false });
 
       if (rawError) {
@@ -66,8 +68,10 @@ const HostPayoutsScreen: React.FC = () => {
         return;
       }
 
-      const rows = (rawData ?? []) as Array<{
+      const rows = (rawData ?? []) as unknown as Array<{
         id: string;
+        host_id: string;
+        beneficiary_user_id: string | null;
         host_amount: number;
         payout_details?: PayoutRow['payout_details'];
         admin_payment_status: string | null;
@@ -127,6 +131,12 @@ const HostPayoutsScreen: React.FC = () => {
               }
             : null,
           payment: payment ? { status: payment.status, paid_at: payment.paid_at } : null,
+          cohostRole:
+            r.host_id !== user.id
+              ? 'as_cohost'
+              : r.beneficiary_user_id && r.beneficiary_user_id !== user.id
+                ? 'to_cohost'
+                : null,
         };
       });
 
@@ -206,7 +216,9 @@ const HostPayoutsScreen: React.FC = () => {
         ) : (
           payouts.map((p) => {
             const title = p.booking?.properties?.title ?? 'Résidence';
-            const guestPaid = p.payment?.status === 'completed' || !!p.payment?.paid_at;
+            // Un versement n'existe qu'après le paiement du voyageur (le co-hôte ne lit pas les paiements).
+            const guestPaid =
+              p.payment?.status === 'completed' || !!p.payment?.paid_at || p.cohostRole === 'as_cohost';
             const adminPaid = p.admin_payment_status === 'paid';
             const dates =
               p.booking?.check_in_date && p.booking?.check_out_date
@@ -223,6 +235,13 @@ const HostPayoutsScreen: React.FC = () => {
                     <Text style={styles.cardTitle}>{title}</Text>
                     <Text style={styles.cardDates}>{dates}</Text>
                     <View style={styles.badges}>
+                      {p.cohostRole ? (
+                        <View style={[styles.badge, styles.badgeOutline]}>
+                          <Text style={styles.badgeText}>
+                            {p.cohostRole === 'to_cohost' ? 'Versé à votre co-hôte' : 'Co-gestion'}
+                          </Text>
+                        </View>
+                      ) : null}
                       <View style={[styles.badge, guestPaid ? styles.badgeSuccess : styles.badgeMuted]}>
                         <Text style={styles.badgeText}>
                           {guestPaid ? 'Voyageur a payé' : 'Paiement voyageur en attente'}

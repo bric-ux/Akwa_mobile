@@ -49,7 +49,22 @@ function RolePicker({ value, onChange }: { value: CohostRole | null; onChange: (
 
 /** Gestion d'un logement : co-hôtes (visible uniquement par l'hôte principal). */
 export default function PropertyCohostsSection({ propertyId, hostId }: { propertyId: string; hostId: string }) {
-  const { cohosts, loading, invite, changeRole, revoke, resend } = usePropertyCohosts(propertyId);
+  const { cohosts, loading, invite, changeRole, revoke, resend, payoutRecipientId, setPayoutRecipient } =
+    usePropertyCohosts(propertyId);
+  const [payoutBusy, setPayoutBusy] = useState(false);
+  const acceptedCohosts = cohosts.filter((c) => c.status === 'accepted');
+  const choosePayout = async (cohostId: string | null) => {
+    if (cohostId === payoutRecipientId) return;
+    setPayoutBusy(true);
+    try {
+      await setPayoutRecipient(cohostId);
+      Alert.alert('Destinataire des versements mis à jour', 'S’applique aux prochains paiements reçus.');
+    } catch (e) {
+      Alert.alert(cohostErrorMessage(e));
+    } finally {
+      setPayoutBusy(false);
+    }
+  };
   const [inviteOpen, setInviteOpen] = useState(false);
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<CohostRole | null>(null);
@@ -230,6 +245,36 @@ export default function PropertyCohostsSection({ propertyId, hostId }: { propert
                   </ScrollView>
                 )}
 
+                {acceptedCohosts.length > 0 && (
+                  <View style={styles.payoutBox}>
+                    <Text style={styles.payoutTitle}>Qui reçoit les versements ?</Text>
+                    <Text style={styles.payoutText}>
+                      Versés sur le numéro ou le RIB que la personne a renseigné. Prochains paiements uniquement.
+                    </Text>
+                    {[
+                      { id: null as string | null, label: 'Moi (hôte principal)' },
+                      ...acceptedCohosts.map((c) => ({ id: c.id as string | null, label: displayName(c) })),
+                    ].map((o) => {
+                      const on = payoutRecipientId === o.id;
+                      return (
+                        <TouchableOpacity
+                          key={o.id ?? 'host'}
+                          style={[styles.payoutOption, on && styles.roleOptionActive]}
+                          disabled={payoutBusy}
+                          onPress={() => choosePayout(o.id)}
+                          accessibilityRole="radio"
+                          accessibilityState={{ checked: on }}
+                        >
+                          <View style={[styles.radio, on && styles.radioOn]}>{on ? <View style={styles.radioDot} /> : null}</View>
+                          <Text style={styles.payoutLabel} numberOfLines={1}>
+                            {o.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                )}
+
                 <TouchableOpacity style={styles.primary} onPress={() => setInviteOpen(true)}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <Ionicons name="person-add-outline" size={18} color="#fff" />
@@ -303,6 +348,23 @@ const styles = StyleSheet.create({
   },
   entryLabel: { flex: 1, fontSize: 15, fontWeight: '500', color: '#333' },
   entrySummary: { fontSize: 13, color: '#64748b' },
+  payoutBox: { borderTopWidth: 1, borderTopColor: '#f1f5f9', marginTop: 12, paddingTop: 14, gap: 6 },
+  payoutTitle: { fontSize: 14, fontWeight: '600', color: '#0f172a' },
+  payoutText: { fontSize: 12, color: '#64748b', marginBottom: 4 },
+  payoutOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  payoutLabel: { flex: 1, fontSize: 14, color: '#0f172a' },
+  radio: { width: 16, height: 16, borderRadius: 8, borderWidth: 1, borderColor: '#cbd5e1', alignItems: 'center', justifyContent: 'center' },
+  radioOn: { borderColor: '#0f172a' },
+  radioDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#0f172a' },
   grabber: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: '#e2e8f0', marginBottom: 14 },
   sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   empty: { backgroundColor: '#f8fafc', borderRadius: 10, paddingVertical: 22, alignItems: 'center', marginTop: 16 },

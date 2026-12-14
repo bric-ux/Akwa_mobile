@@ -10,7 +10,7 @@ import { COHOST_ROLE_LABEL, cohostErrorMessage, useMyCohosting } from '../../hoo
  */
 export default function CohostInbox() {
   const navigation = useNavigation<any>();
-  const { invitations, cohosted, loading, respond } = useMyCohosting();
+  const { invitations, cohosted, hasPaymentInfo, loading, respond } = useMyCohosting();
   const [busyId, setBusyId] = useState<string | null>(null);
 
   if (loading || (invitations.length === 0 && cohosted.length === 0)) return null;
@@ -88,6 +88,19 @@ export default function CohostInbox() {
                   </Text>
                 </View>
               </TouchableOpacity>
+              {c.receives_payout && (
+                <TouchableOpacity
+                  disabled={hasPaymentInfo}
+                  onPress={() => navigation.navigate('HostPaymentInfo')}
+                  style={[styles.payoutNote, !hasPaymentInfo && styles.payoutNoteWarn]}
+                >
+                  <Text style={[styles.payoutNoteText, !hasPaymentInfo && styles.payoutNoteWarnText]}>
+                    {hasPaymentInfo
+                      ? 'Vous recevez les versements de ce logement.'
+                      : 'Vous recevez les versements de ce logement : renseignez vos informations de paiement, sinon ils iront à l’hôte.'}
+                  </Text>
+                </TouchableOpacity>
+              )}
               {c.role === 'full' && (
                 <TouchableOpacity
                   style={[styles.btn, styles.btnDark, styles.btnRow, { marginTop: 12 }]}
@@ -149,6 +162,10 @@ const styles = StyleSheet.create({
   btnOutline: { borderWidth: 1, borderColor: '#e2e8f0' },
   btnOutlineText: { color: '#0f172a', fontSize: 14, fontWeight: '500' },
   btnDark: { backgroundColor: '#0f172a' },
+  payoutNote: { marginTop: 12, borderRadius: 8, backgroundColor: '#f8fafc', paddingHorizontal: 12, paddingVertical: 8 },
+  payoutNoteWarn: { backgroundColor: '#fffbeb' },
+  payoutNoteText: { fontSize: 12, color: '#475569' },
+  payoutNoteWarnText: { color: '#92400e', textDecorationLine: 'underline' },
   btnRow: { flexDirection: 'row', justifyContent: 'center', gap: 5 },
   btnSmallText: { color: '#0f172a', fontSize: 12, fontWeight: '500' },
   btnDarkText: { color: '#fff', fontSize: 14, fontWeight: '600' },
