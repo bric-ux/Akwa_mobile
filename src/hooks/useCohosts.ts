@@ -48,6 +48,8 @@ export interface CohostedProperty {
   property_is_active: boolean;
   host_first_name: string | null;
   host_avatar_url: string | null;
+  /** Ce co-hôte est désigné pour recevoir les versements du logement. */
+  receives_payout?: boolean;
 }
 
 // La table et les fonctions sont récentes : pas encore dans les types générés.
@@ -64,6 +66,9 @@ export function cohostErrorMessage(error: unknown): string {
   if (msg.includes('cannot_cohost_own_property')) return 'Vous êtes déjà l’hôte de ce logement.';
   if (msg.includes('already_cohost')) return 'Vous êtes déjà co-hôte de ce logement.';
   if (msg.includes('invitation_not_found')) return 'Invitation introuvable.';
+  if (msg.includes('cohost_payment_info_missing'))
+    return 'Ce co-hôte doit d’abord renseigner ses informations de paiement.';
+  if (msg.includes('cohost_not_active')) return 'Ce co-hôte n’a pas encore accepté l’invitation.';
   if (msg.includes('too_soon')) return 'Invitation déjà envoyée il y a un instant. Réessayez dans 2 minutes.';
   return 'Une erreur est survenue. Réessayez.';
 }
@@ -73,12 +78,34 @@ export function usePropertyCohosts(propertyId: string | undefined) {
   const [cohosts, setCohosts] = useState<OwnerCohost[]>([]);
   const [loading, setLoading] = useState(true);
 
+  /** Co-hôte qui reçoit les versements (id de la ligne property_cohosts), null = l'hôte. */
+  const [payoutRecipientId, setPayoutRecipientId] = useState<string | null>(null);
+
   const refresh = useCallback(async () => {
     if (!propertyId) return;
-    const { data, error } = await db.rpc('property_cohosts_for_owner', { p_property_id: propertyId });
-    if (!error) setCohosts((data || []) as OwnerCohost[]);
+    const [list, payout] = await Promise.all([
+      db.rpc('property_cohosts_for_owner', { p_property_id: propertyId }),
+      db
+        .from('property_cohosts')
+        .select('id')
+        .eq('property_id', propertyId)
+        .eq('status', 'accepted')
+        .eq('receives_payout', true)
+        .maybeSingle(),
+    ]);
+    if (!list.error) setCohosts((list.data || []) as OwnerCohost[]);
+    if (!payout.error) setPayoutRecipientId(payout.data?.id ?? null);
     setLoading(false);
   }, [propertyId]);
+
+  const setPayoutRecipient = useCallback(
+    async (cohostId: string | null) => {
+      const { error } = await db.rpc('set_payout_recipient', { p_property_id: propertyId, p_cohost_id: cohostId });
+      if (error) throw error;
+      await refresh();
+    },
+    [propertyId, refresh],
+  );
 
   useEffect(() => {
     refresh();
@@ -131,13 +158,24 @@ export function usePropertyCohosts(propertyId: string | undefined) {
     [refresh],
   );
 
-  return { cohosts, loading, refresh, invite, changeRole, revoke, resend: sendInvitationEmail };
+  return {
+    cohosts,
+    loading,
+    refresh,
+    invite,
+    changeRole,
+    revoke,
+    resend: sendInvitationEmail,
+    payoutRecipientId,
+    setPayoutRecipient,
+  };
 }
 
 /** Invitations reçues et logements co-gérés, côté co-hôte. */
 export function useMyCohosting(enabled = true) {
   const [invitations, setInvitations] = useState<PendingCohostInvitation[]>([]);
   const [cohosted, setCohosted] = useState<CohostedProperty[]>([]);
+  const [hasPaymentInfo, setHasPaymentInfo] = useState(true);
   const [loading, setLoading] = useState(true);
 
   const refresh = useCallback(async () => {
@@ -147,7 +185,22 @@ export function useMyCohosting(enabled = true) {
       db.rpc('my_cohosted_properties'),
     ]);
     if (!inv.error) setInvitations((inv.data || []) as PendingCohostInvitation[]);
-    if (!mine.error) setCohosted((mine.data || []) as CohostedProperty[]);
+    if (!mine.error) {
+      const list = (mine.data || []) as CohostedProperty[];
+      // Versements : logements où ce co-hôte est désigné, et a-t-il renseigné ses coordonnées ?
+      if (list.length > 0) {
+        const [rows, info] = await Promise.all([
+          db.from('property_cohosts').select('id, receives_payout').in('id', list.map((c) => c.cohost_id)),
+          db.from('host_payment_info').select('mobile_money_number, iban, account_number, paypal_email').maybeSingle(),
+        ]);
+        const receiving = new Set(((rows.data || []) as { id: string; receives_payout: boolean }[]).filter((r) => r.receives_payout).map((r) => r.id));
+        const i = info.data as Record<string, string | null> | null;
+        setHasPaymentInfo(!!i && Object.values(i).some((v) => (v || '').trim() !== ''));
+        setCohosted(list.map((c) => ({ ...c, receives_payout: receiving.has(c.cohost_id) })));
+      } else {
+        setCohosted(list);
+      }
+    }
     setLoading(false);
   }, [enabled]);
 
@@ -178,8 +231,9 @@ export function useMyCohosting(enabled = true) {
     [refresh],
   );
 
-  return { invitations, cohosted, loading, refresh, respond, leave };
+  return { invitations, cohosted, hasPaymentInfo, loading, refresh, respond, leave };
 }
+
 /**
  * Vrai si le compte a une invitation de co-hôte en attente ou co-gère au moins un logement.
  * Sert uniquement à afficher l'accès à l'espace hôte ; en cas d'erreur → false (comportement actuel inchangé).

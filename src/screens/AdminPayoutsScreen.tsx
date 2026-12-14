@@ -186,7 +186,9 @@ function payoutRecipientName(p: PayoutItem): string {
   if (p.type === 'vehicle') {
     return `${p.booking?.owner_profile?.first_name || ''} ${p.booking?.owner_profile?.last_name || ''}`.trim();
   }
-  return `${p.booking?.host_profile?.first_name || ''} ${p.booking?.host_profile?.last_name || ''}`.trim();
+  const name = `${p.booking?.host_profile?.first_name || ''} ${p.booking?.host_profile?.last_name || ''}`.trim();
+  const cohost = (p as { cohost_payout?: { host_name: string } | null }).cohost_payout;
+  return cohost ? `${name} · versement au co-hôte (hôte : ${cohost.host_name})` : name;
 }
 
 function payoutTypeLabel(type: PayoutItem['type']): string {
@@ -270,6 +272,7 @@ const AdminPayoutsScreen: React.FC = () => {
             booking_id,
             payment_id,
             host_id,
+            beneficiary_user_id,
             total_amount,
             commission_amount,
             host_amount,
@@ -333,10 +336,11 @@ const AdminPayoutsScreen: React.FC = () => {
                   .select('user_id, first_name, last_name, email, phone')
                   .eq('user_id', booking.guest_id)
                   .maybeSingle() : Promise.resolve({ data: null }),
+                // Co-hôte désigné : on affiche (et on paie) la personne désignée.
                 supabase
                   .from('profiles')
                   .select('user_id, first_name, last_name, email, phone')
-                  .eq('user_id', payout.host_id)
+                  .eq('user_id', payout.beneficiary_user_id || payout.host_id)
                   .maybeSingle(),
                 supabase
                   .from('penalty_tracking')
@@ -354,8 +358,19 @@ const AdminPayoutsScreen: React.FC = () => {
                   0
                 );
               
+              let cohostPayout: { host_name: string } | null = null;
+              if (payout.beneficiary_user_id) {
+                const { data: owner } = await supabase
+                  .from('profiles')
+                  .select('first_name, last_name')
+                  .eq('user_id', payout.host_id)
+                  .maybeSingle();
+                cohostPayout = { host_name: `${owner?.first_name || ''} ${owner?.last_name || ''}`.trim() || 'hôte' };
+              }
+
               return {
                 ...payout,
+                cohost_payout: cohostPayout,
                 penalty_pending_total: penaltyPendingTotal,
                 booking: booking ? {
                   ...booking,
