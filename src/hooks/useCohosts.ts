@@ -180,3 +180,18 @@ export function useMyCohosting(enabled = true) {
 
   return { invitations, cohosted, loading, refresh, respond, leave };
 }
+/**
+ * Vrai si le compte a une invitation de co-hôte en attente ou co-gère au moins un logement.
+ * Sert uniquement à afficher l'accès à l'espace hôte ; en cas d'erreur → false (comportement actuel inchangé).
+ */
+export async function fetchHasCohostAccess(): Promise<boolean> {
+  try {
+    const [inv, mine] = await Promise.all([
+      db.rpc('my_pending_cohost_invitations'),
+      db.rpc('my_cohosted_properties'),
+    ]);
+    return (!inv.error && (inv.data || []).length > 0) || (!mine.error && (mine.data || []).length > 0);
+  } catch {
+    return false;
+  }
+}

@@ -1,3 +1,4 @@
+import { fetchHasCohostAccess } from '../hooks/useCohosts';
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { akwaHomeLogo } from '../utils/brandLogo';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, KeyboardAvoidingView, Platform, Image, Linking, Keyboard } from 'react-native';
@@ -242,7 +243,8 @@ const AuthScreen: React.FC = () => {
           supabase.from('profiles').select('is_host').eq('user_id', currentUser.id).single(),
           supabase.from('properties').select('id').eq('host_id', currentUser.id).limit(1),
         ]);
-        const isHost = profile?.is_host || (properties && properties.length > 0);
+        const isHost =
+          profile?.is_host || (properties && properties.length > 0) || (await fetchHasCohostAccess());
         if (isHost) {
           setIsClosing(true);
           navigation.reset({ index: 0, routes: [{ name: 'HostSpace' }] });
