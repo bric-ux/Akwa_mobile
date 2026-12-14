@@ -22,6 +22,7 @@ import { BlurView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
 import { useVehicles } from '../hooks/useVehicles';
+import { useSearchLogOnResults } from '../utils/searchLog';
 import { Vehicle, VehicleFilters } from '../types';
 import VehicleCard from '../components/VehicleCard';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -63,6 +64,17 @@ const VehiclesScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
   const [refreshing, setRefreshing] = useState(false);
   const [filters, setFilters] = useState<VehicleFilters>({});
+  // Reporting : dernière recherche lancée, enregistrée (anonyme) quand ses résultats s'affichent.
+  const lastVehicleSearchRef = useRef<VehicleFilters | null>(null);
+  useSearchLogOnResults('vehicles', vehicles, loading, true, () => {
+    const f = lastVehicleSearchRef.current ?? {};
+    return {
+      destination: f.locationName,
+      checkIn: f.startDateTime || f.startDate,
+      checkOut: f.endDateTime || f.endDate,
+      filters: f as Record<string, unknown>,
+    };
+  });
   const [showFilters, setShowFilters] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedLocationName, setSelectedLocationName] = useState('');
@@ -433,6 +445,7 @@ const VehiclesScreen: React.FC = () => {
     ) as VehicleFilters;
     
     console.log(`🔄 [VehiclesScreen] Filtres modifiés depuis modal - Appel fetchVehicles:`, cleanedFilters);
+    lastVehicleSearchRef.current = cleanedFilters;
     fetchVehicles(cleanedFilters);
   };
 
@@ -494,6 +507,7 @@ const VehiclesScreen: React.FC = () => {
     ) as VehicleFilters;
     
     console.log(`🔄 [VehiclesScreen] Localisation sélectionnée - Appel fetchVehicles:`, cleanedFilters);
+    lastVehicleSearchRef.current = cleanedFilters;
     fetchVehicles(cleanedFilters);
   };
 
@@ -712,6 +726,7 @@ const VehiclesScreen: React.FC = () => {
     }
     
     console.log(`🔄 [VehiclesScreen] handleSearch - Appel fetchVehicles avec filtres:`, cleanedFilters);
+    lastVehicleSearchRef.current = cleanedFilters;
     fetchVehicles(cleanedFilters);
   };
 
@@ -784,7 +799,8 @@ const VehiclesScreen: React.FC = () => {
       ) as VehicleFilters;
       
       console.log(`🔄 [VehiclesScreen] handleDateTimeChange - Appel fetchVehicles avec dates:`, cleanedFilters);
-      fetchVehicles(cleanedFilters);
+      lastVehicleSearchRef.current = cleanedFilters;
+    fetchVehicles(cleanedFilters);
     }
   };
 
@@ -825,7 +841,8 @@ const VehiclesScreen: React.FC = () => {
       ) as VehicleFilters;
       
       console.log(`🔄 [VehiclesScreen] handleDateGuestsChange - Appel fetchVehicles avec dates:`, cleanedFilters);
-      fetchVehicles(cleanedFilters);
+      lastVehicleSearchRef.current = cleanedFilters;
+    fetchVehicles(cleanedFilters);
     }
   };
 
@@ -876,6 +893,7 @@ const VehiclesScreen: React.FC = () => {
     ) as VehicleFilters;
     
     console.log(`🔄 [VehiclesScreen] Filtre "${filterKey}" supprimé - Appel fetchVehicles:`, cleanedFilters);
+    lastVehicleSearchRef.current = cleanedFilters;
     fetchVehicles(cleanedFilters);
   };
 
@@ -1386,7 +1404,8 @@ const VehiclesScreen: React.FC = () => {
                             ) as VehicleFilters;
                             
                             console.log(`🔄 [VehiclesScreen] Filtre prix supprimé - Appel fetchVehicles:`, cleanedFilters);
-                            fetchVehicles(cleanedFilters);
+                            lastVehicleSearchRef.current = cleanedFilters;
+    fetchVehicles(cleanedFilters);
                           }}
                         >
                           <Ionicons name="close" size={12} color="#2563eb" />
@@ -1459,7 +1478,8 @@ const VehiclesScreen: React.FC = () => {
                             ) as VehicleFilters;
                             
                             console.log(`🔄 [VehiclesScreen] Filtre dates supprimé - Appel fetchVehicles:`, cleanedFilters);
-                            fetchVehicles(cleanedFilters);
+                            lastVehicleSearchRef.current = cleanedFilters;
+    fetchVehicles(cleanedFilters);
                           }}
                         >
                           <Ionicons name="close" size={12} color="#2563eb" />
@@ -1846,7 +1866,8 @@ const VehiclesScreen: React.FC = () => {
           ) as VehicleFilters;
           
           console.log(`🔄 [VehiclesScreen] Type de véhicule sélectionné - Appel fetchVehicles:`, cleanedFilters);
-          fetchVehicles(cleanedFilters);
+          lastVehicleSearchRef.current = cleanedFilters;
+    fetchVehicles(cleanedFilters);
         }}
         selectedType={filters.vehicleType}
       />
@@ -1888,7 +1909,8 @@ const VehiclesScreen: React.FC = () => {
           ) as VehicleFilters;
           
           console.log(`🔄 [VehiclesScreen] Mode de location sélectionné - Appel fetchVehicles:`, cleanedFilters);
-          fetchVehicles(cleanedFilters);
+          lastVehicleSearchRef.current = cleanedFilters;
+    fetchVehicles(cleanedFilters);
         }}
         selectedMode={filters.autoBooking === true ? 'auto_booking' : filters.autoBooking === false ? 'on_demand' : undefined}
       />

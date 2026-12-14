@@ -17,6 +17,7 @@ import { useRoute, RouteProp, useNavigation, useFocusEffect } from '@react-navig
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useProperties } from '../hooks/useProperties';
 import { usePropertySorting, SortOption } from '../hooks/usePropertySorting';
+import { useSearchLogOnResults } from '../utils/searchLog';
 import { useApprovedMonthlyRentalListings } from '../hooks/useApprovedMonthlyRentalListings';
 import { useApprovedHotelRooms } from '../hooks/useApprovedHotelRooms';
 import { Property, SearchFilters, RootStackParamList } from '../types';
@@ -264,6 +265,27 @@ const SearchScreen: React.FC = () => {
       fetchProperties(filters);
     }
   }, [hasSubmittedSearch, shortTermSearchQuery, filters, rentalType]);
+
+  // Reporting : recherche et filtres utilisés (anonyme), une fois les résultats affichés.
+  const guestsTotal = adults + children + babies;
+  useSearchLogOnResults('residences', properties, loading, hasSubmittedSearch && rentalType === 'short_term', () => ({
+    destination: shortTermSearchQuery || filters.city,
+    checkIn,
+    checkOut,
+    guests: checkIn ? guestsTotal : null,
+    filters: { ...filters, rentalType: undefined, isFurnished: undefined, starRating: undefined },
+  }));
+  useSearchLogOnResults('monthly', monthlyListings, monthlyLoading, hasSubmittedSearch && rentalType === 'monthly', () => ({
+    destination: monthlySearchQuery,
+    filters: { minBedrooms: filters.bedrooms, isFurnished: filters.isFurnished },
+  }));
+  useSearchLogOnResults('hotels', hotelRooms, hotelLoading, hasSubmittedSearch && rentalType === 'hotel', () => ({
+    destination: hotelSearchQuery,
+    checkIn,
+    checkOut,
+    guests: checkIn ? guestsTotal : null,
+    filters: { starRating: filters.starRating },
+  }));
 
   useFocusEffect(
     useCallback(() => {
