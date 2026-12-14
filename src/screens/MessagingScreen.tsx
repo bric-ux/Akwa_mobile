@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { supabase } from '../services/supabase';
 import { ReportModal } from '../components/ReportModal';
 import {
   View,
@@ -85,6 +86,24 @@ const MessagingScreen: React.FC = () => {
   const { refresh: refreshTabBadges } = useTabNotificationBadges();
 
   const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null);
+  /** Voyageur : prénoms des co-hôtes de la conversation ouverte (user_id → prénom). */
+  const [cohostNames, setCohostNames] = useState<Record<string, string>>({});
+  const cohostNamesConvId =
+    selectedConversation && user && selectedConversation.guest_id === user.id ? selectedConversation.id : null;
+  useEffect(() => {
+    setCohostNames({});
+    if (!cohostNamesConvId) return;
+    let cancelled = false;
+    (supabase as any)
+      .rpc('conversation_cohost_names', { p_conversation_id: cohostNamesConvId })
+      .then(({ data, error }: { data: { user_id: string; first_name: string }[] | null; error: unknown }) => {
+        if (cancelled || error || !data) return;
+        setCohostNames(Object.fromEntries(data.map((r) => [r.user_id, r.first_name])));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cohostNamesConvId]);
   const [reportOpen, setReportOpen] = useState(false);
   const [newMessage, setNewMessage] = useState('');
   const [showConversations, setShowConversations] = useState(true);
@@ -490,7 +509,9 @@ const MessagingScreen: React.FC = () => {
       : isTeam
         ? `${firstName && firstName !== 'Utilisateur' ? `${firstName} · ` : ''}${fromHost ? 'hôte' : 'co-hôte'}`
         : viewerIsGuest && !isMe && !fromHost
-          ? 'Co-hôte'
+          ? cohostNames[item.sender_id]
+            ? `${cohostNames[item.sender_id]} · co-hôte`
+            : 'Co-hôte'
           : undefined;
     return (
       <MessageBubble message={item} isOwn={isMe} isTeam={isTeam} label={label} showAvatar={false} />
