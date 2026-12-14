@@ -115,10 +115,23 @@ const HostBookingsScreen: React.FC = () => {
       // sinon l'hôte perd l'accès à ses réservations quand un admin masque la propriété.
       const properties = await getMyProperties();
       console.log('🏠 [HostBookingsScreen] Propriétés chargées:', (properties || []).length);
-      setAllProperties(properties || []);
+
+      // Logements co-gérés : réservations en lecture seule.
+      const { data: cohostedData } = await (supabase as any).rpc('my_cohosted_properties');
+      const cohosted: any[] = cohostedData || [];
 
       // Charger les réservations
-      const hostBookings = await getHostBookings();
+      const hostBookings = await getHostBookings(cohosted.map((c) => c.property_id));
+      const cohostedProperties = cohosted
+        .filter((c) => !(properties || []).some((p: any) => p.id === c.property_id))
+        .map((c) => {
+          const fromBooking: any = hostBookings.find((b: any) => b.properties?.id === c.property_id)?.properties;
+          return {
+            ...(fromBooking || { id: c.property_id, title: c.property_title, images: c.property_photo ? [c.property_photo] : [] }),
+            is_cohosted: true,
+          };
+        });
+      setAllProperties([...(properties || []), ...cohostedProperties]);
       console.log('📦 [HostBookingsScreen] Réservations chargées:', hostBookings.length);
       setBookings(hostBookings);
       setBookingsLoaded(true);
@@ -549,6 +562,9 @@ const HostBookingsScreen: React.FC = () => {
 
   const renderBookingCard = ({ item }: { item: HostBooking }) => {
     const bookingCoverUri = getHostPropertyCoverUri(item.properties);
+    // Co-gestion : consultation seulement (accepter / annuler = hôte principal).
+    const readOnly =
+      !!user && !!(item.properties as any)?.host_id && (item.properties as any).host_id !== user.id;
     return (
     <View style={styles.bookingCard}>
       <View style={styles.bookingHeader}>
@@ -696,7 +712,7 @@ const HostBookingsScreen: React.FC = () => {
         </TouchableOpacity>
 
         {/* Bouton Contacter le voyageur - disponible pour toutes les réservations sauf annulées */}
-        {item.status !== 'cancelled' && item.guest_id && item.properties?.id && (
+        {!readOnly && item.status !== 'cancelled' && item.guest_id && item.properties?.id && (
           <>
             <TouchableOpacity
               style={[styles.actionButton, styles.contactButton]}
@@ -741,7 +757,7 @@ const HostBookingsScreen: React.FC = () => {
         today.setHours(0, 0, 0, 0);
         const hasAlreadyStarted = checkInDate <= today;
 
-        const shouldShowButtons = item.status === 'pending';
+        const shouldShowButtons = !readOnly && item.status === 'pending';
         
         if (shouldShowButtons) {
           console.log('🔘 [HostBookingsScreen] Boutons d\'action pour réservation:', {
@@ -780,8 +796,12 @@ const HostBookingsScreen: React.FC = () => {
         );
       })()}
 
+      {readOnly && (
+        <Text style={styles.cohostNote}>Co-gestion : l’hôte principal accepte ou annule.</Text>
+      )}
+
       {/* Bouton Annuler pour les réservations confirmées ou en cours */}
-      {(item.status === 'confirmed' || item.status === 'in_progress') && (
+      {!readOnly && (item.status === 'confirmed' || item.status === 'in_progress') && (
         <View style={styles.actionButtonsContainer}>
           <TouchableOpacity
             style={[styles.actionButton, styles.cancelActionButton]}
@@ -797,7 +817,7 @@ const HostBookingsScreen: React.FC = () => {
       )}
 
       {/* Bouton Évaluer l'invité (seulement pour les réservations terminées) */}
-      {item.status === 'completed' && 
+ {!readOnly && item.status === 'completed' && 
        item.guest_id && 
        item.properties?.id && 
        canReview[item.id] && (
@@ -923,6 +943,11 @@ const HostBookingsScreen: React.FC = () => {
                         {showDot ? <View style={styles.unseenDotInline} /> : null}
                       </View>
                       <View style={styles.propertyCardBadges}>
+                        {(item.property as any)?.is_cohosted && (
+                          <View style={styles.cohostBadge}>
+                            <Text style={styles.cohostBadgeText}>Co-gestion</Text>
+                          </View>
+                        )}
                         {item.stats.pending > 0 && (
                           <View style={styles.pendingBadgeSmall}>
                             <Text style={styles.pendingBadgeSmallText}>
@@ -1233,6 +1258,24 @@ const { width } = Dimensions.get('window');
 const isSmallScreen = width < 375; // iPhone SE, iPhone 8, etc.
 
 const styles = StyleSheet.create({
+  cohostNote: {
+    fontSize: 12,
+    color: '#64748b',
+    marginTop: 10,
+  },
+  cohostBadge: {
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    backgroundColor: '#fff',
+  },
+  cohostBadgeText: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: '#475569',
+  },
   container: {
     flex: 1,
     backgroundColor: '#f8f9fa',

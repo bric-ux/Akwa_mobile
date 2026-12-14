@@ -73,7 +73,11 @@ export const useHostBookings = () => {
     sendBookingCancelledHost 
   } = useEmailService();
 
-  const getHostBookings = useCallback(async (): Promise<HostBooking[]> => {
+  /**
+   * @param cohostedPropertyIds logements co-gérés : leurs réservations sont ajoutées en lecture
+   *   seule. Sans co-gestion, la requête reste exactement celle d'avant.
+   */
+  const getHostBookings = useCallback(async (cohostedPropertyIds: string[] = []): Promise<HostBooking[]> => {
     if (!user) {
       setError('Vous devez être connecté');
       return [];
@@ -87,7 +91,12 @@ export const useHostBookings = () => {
       
       // Première requête : récupérer les réservations avec les propriétés
       // Inclure explicitement tous les champs nécessaires pour le calcul
-      const { data: bookingsData, error: bookingsError } = await supabase
+      let ownPropertyIds: string[] = [];
+      if (cohostedPropertyIds.length > 0) {
+        const { data: own } = await supabase.from('properties').select('id').eq('host_id', user.id);
+        ownPropertyIds = (own || []).map((p: { id: string }) => p.id);
+      }
+      let bookingsQuery = supabase
         .from('bookings')
         .select(`
           *,
@@ -139,8 +148,12 @@ export const useHostBookings = () => {
             )
           )
         `)
-        .eq('properties.host_id', user.id)
         .order('check_in_date', { ascending: true });
+      bookingsQuery =
+        cohostedPropertyIds.length > 0
+          ? bookingsQuery.in('property_id', [...ownPropertyIds, ...cohostedPropertyIds])
+          : bookingsQuery.eq('properties.host_id', user.id);
+      const { data: bookingsData, error: bookingsError } = await bookingsQuery;
 
       if (bookingsError) {
         console.error('❌ [useHostBookings] Erreur lors du chargement des réservations:', bookingsError);
