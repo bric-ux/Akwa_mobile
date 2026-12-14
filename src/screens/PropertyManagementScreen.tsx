@@ -25,6 +25,8 @@ import { useMyProperties } from '../hooks/useMyProperties';
 import { useLanguage } from '../contexts/LanguageContext';
 import { getPropertyPublicWebUrl, shareListingLink } from '../utils/shareListingLink';
 import { useTabNotificationBadges } from '../contexts/TabNotificationBadgesContext';
+import { useAuth } from '../services/AuthContext';
+import PropertyCohostsSection from '../components/cohosts/PropertyCohostsSection';
 
 type PropertyManagementRouteProp = RouteProp<RootStackParamList, 'PropertyManagement'>;
 
@@ -39,6 +41,7 @@ const PropertyManagementScreen: React.FC = () => {
   const { hideProperty, showProperty, deleteProperty } = useMyProperties();
   const { markHostPropertyBookingsViewedForProperty } = useTabNotificationBadges();
   const [property, setProperty] = useState<Property | null>(null);
+  const { user } = useAuth();
   const [loading, setLoading] = useState(true);
 
   // État pour la galerie de photos
@@ -346,6 +349,11 @@ const PropertyManagementScreen: React.FC = () => {
             <Text style={styles.actionButtonText}>Avis</Text>
           </TouchableOpacity>
         </View>
+
+        {/* Co-hôtes : visible uniquement par l'hôte principal */}
+        {user && (property as { host_id?: string } | null)?.host_id === user.id && (
+          <PropertyCohostsSection propertyId={propertyId} hostId={user.id} />
+        )}
 
         {/* Option Supprimer */}
         <View style={styles.deleteSection}>

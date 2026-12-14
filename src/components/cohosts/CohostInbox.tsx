@@ -1,0 +1,119 @@
+import React, { useState } from 'react';
+import { Alert, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import { COHOST_ROLE_LABEL, cohostErrorMessage, useMyCohosting } from '../../hooks/useCohosts';
+
+/**
+ * Haut de « Propriétés » : invitations de co-hôte reçues et logements co-gérés.
+ * Ne rend rien si l'utilisateur n'a ni invitation ni co-gestion.
+ */
+export default function CohostInbox() {
+  const navigation = useNavigation<any>();
+  const { invitations, cohosted, loading, respond } = useMyCohosting();
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  if (loading || (invitations.length === 0 && cohosted.length === 0)) return null;
+
+  const answer = async (id: string, accept: boolean) => {
+    setBusyId(id);
+    try {
+      await respond(id, accept);
+      Alert.alert(accept ? 'Vous êtes maintenant co-hôte' : 'Invitation refusée');
+    } catch (e) {
+      Alert.alert(cohostErrorMessage(e));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const thumb = (url: string | null) =>
+    url ? <Image source={{ uri: url }} style={styles.thumb} /> : <View style={[styles.thumb, { backgroundColor: '#f1f5f9' }]} />;
+
+  return (
+    <View style={styles.wrap}>
+      {invitations.length > 0 && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Invitations de co-hôte</Text>
+          {invitations.map((inv) => (
+            <View key={inv.id} style={styles.card}>
+              <View style={styles.cardRow}>
+                {thumb(inv.property_photo)}
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={styles.cardTitle} numberOfLines={1}>
+                    {inv.property_title}
+                  </Text>
+                  <Text style={styles.cardMeta} numberOfLines={1}>
+                    {inv.host_first_name || 'Un hôte'} vous invite · {COHOST_ROLE_LABEL[inv.role]}
+                  </Text>
+                </View>
+              </View>
+              <View style={styles.actions}>
+                <TouchableOpacity
+                  style={[styles.btn, styles.btnOutline]}
+                  disabled={busyId === inv.id}
+                  onPress={() => answer(inv.id, false)}
+                >
+                  <Text style={styles.btnOutlineText}>Refuser</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.btn, styles.btnDark, busyId === inv.id && { opacity: 0.5 }]}
+                  disabled={busyId === inv.id}
+                  onPress={() => answer(inv.id, true)}
+                >
+                  <Text style={styles.btnDarkText}>Accepter</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ))}
+        </View>
+      )}
+
+      {cohosted.length > 0 && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Logements que je co-gère</Text>
+          {cohosted.map((c) => (
+            <TouchableOpacity
+              key={c.cohost_id}
+              style={[styles.card, styles.cardRow]}
+              onPress={() => navigation.navigate('PropertyDetails', { propertyId: c.property_id })}
+            >
+              {thumb(c.property_photo)}
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.cardTitle} numberOfLines={1}>
+                  {c.property_title}
+                </Text>
+                <Text style={styles.cardMeta} numberOfLines={1}>
+                  Hôte : {c.host_first_name || '—'} · {COHOST_ROLE_LABEL[c.role]}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { paddingBottom: 8 },
+  section: { marginBottom: 16 },
+  sectionTitle: { fontSize: 16, fontWeight: '600', color: '#0f172a', marginBottom: 10 },
+  card: {
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 10,
+  },
+  cardRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  thumb: { width: 52, height: 52, borderRadius: 8 },
+  cardTitle: { fontSize: 14, fontWeight: '600', color: '#0f172a' },
+  cardMeta: { fontSize: 12, color: '#64748b', marginTop: 2 },
+  actions: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  btn: { flex: 1, borderRadius: 8, paddingVertical: 10, alignItems: 'center' },
+  btnOutline: { borderWidth: 1, borderColor: '#e2e8f0' },
+  btnOutlineText: { color: '#0f172a', fontSize: 14, fontWeight: '500' },
+  btnDark: { backgroundColor: '#0f172a' },
+  btnDarkText: { color: '#fff', fontSize: 14, fontWeight: '600' },
+});
