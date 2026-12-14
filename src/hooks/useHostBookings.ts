@@ -291,8 +291,43 @@ export const useHostBookings = () => {
           )
         `)
         .eq('id', bookingId)
-        .eq('properties.host_id', user.id)
         .single();
+
+      // Hôte principal, ou co-hôte « Gestion complète » (droits revérifiés par la base).
+      const ownerId: string | undefined = (bookingData as any)?.properties?.host_id;
+      if (!bookingData || !ownerId) {
+        setError('Réservation introuvable');
+        return { success: false, error: 'Réservation introuvable' };
+      }
+      if (ownerId !== user.id) {
+        const { data: isFull } = await (supabase as any).rpc('is_property_cohost_full', {
+          p_property_id: (bookingData as any).property_id,
+        });
+        if (isFull !== true) {
+          setError("Vous n'êtes pas autorisé à modifier cette réservation");
+          return { success: false, error: "Vous n'êtes pas autorisé à modifier cette réservation" };
+        }
+      }
+      // Les emails « hôte » vont toujours à l'hôte principal, avec ses coordonnées.
+      let hostInfo = {
+        first_name: user.user_metadata?.first_name || '',
+        last_name: user.user_metadata?.last_name || '',
+        email: user.email || '',
+        phone: user.user_metadata?.phone || '',
+      };
+      if (ownerId !== user.id) {
+        const { data: ownerProfile } = await supabase
+          .from('profiles')
+          .select('first_name, last_name, email, phone')
+          .eq('user_id', ownerId)
+          .maybeSingle();
+        hostInfo = {
+          first_name: ownerProfile?.first_name || '',
+          last_name: ownerProfile?.last_name || '',
+          email: ownerProfile?.email || '',
+          phone: (ownerProfile as any)?.phone || '',
+        };
+      }
 
       console.log('📊 [useHostBookings] Données réservation récupérées:', {
         id: bookingData?.id,
@@ -397,13 +432,13 @@ export const useHostBookings = () => {
           return { success: true };
         }
 
-        if (!user.email) {
+        if (!hostInfo.email) {
           console.warn('⚠️ [useHostBookings] Email hôte manquant, emails non envoyés');
           return { success: true };
         }
 
         const guestName = `${guestFirstName} ${guestLastName}`.trim() || 'Invité';
-        const hostName = `${user.user_metadata?.first_name || ''} ${user.user_metadata?.last_name || ''}`.trim();
+        const hostName = `${hostInfo.first_name} ${hostInfo.last_name}`.trim();
 
         if (status === 'confirmed') {
           // Envoyer les emails de confirmation avec PDF (générés automatiquement par send-email)
@@ -455,10 +490,10 @@ export const useHostBookings = () => {
                   phone: guestPhone
                 },
                 host: {
-                  first_name: user.user_metadata?.first_name || '',
-                  last_name: user.user_metadata?.last_name || '',
-                  email: user.email || '',
-                  phone: user.user_metadata?.phone || ''
+                  first_name: hostInfo.first_name,
+                  last_name: hostInfo.last_name,
+                  email: hostInfo.email,
+                  phone: hostInfo.phone
                 },
                 status: 'confirmed',
                 message: bookingData.message_to_host || '',
@@ -482,7 +517,7 @@ export const useHostBookings = () => {
             // Email à l'hôte avec PDF (généré automatiquement)
             const hostEmailData = {
               type: 'booking_confirmed_host',
-              to: user.email,
+              to: hostInfo.email,
               data: {
                 bookingId: bookingData.id,
                 hostName: hostName,
@@ -525,10 +560,10 @@ export const useHostBookings = () => {
                   phone: guestPhone
                 },
                 host: {
-                  first_name: user.user_metadata?.first_name || '',
-                  last_name: user.user_metadata?.last_name || '',
-                  email: user.email || '',
-                  phone: user.user_metadata?.phone || ''
+                  first_name: hostInfo.first_name,
+                  last_name: hostInfo.last_name,
+                  email: hostInfo.email,
+                  phone: hostInfo.phone
                 },
                 status: 'confirmed',
                 message: bookingData.message_to_host || '',
@@ -580,7 +615,7 @@ export const useHostBookings = () => {
 
           // Email d'annulation à l'hôte
           await sendBookingCancelledHost(
-            user.email,
+            hostInfo.email,
             hostName,
             guestName,
             bookingData.properties.title,

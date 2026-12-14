@@ -88,7 +88,16 @@ export default function CohostInbox() {
                   </Text>
                 </View>
               </TouchableOpacity>
-              <View style={styles.actions}>
+              {c.role === 'full' && (
+                <TouchableOpacity
+                  style={[styles.btn, styles.btnDark, styles.btnRow, { marginTop: 12 }]}
+                  onPress={() => navigation.navigate('PropertyManagement', { propertyId: c.property_id })}
+                >
+                  <Ionicons name="settings-outline" size={15} color="#fff" />
+                  <Text style={styles.btnDarkText}>Gérer l’annonce</Text>
+                </TouchableOpacity>
+              )}
+              <View style={[styles.actions, c.role === 'full' && { marginTop: 8 }]}>
                 <TouchableOpacity
                   style={[styles.btn, styles.btnOutline, styles.btnRow]}
                   onPress={() => navigation.navigate('PropertyCalendar', { propertyId: c.property_id })}

@@ -42,6 +42,8 @@ const PropertyManagementScreen: React.FC = () => {
   const { markHostPropertyBookingsViewedForProperty } = useTabNotificationBadges();
   const [property, setProperty] = useState<Property | null>(null);
   const { user } = useAuth();
+  // Hôte principal ; un co-hôte « Gestion complète » voit l'écran sans masquer / supprimer / co-hôtes.
+  const isOwner = !user || !(property as any)?.host_id || (property as any).host_id === user.id;
   const [loading, setLoading] = useState(true);
 
   // État pour la galerie de photos
@@ -92,7 +94,6 @@ const PropertyManagementScreen: React.FC = () => {
 
       if (data) {
         setProperty(data as Property);
-        
       }
     } catch (error) {
       console.error('Erreur lors du chargement de la propriété:', error);
@@ -309,8 +310,9 @@ const PropertyManagementScreen: React.FC = () => {
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.actionButton}
+            style={[styles.actionButton, !isOwner && { opacity: 0.35 }]}
             onPress={handleToggleVisibility}
+            disabled={!isOwner}
           >
             <Ionicons 
               name={property.is_active ? "eye-off-outline" : "eye-outline"} 
@@ -351,11 +353,12 @@ const PropertyManagementScreen: React.FC = () => {
         </View>
 
         {/* Co-hôtes : visible uniquement par l'hôte principal */}
-        {user && (property as { host_id?: string } | null)?.host_id === user.id && (
+        {user && isOwner && (
           <PropertyCohostsSection propertyId={propertyId} hostId={user.id} />
         )}
 
-        {/* Option Supprimer */}
+        {/* Option Supprimer (hôte principal uniquement) */}
+        {isOwner && (
         <View style={styles.deleteSection}>
           <TouchableOpacity
             style={styles.deleteButton}
@@ -365,6 +368,7 @@ const PropertyManagementScreen: React.FC = () => {
             <Text style={styles.deleteButtonText}>Supprimer la propriété</Text>
           </TouchableOpacity>
         </View>
+        )}
 
       </ScrollView>
     </SafeAreaView>

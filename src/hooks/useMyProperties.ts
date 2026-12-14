@@ -74,18 +74,27 @@ export const useMyProperties = () => {
     setError(null);
 
     try {
-      const { error } = await supabase
+      // Les droits sont vérifiés par la base : hôte principal ou co-hôte « Gestion complète ».
+      const { data: updated, error } = await supabase
         .from('properties')
         .update(updates)
         .eq('id', propertyId)
-        .eq('host_id', user.id);
+        .select('id');
+
+      if (!error && (!updated || updated.length === 0)) {
+        const msg = "Vous n'avez pas les droits pour modifier ce logement";
+        setError(msg);
+        return { success: false, error: msg };
+      }
 
       if (error) {
         console.error('Error updating property:', error);
         const msg =
           error.message?.includes('masquée par l') || error.message?.includes('administrateurs')
             ? error.message
-            : 'Erreur lors de la mise à jour de la propriété';
+            : error.message?.includes('cohost_field_locked')
+              ? "Ce réglage est réservé à l'hôte principal"
+              : 'Erreur lors de la mise à jour de la propriété';
         setError(msg);
         return { success: false, error: msg };
       }
