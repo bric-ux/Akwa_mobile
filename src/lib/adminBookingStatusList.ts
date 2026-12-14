@@ -244,12 +244,20 @@ async function modifiedIds(table: string, bookingIds: string[]): Promise<Set<str
   return set;
 }
 
+/** Comptes de test (admins, sous-admins, comptes listés) : leurs réservations ne comptent pas. */
+async function excludedUsersFilter(): Promise<string | null> {
+  const { data, error } = await (supabase as any).rpc('admin_stats_excluded_user_ids');
+  if (error || !Array.isArray(data) || data.length === 0) return null;
+  return `(${(data as string[]).join(',')})`;
+}
+
 export async function fetchAdminBookingStatusList(
   service: AdminBookingService,
   status: AdminBookingStatusKey,
 ): Promise<AdminBookingSummary[]> {
   const today = todayIso();
   const dbStatus = status === 'in_progress' ? 'confirmed' : status;
+  const excluded = await excludedUsersFilter();
 
   if (service === 'residences') {
     let query = supabase
@@ -263,6 +271,7 @@ export async function fetchAdminBookingStatusList(
     if (status === 'in_progress') {
       query = query.lte('check_in_date', today).gt('check_out_date', today);
     }
+    if (excluded) query = query.not('guest_id', 'in', excluded);
     const { data, error } = await query;
     if (error) queryError(error);
     const rows = data || [];
@@ -316,6 +325,7 @@ export async function fetchAdminBookingStatusList(
     if (status === 'in_progress') {
       query = query.lte('start_date', today).gte('end_date', today);
     }
+    if (excluded) query = query.not('renter_id', 'in', excluded);
     const { data, error } = await query;
     if (error) queryError(error);
     const rows = data || [];
@@ -364,6 +374,7 @@ export async function fetchAdminBookingStatusList(
   if (status === 'in_progress') {
     query = query.lte('check_in_date', today).gt('check_out_date', today);
   }
+  if (excluded) query = query.not('guest_id', 'in', excluded);
   const { data, error } = await query;
   if (error) queryError(error);
   const rows = data || [];
