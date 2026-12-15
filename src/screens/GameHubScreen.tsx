@@ -130,7 +130,7 @@ const GameHubScreen: React.FC = () => {
           )}
 
           {podium.length === 0 ? (
-            <Text style={styles.empty}>Personne n'a encore joué ce mois-ci. Soyez le premier !</Text>
+            <Text style={styles.empty}>{"Personne n'a encore joué ce mois-ci. Soyez le premier !"}</Text>
           ) : (
             [...podium, ...(me && me.rank > 5 ? [me] : [])].map((r) => (
               <View key={`${r.rank}-${r.display_name}`} style={styles.row}>

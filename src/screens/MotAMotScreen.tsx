@@ -80,7 +80,7 @@ const MotAMotScreen: React.FC = () => {
   const [result, setResult] = useState<GameFinishResult | null>(null);
   const [busy, setBusy] = useState(false);
   const startRef = useRef(0);
-  const shake = useRef(new Animated.Value(0)).current;
+  const [shake] = useState(() => new Animated.Value(0));
 
   const applyStart = useCallback((g: GameStartResult) => {
     setGame(g);
@@ -348,7 +348,7 @@ const MotAMotScreen: React.FC = () => {
               <Text style={styles.primaryBtnText}>Autres défis</Text>
             </TouchableOpacity>
           </View>
-          <Text style={styles.credit}>Nouveau défi chaque jour à minuit (heure d'Abidjan).</Text>
+          <Text style={styles.credit}>{"Nouveau défi chaque jour à minuit (heure d'Abidjan)."}</Text>
         </ScrollView>
       )}
     </SafeAreaView>

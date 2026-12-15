@@ -22,10 +22,8 @@ const GameLeaderboardScreen: React.FC = () => {
 
   useEffect(() => {
     if (tab === 'month') {
-      setMonth(null);
       gameMonthLeaderboard().then(setMonth, () => setMonth([]));
     } else {
-      setDay(null);
       gameDayLeaderboard(tab).then(setDay, () => setDay([]));
     }
   }, [tab]);
@@ -47,12 +45,20 @@ const GameLeaderboardScreen: React.FC = () => {
                 ['mot', 'Mot à Mot'],
               ] as [Tab, string][]
             ).map(([id, text]) => (
-              <TouchableOpacity key={id} style={[styles.tab, tab === id && styles.tabActive]} onPress={() => setTab(id)}>
+              <TouchableOpacity
+                key={id}
+                style={[styles.tab, tab === id && styles.tabActive]}
+                onPress={() => {
+                  if (id === 'month') setMonth(null);
+                  else setDay(null);
+                  setTab(id);
+                }}
+              >
                 <Text style={[styles.tabText, tab === id && styles.tabTextActive]}>{text}</Text>
               </TouchableOpacity>
             ))}
           </View>
-          {tab !== 'month' && <Text style={styles.today}>Aujourd'hui</Text>}
+          {tab !== 'month' && <Text style={styles.today}>{"Aujourd'hui"}</Text>}
 
           {!rows ? (
             <ActivityIndicator style={{ marginVertical: 24 }} color="#ea580c" />
