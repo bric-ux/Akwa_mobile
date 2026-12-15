@@ -12,7 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
-import GameHeader from '../components/game/GameHeader';
+import GameRulesButton from '../components/game/GameRulesButton';
 import { checkStep, WORD_LENGTH } from '../games/mot/wordLadder';
 import { useAuth } from '../services/AuthContext';
 import {
@@ -34,31 +34,41 @@ function Tiles({
   target,
   selected,
   onSelect,
-  small,
+  size = 'lg',
+  goal,
 }: {
   word: string;
   target?: string | null;
   selected?: number;
   onSelect?: (i: number) => void;
-  small?: boolean;
+  size?: 'lg' | 'md' | 'sm';
+  goal?: boolean;
 }) {
+  const dim = size === 'lg' ? 62 : size === 'md' ? 48 : 36;
   return (
     <View style={styles.tilesRow}>
       {Array.from({ length: WORD_LENGTH }).map((_, i) => {
         const letter = word[i] ?? '';
-        const match = !!target && letter === target[i];
+        const match = !goal && !!target && letter === target[i];
         return (
           <TouchableOpacity
             key={i}
             disabled={!onSelect}
             onPress={() => onSelect?.(i)}
             style={[
-              small ? styles.tileSm : styles.tile,
-              match && styles.tileMatch,
+              styles.tile,
+              { width: dim, height: dim, borderRadius: size === 'sm' ? 9 : 14, borderBottomWidth: size === 'sm' ? 2 : 4 },
+              goal ? styles.tileGoal : match ? styles.tileMatch : styles.tileBase,
               selected === i && styles.tileSelected,
             ]}
           >
-            <Text style={[small ? styles.tileTextSm : styles.tileText, match && { color: '#065f46' }]}>
+            <Text
+              style={[
+                styles.tileText,
+                { fontSize: size === 'lg' ? 28 : size === 'md' ? 21 : 15 },
+                (goal || match) && { color: '#fff' },
+              ]}
+            >
               {letter.toUpperCase()}
             </Text>
           </TouchableOpacity>
@@ -191,65 +201,68 @@ const MotAMotScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
-      <GameHeader title="Mot à Mot" subtitle="Une lettre à la fois" showLeaderboard />
+      <View style={styles.bar}>
+        <TouchableOpacity style={styles.roundBtn} onPress={() => navigation.goBack()} accessibilityLabel="Retour">
+          <Ionicons name="arrow-back" size={20} color="#fff" />
+        </TouchableOpacity>
+        {phase === 'playing' && game ? (
+          <View style={{ flexDirection: 'row', gap: 6 }}>
+            <View style={styles.barPill}>
+              <Ionicons name="timer-outline" size={15} color="#fff" />
+              <Text style={styles.barPillText}>{formatGameTime(elapsed)}</Text>
+            </View>
+            <View style={styles.barPill}>
+              <Text style={styles.barPillText}>
+                {steps}/{game.min_steps}
+              </Text>
+            </View>
+          </View>
+        ) : (
+          <Text style={styles.barTitle}>Mot à Mot</Text>
+        )}
+        <View style={{ flexDirection: 'row', gap: 6 }}>
+          <GameRulesButton />
+          <TouchableOpacity
+            style={styles.roundBtn}
+            onPress={() => navigation.navigate('GameLeaderboard' as never)}
+            accessibilityLabel="Classement"
+          >
+            <Ionicons name="trophy-outline" size={20} color="#fff" />
+          </TouchableOpacity>
+        </View>
+      </View>
 
       {phase === 'loading' && <ActivityIndicator style={{ marginTop: 48 }} color="#ea580c" />}
 
       {(phase === 'intro' || phase === 'error') && (
-        <ScrollView contentContainerStyle={styles.content}>
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Comment jouer</Text>
-            <View style={{ alignItems: 'center', marginVertical: 12, gap: 2 }}>
-              <Text style={styles.example}>PORT</Text>
-              <Ionicons name="arrow-down" size={12} color="#94a3b8" />
-              <Text style={styles.example}>
-                P<Text style={{ color: '#ea580c' }}>A</Text>RT
-              </Text>
-              <Ionicons name="arrow-down" size={12} color="#94a3b8" />
-              <Text style={styles.example}>
-                PA<Text style={{ color: '#ea580c' }}>I</Text>T
-              </Text>
-            </View>
-            {[
-              'Touchez une lettre du mot, puis la nouvelle lettre sur le clavier.',
-              'Chaque étape doit être un vrai mot de 4 lettres (accents ignorés).',
-              'Les lettres déjà bien placées passent en vert.',
-              'Le chrono démarre quand vous appuyez sur « Commencer ». Finir au plus court rapporte le bonus Parfait.',
-            ].map((t) => (
-              <Text key={t} style={styles.bullet}>
-                • {t}
-              </Text>
-            ))}
-            {message ? <Text style={styles.error}>{message}</Text> : null}
-            <TouchableOpacity
-              style={[styles.primaryBtn, (busy || phase === 'error') && { opacity: 0.5 }]}
-              disabled={busy || phase === 'error'}
-              onPress={begin}
-            >
-              <Text style={styles.primaryBtnText}>Commencer</Text>
-            </TouchableOpacity>
+        <View style={styles.intro}>
+          <Tiles word="????" />
+          <View style={styles.dots}>
+            <View style={[styles.dot, { opacity: 0.3 }]} />
+            <View style={[styles.dot, { opacity: 0.6 }]} />
+            <View style={styles.dot} />
           </View>
-          <Text style={styles.credit}>Dictionnaire : Lexique 3 (www.lexique.org), licence CC BY-SA 4.0.</Text>
-        </ScrollView>
+          <Tiles word="????" goal />
+          <Text style={styles.introTitle}>Une lettre à la fois</Text>
+          <Text style={styles.introSub}>Que des vrais mots. Le plus vite possible.</Text>
+          {message ? <Text style={styles.error}>{message}</Text> : null}
+          <TouchableOpacity
+            style={[styles.playBtn, (busy || phase === 'error') && { opacity: 0.5 }]}
+            disabled={busy || phase === 'error'}
+            onPress={begin}
+          >
+            <Ionicons name="play" size={20} color="#fff" />
+            <Text style={styles.playBtnText}>Jouer</Text>
+          </TouchableOpacity>
+          <Text style={styles.credit}>Dictionnaire : Lexique 3 (lexique.org), CC BY-SA 4.0</Text>
+        </View>
       )}
 
       {phase === 'playing' && game && (
         <View style={styles.playArea}>
-          <View style={styles.badges}>
-            <View style={styles.timer}>
-              <Ionicons name="timer-outline" size={14} color="#c2410c" />
-              <Text style={styles.timerText}>{formatGameTime(elapsed)}</Text>
-            </View>
-            <View style={styles.stepsBadge}>
-              <Text style={styles.stepsText}>
-                {steps} étape{steps > 1 ? 's' : ''} · au mieux {game.min_steps}
-              </Text>
-            </View>
-          </View>
-
-          <ScrollView style={{ maxHeight: 150, flexGrow: 0 }} contentContainerStyle={{ gap: 6 }}>
+          <ScrollView style={{ maxHeight: 140, flexGrow: 0 }} contentContainerStyle={{ gap: 6 }}>
             {ladder.slice(0, -1).map((w, i) => (
-              <Tiles key={`${w}-${i}`} word={w} target={game.end_word} small />
+              <Tiles key={`${w}-${i}`} word={w} target={game.end_word} size="sm" />
             ))}
           </ScrollView>
 
@@ -258,8 +271,11 @@ const MotAMotScreen: React.FC = () => {
           </Animated.View>
           <Text style={styles.error}>{message ?? ' '}</Text>
 
-          <Text style={styles.arrival}>ARRIVÉE</Text>
-          <Tiles word={game.end_word ?? ''} small />
+          <View style={[styles.dots, { marginVertical: 4 }]}>
+            <View style={[styles.dot, { width: 6, height: 6 }]} />
+            <View style={[styles.dot, { width: 6, height: 6 }]} />
+          </View>
+          <Tiles word={game.end_word ?? ''} size="md" goal />
 
           <View style={styles.keyboard}>
             {ROWS.map((row, i) => (
@@ -287,68 +303,60 @@ const MotAMotScreen: React.FC = () => {
       )}
 
       {phase === 'done' && game && result && (
-        <ScrollView contentContainerStyle={styles.content}>
-          <View style={[styles.card, { alignItems: 'center' }]}>
-            <Ionicons name="trophy-outline" size={32} color="#f97316" />
-            <Text style={styles.doneWords}>
-              {game.start_word?.toUpperCase()} → {game.end_word?.toUpperCase()}
-            </Text>
-            <Text style={styles.doneTime}>{formatGameTime(result.time_ms)}</Text>
-            <Text style={styles.doneMeta}>
-              {result.steps} étapes{result.min_steps ? ` · au mieux ${result.min_steps}` : ''}
-              {result.rank ? ` · ${result.rank}e du jour` : ''}
-            </Text>
-            {result.perfect && (
-              <View style={styles.perfect}>
-                <Ionicons name="sparkles" size={14} color="#047857" />
-                <Text style={styles.perfectText}>Parfait : +5 points</Text>
+        <ScrollView contentContainerStyle={[styles.content, { alignItems: 'center' }]}>
+          <View style={styles.trophy}>
+            <Ionicons name="trophy" size={40} color="#fff" />
+          </View>
+          <Text style={styles.doneTime}>{formatGameTime(result.time_ms)}</Text>
+          <View style={styles.pills}>
+            <View style={[styles.pill, { backgroundColor: '#f1f5f9' }]}>
+              <Text style={[styles.pillText, { color: '#334155' }]}>{result.steps} étapes</Text>
+            </View>
+            {result.rank ? (
+              <View style={[styles.pill, { backgroundColor: '#fef3c7' }]}>
+                <Text style={[styles.pillText, { color: '#92400e' }]}>#{result.rank} du jour</Text>
               </View>
-            )}
+            ) : null}
+            {result.perfect ? (
+              <View style={[styles.pill, { backgroundColor: '#d1fae5', flexDirection: 'row', gap: 4 }]}>
+                <Ionicons name="sparkles" size={14} color="#047857" />
+                <Text style={[styles.pillText, { color: '#047857' }]}>Parfait +5</Text>
+              </View>
+            ) : null}
           </View>
 
           {ladder.length > 1 && (
-            <View style={[styles.card, { marginTop: 12 }]}>
-              <Text style={styles.cardTitle}>Votre échelle</Text>
-              <Text style={styles.ladderText}>{ladder.join(' → ').toUpperCase()}</Text>
-              {result.solution && !result.perfect ? (
-                <>
-                  <Text style={[styles.cardTitle, { marginTop: 10 }]}>Le chemin le plus court</Text>
-                  <Text style={[styles.ladderText, { color: '#64748b' }]}>
-                    {result.solution.join(' → ').toUpperCase()}
-                  </Text>
-                </>
-              ) : null}
+            <View style={{ gap: 6, marginTop: 18 }}>
+              {ladder.map((w, i) => (
+                <Tiles key={`${w}-${i}`} word={w} target={game.end_word} size="sm" />
+              ))}
             </View>
           )}
+          {result.solution && !result.perfect ? (
+            <Text style={styles.shortest}>
+              Plus court : <Text style={{ fontWeight: '800' }}>{result.solution.join(' · ').toUpperCase()}</Text>
+            </Text>
+          ) : null}
 
           {!user && (
-            <View style={[styles.card, styles.loginCard]}>
-              <Text style={styles.bullet}>
-                Créez un compte ou connectez-vous pour gagner des points et jouer pour la nuit offerte. Votre partie du
-                jour sera ajoutée à votre compte.
-              </Text>
-              <TouchableOpacity
-                style={styles.primaryBtn}
-                onPress={() => (navigation as any).navigate('Auth', { returnTo: 'GameHub' })}
-              >
-                <Text style={styles.primaryBtnText}>Se connecter</Text>
-              </TouchableOpacity>
-            </View>
+            <TouchableOpacity
+              style={styles.loginBtn}
+              onPress={() => (navigation as any).navigate('Auth', { returnTo: 'GameHub' })}
+            >
+              <Text style={styles.loginText}>Se connecter pour gagner des points</Text>
+            </TouchableOpacity>
           )}
 
-          <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+          <View style={styles.doneActions}>
             <TouchableOpacity style={styles.secondaryBtn} onPress={share}>
               <Ionicons name="share-social-outline" size={16} color="#0f172a" />
               <Text style={styles.secondaryBtnText}>Défier mes amis</Text>
             </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.primaryBtn, { flex: 1, marginTop: 0 }]}
-              onPress={() => navigation.navigate('GameHub' as never)}
-            >
-              <Text style={styles.primaryBtnText}>Autres défis</Text>
+            <TouchableOpacity style={styles.primaryBtn} onPress={() => navigation.navigate('GameHub' as never)}>
+              <Text style={styles.primaryBtnText}>Autres jeux</Text>
             </TouchableOpacity>
           </View>
-          <Text style={styles.credit}>{"Nouveau défi chaque jour à minuit (heure d'Abidjan)."}</Text>
+          <Text style={styles.credit}>Nouveau mot demain à minuit</Text>
         </ScrollView>
       )}
     </SafeAreaView>
@@ -358,21 +366,115 @@ const MotAMotScreen: React.FC = () => {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f8fafc' },
   content: { padding: 16, paddingBottom: 40 },
-  card: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 16, padding: 16 },
-  cardTitle: { fontSize: 14, fontWeight: '700', color: '#0f172a' },
-  example: { fontSize: 15, fontWeight: '700', letterSpacing: 5, color: '#334155' },
-  bullet: { fontSize: 13, color: '#475569', marginTop: 4, lineHeight: 19 },
-  error: { textAlign: 'center', color: '#dc2626', fontSize: 13, marginTop: 6, minHeight: 18 },
-  primaryBtn: {
-    marginTop: 14,
+  bar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     backgroundColor: '#ea580c',
-    borderRadius: 12,
+    marginHorizontal: 12,
+    marginTop: 6,
+    borderRadius: 18,
+    padding: 8,
+  },
+  roundBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  barTitle: { color: '#fff', fontWeight: '900', fontSize: 18 },
+  barPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+  },
+  barPillText: { color: '#fff', fontWeight: '800', fontVariant: ['tabular-nums'] },
+  intro: { flex: 1, alignItems: 'center', paddingTop: 36, paddingHorizontal: 16 },
+  dots: { alignItems: 'center', gap: 4, marginVertical: 12 },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#f97316' },
+  introTitle: { fontSize: 24, fontWeight: '900', color: '#0f172a', marginTop: 24 },
+  introSub: { fontSize: 14, color: '#64748b', marginTop: 4 },
+  playBtn: {
+    marginTop: 32,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#ea580c',
+    borderRadius: 999,
+    paddingHorizontal: 42,
+    paddingVertical: 16,
+    shadowColor: '#f97316',
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
+  },
+  playBtnText: { color: '#fff', fontWeight: '900', fontSize: 18 },
+  error: { textAlign: 'center', color: '#e11d48', fontWeight: '600', fontSize: 13, marginTop: 6, minHeight: 18 },
+  credit: { textAlign: 'center', fontSize: 10, color: '#cbd5e1', marginTop: 24 },
+  playArea: { flex: 1, paddingHorizontal: 10, paddingTop: 12 },
+  tilesRow: { flexDirection: 'row', justifyContent: 'center', gap: 6 },
+  tile: { alignItems: 'center', justifyContent: 'center' },
+  tileBase: { backgroundColor: '#f1f5f9', borderBottomColor: '#cbd5e1' },
+  tileMatch: { backgroundColor: '#34d399', borderBottomColor: '#059669' },
+  tileGoal: { backgroundColor: '#ea580c', borderBottomColor: '#be123c' },
+  tileSelected: { borderWidth: 3, borderColor: '#fb923c' },
+  tileText: { fontWeight: '900', color: '#0f172a' },
+  keyboard: {
+    marginTop: 'auto',
+    marginBottom: 8,
+    gap: 6,
+    backgroundColor: '#f1f5f9',
+    borderRadius: 18,
+    padding: 6,
+  },
+  keyRow: { flexDirection: 'row', justifyContent: 'center', gap: 4 },
+  key: {
+    flex: 1,
+    height: 48,
+    borderRadius: 8,
+    backgroundColor: '#fff',
+    borderBottomWidth: 2,
+    borderBottomColor: '#cbd5e1',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  keyText: { fontSize: 16, fontWeight: '900', color: '#1e293b' },
+  undoKey: { flex: 1.8, flexDirection: 'row', gap: 4, backgroundColor: '#e2e8f0', borderBottomColor: '#94a3b8' },
+  undoText: { fontSize: 12, color: '#334155', fontWeight: '700' },
+  trophy: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: '#f59e0b',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 8,
+  },
+  doneTime: { fontSize: 48, fontWeight: '900', color: '#0f172a', marginTop: 8, fontVariant: ['tabular-nums'] },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 8 },
+  pill: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5, alignItems: 'center' },
+  pillText: { fontWeight: '800', fontSize: 13 },
+  shortest: { fontSize: 12, color: '#64748b', marginTop: 12 },
+  loginBtn: {
+    marginTop: 20,
+    alignSelf: 'stretch',
+    backgroundColor: '#0f172a',
+    borderRadius: 16,
     paddingVertical: 13,
     alignItems: 'center',
   },
-  primaryBtnText: { color: '#fff', fontWeight: '700', fontSize: 15 },
+  loginText: { color: '#fff', fontWeight: '800' },
+  doneActions: { flexDirection: 'row', gap: 10, marginTop: 12, alignSelf: 'stretch' },
   secondaryBtn: {
     flex: 1,
+    height: 48,
     flexDirection: 'row',
     gap: 6,
     alignItems: 'center',
@@ -380,79 +482,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#e2e8f0',
     backgroundColor: '#fff',
-    borderRadius: 12,
+    borderRadius: 16,
   },
-  secondaryBtnText: { fontWeight: '600', color: '#0f172a' },
-  credit: { textAlign: 'center', fontSize: 11, color: '#94a3b8', marginTop: 20 },
-  playArea: { flex: 1, paddingHorizontal: 12, paddingTop: 12 },
-  badges: { flexDirection: 'row', justifyContent: 'center', gap: 8, marginBottom: 10 },
-  timer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#fff7ed',
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-  },
-  timerText: { fontWeight: '700', color: '#c2410c' },
-  stepsBadge: { backgroundColor: '#f1f5f9', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 },
-  stepsText: { color: '#475569', fontSize: 13 },
-  tilesRow: { flexDirection: 'row', justifyContent: 'center', gap: 6 },
-  tile: {
-    width: 56,
-    height: 56,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tileSm: {
-    width: 36,
-    height: 36,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tileMatch: { backgroundColor: '#ecfdf5', borderColor: '#6ee7b7' },
-  tileSelected: { borderColor: '#f97316', borderWidth: 2 },
-  tileText: { fontSize: 24, fontWeight: '800', color: '#0f172a' },
-  tileTextSm: { fontSize: 15, fontWeight: '700', color: '#0f172a' },
-  arrival: { textAlign: 'center', fontSize: 11, color: '#94a3b8', letterSpacing: 1, marginBottom: 4 },
-  keyboard: { marginTop: 'auto', paddingBottom: 8, gap: 6 },
-  keyRow: { flexDirection: 'row', justifyContent: 'center', gap: 4 },
-  key: {
-    flex: 1,
-    height: 48,
-    borderRadius: 6,
-    backgroundColor: '#f1f5f9',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  keyText: { fontSize: 16, fontWeight: '700', color: '#1e293b' },
-  undoKey: { flex: 1.8, flexDirection: 'row', gap: 4, backgroundColor: '#e2e8f0' },
-  undoText: { fontSize: 12, color: '#334155', fontWeight: '600' },
-  doneWords: { fontWeight: '700', color: '#0f172a', marginTop: 6 },
-  doneTime: { fontSize: 32, fontWeight: '800', color: '#ea580c', marginTop: 2 },
-  doneMeta: { fontSize: 13, color: '#475569', marginTop: 2 },
-  perfect: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#ecfdf5',
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    marginTop: 10,
-  },
-  perfectText: { color: '#047857', fontWeight: '700', fontSize: 13 },
-  ladderText: { fontSize: 13, color: '#334155', marginTop: 4, letterSpacing: 1 },
-  loginCard: { marginTop: 12, backgroundColor: '#fff7ed', borderColor: '#fed7aa' },
+  secondaryBtnText: { fontWeight: '800', color: '#0f172a' },
+  primaryBtn: { flex: 1, height: 48, borderRadius: 16, backgroundColor: '#ea580c', alignItems: 'center', justifyContent: 'center' },
+  primaryBtnText: { color: '#fff', fontWeight: '900' },
 });
 
 export default MotAMotScreen;

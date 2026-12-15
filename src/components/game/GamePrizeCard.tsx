@@ -9,15 +9,15 @@ const GamePrizeCard: React.FC = () => {
   return (
     <View style={styles.card}>
       <View style={styles.icon}>
-        <Ionicons name="gift-outline" size={20} color="#ea580c" />
+        <Ionicons name="gift" size={20} color="#fff" />
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={styles.title}>
-          Lot de {monthLabel()} : {GAME_PRIZE.title.toLowerCase()}
-        </Text>
-        <Text style={styles.text}>
-          {GAME_PRIZE.description} Fin du classement dans {days} jour{days > 1 ? 's' : ''}.
-        </Text>
+        <Text style={styles.title}>{GAME_PRIZE.title}</Text>
+        <Text style={styles.text}>pour le n°1 de {monthLabel()}</Text>
+      </View>
+      <View style={{ alignItems: 'flex-end' }}>
+        <Text style={styles.days}>{days}</Text>
+        <Text style={styles.text}>jours</Text>
       </View>
     </View>
   );
@@ -28,22 +28,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    borderWidth: 1,
-    borderColor: '#fed7aa',
-    backgroundColor: '#fff7ed',
-    borderRadius: 16,
+    backgroundColor: '#f59e0b',
+    borderRadius: 24,
     padding: 14,
   },
   icon: {
     width: 42,
     height: 42,
     borderRadius: 12,
-    backgroundColor: '#fff',
+    backgroundColor: 'rgba(255,255,255,0.25)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  title: { fontSize: 14, fontWeight: '700', color: '#0f172a' },
-  text: { fontSize: 12, color: '#475569', marginTop: 2 },
+  title: { fontSize: 15, fontWeight: '900', color: '#fff' },
+  text: { fontSize: 12, color: 'rgba(255,255,255,0.9)' },
+  days: { fontSize: 24, fontWeight: '900', color: '#fff', lineHeight: 26 },
 });
 
 export default GamePrizeCard;

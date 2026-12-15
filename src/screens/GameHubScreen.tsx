@@ -3,32 +3,105 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import GameHeader from '../components/game/GameHeader';
-import GamePrizeCard from '../components/game/GamePrizeCard';
-import { GAME_POINTS_RULES, GAME_RULES_TEXT, monthLabel } from '../games/gameConfig';
-import { getDailyPuzzle } from '../games/zip/puzzles';
+import GamePodium from '../components/game/GamePodium';
+import GameRulesButton from '../components/game/GameRulesButton';
+import { daysLeftInMonth, monthLabel } from '../games/gameConfig';
 import { useAuth } from '../services/AuthContext';
 import {
   formatGameTime,
   gameClaimAnonymous,
   gameMonthLeaderboard,
   gameMyStatus,
-  type GameId,
   type GameStatus,
+  type GameTodayState,
   type MonthLeaderboardRow,
 } from '../services/gameApi';
 
-const GAMES: { id: GameId; title: string; subtitle: string; screen: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { id: 'zip', title: 'Zip du jour', subtitle: "Reliez les cases dans l'ordre.", screen: 'ZipGame', icon: 'grid-outline' },
-  { id: 'mot', title: 'Mot à Mot', subtitle: "Passez d'un mot à l'autre, une lettre à la fois.", screen: 'MotAMot', icon: 'git-commit-outline' },
-];
+function ZipArt() {
+  const dots: Record<number, string> = { 0: '1', 5: '2', 10: '3', 15: '4' };
+  const path = [1, 2, 6, 9, 13, 14];
+  return (
+    <View style={styles.artGrid}>
+      {Array.from({ length: 16 }).map((_, i) => (
+        <View
+          key={i}
+          style={[
+            styles.artCell,
+            {
+              backgroundColor: dots[i]
+                ? '#fff'
+                : path.includes(i)
+                  ? 'rgba(255,255,255,0.45)'
+                  : 'rgba(255,255,255,0.15)',
+            },
+          ]}
+        >
+          {dots[i] ? <Text style={[styles.artText, { color: '#0f766e' }]}>{dots[i]}</Text> : null}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function MotArt() {
+  const rows = ['MAIS', 'MOIS', 'MOTS'];
+  return (
+    <View style={{ gap: 4 }}>
+      {rows.map((w, r) => (
+        <View key={w} style={{ flexDirection: 'row', gap: 4 }}>
+          {w.split('').map((l, i) => (
+            <View
+              key={i}
+              style={[styles.artCell, { backgroundColor: r === rows.length - 1 ? '#fff' : 'rgba(255,255,255,0.25)' }]}
+            >
+              <Text style={[styles.artText, { color: r === rows.length - 1 ? '#ea580c' : '#fff' }]}>{l}</Text>
+            </View>
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function GameTile({
+  title,
+  tagline,
+  today,
+  color,
+  art,
+  onPress,
+}: {
+  title: string;
+  tagline: string;
+  today?: GameTodayState;
+  color: string;
+  art: React.ReactNode;
+  onPress: () => void;
+}) {
+  const done = !!today?.finished;
+  return (
+    <TouchableOpacity style={[styles.tile, { backgroundColor: color }]} activeOpacity={0.9} onPress={onPress}>
+      <View style={styles.tileGlow} />
+      <View style={{ alignItems: 'flex-end' }}>{art}</View>
+      <View>
+        <Text style={styles.tileTitle}>{title}</Text>
+        <Text style={styles.tileTag}>{tagline}</Text>
+        <View style={[styles.tileBtn, done ? styles.tileBtnDone : null]}>
+          <Ionicons name={done ? 'checkmark' : 'play'} size={14} color={done ? '#fff' : '#0f172a'} />
+          <Text style={[styles.tileBtnText, done && { color: '#fff' }]}>
+            {done ? formatGameTime(today?.time_ms) : today ? 'Reprendre' : 'Jouer'}
+          </Text>
+        </View>
+      </View>
+    </TouchableOpacity>
+  );
+}
 
 const GameHubScreen: React.FC = () => {
   const navigation = useNavigation();
   const { user } = useAuth();
   const [status, setStatus] = useState<GameStatus | null>(null);
   const [top, setTop] = useState<MonthLeaderboardRow[]>([]);
-  const [showRules, setShowRules] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -47,59 +120,34 @@ const GameHubScreen: React.FC = () => {
     }, [user]),
   );
 
-  const podium = top.filter((r) => r.rank <= 5);
-  const me = top.find((r) => r.is_me);
-  const zipTheme = getDailyPuzzle().theme;
+  const days = daysLeftInMonth();
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
-      <GameHeader title="AkwaHome Game" subtitle="Deux défis par jour" showLeaderboard />
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.intro}>Des points chaque jour. Une nuit offerte chaque mois.</Text>
-        <GamePrizeCard />
-
-        <View style={{ gap: 10, marginTop: 16 }}>
-          {GAMES.map((g) => {
-            const today = status?.today[g.id];
-            const done = !!today?.finished;
-            return (
-              <TouchableOpacity
-                key={g.id}
-                style={styles.gameCard}
-                activeOpacity={0.85}
-                onPress={() => navigation.navigate(g.screen as never)}
-              >
-                <View style={[styles.gameIcon, done && { backgroundColor: '#ecfdf5' }]}>
-                  <Ionicons name={done ? 'checkmark-circle' : g.icon} size={22} color={done ? '#059669' : '#334155'} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.gameTitle}>{g.title}</Text>
-                  <Text style={styles.gameSub} numberOfLines={1}>
-                    {done
-                      ? `Terminé en ${formatGameTime(today?.time_ms)}${today?.perfect ? ' · Parfait' : ''}`
-                      : g.id === 'zip'
-                        ? `${zipTheme} · ${g.subtitle}`
-                        : g.subtitle}
-                  </Text>
-                </View>
-                <View style={[styles.pill, done ? styles.pillDone : styles.pillPlay]}>
-                  <Text style={[styles.pillText, done && { color: '#64748b' }]}>
-                    {done ? 'Fait' : today ? 'Reprendre' : 'Jouer'}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-
-        <View style={styles.section}>
-          <View style={styles.sectionHead}>
-            <Text style={styles.sectionTitle}>Classement de {monthLabel()}</Text>
-            <TouchableOpacity onPress={() => navigation.navigate('GameLeaderboard' as never)}>
-              <Text style={styles.link}>Tout voir</Text>
+        <View style={styles.hero}>
+          <View style={styles.heroGlow} />
+          <View style={styles.heroGlow2} />
+          <View style={styles.heroTop}>
+            <TouchableOpacity style={styles.roundBtn} onPress={() => navigation.goBack()} accessibilityLabel="Retour">
+              <Ionicons name="arrow-back" size={20} color="#fff" />
             </TouchableOpacity>
+            <GameRulesButton />
           </View>
-
+          <Text style={styles.heroTitle}>AkwaHome Game</Text>
+          <View style={styles.prize}>
+            <View style={styles.prizeIcon}>
+              <Ionicons name="gift" size={22} color="#0f172a" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.prizeTitle}>Une nuit offerte</Text>
+              <Text style={styles.prizeSub}>pour le n°1 de {monthLabel()}</Text>
+            </View>
+            <View style={{ alignItems: 'flex-end' }}>
+              <Text style={styles.prizeDays}>{days}</Text>
+              <Text style={styles.prizeSub}>jours</Text>
+            </View>
+          </View>
           {user ? (
             <View style={styles.stats}>
               <View style={styles.stat}>
@@ -107,66 +155,55 @@ const GameHubScreen: React.FC = () => {
                 <Text style={styles.statLabel}>points</Text>
               </View>
               <View style={styles.stat}>
-                <Text style={styles.statValue}>{status?.month_rank ? `${status.month_rank}e` : '—'}</Text>
-                <Text style={styles.statLabel}>sur {status?.players_month ?? 0} joueurs</Text>
-              </View>
-              <View style={styles.stat}>
-                <Text style={styles.statValue}>{status?.days_played ?? 0}</Text>
-                <Text style={styles.statLabel}>jours joués</Text>
+                <Text style={styles.statValue}>{status?.month_rank ? `#${status.month_rank}` : '—'}</Text>
+                <Text style={styles.statLabel}>classement</Text>
               </View>
             </View>
           ) : (
-            <View style={styles.loginBox}>
-              <Text style={styles.loginText}>
-                Jouez sans compte, mais connectez-vous pour gagner des points et la nuit offerte.
-              </Text>
-              <TouchableOpacity
-                style={styles.loginBtn}
-                onPress={() => (navigation as any).navigate('Auth', { returnTo: 'GameHub' })}
-              >
-                <Text style={styles.loginBtnText}>Se connecter</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-
-          {podium.length === 0 ? (
-            <Text style={styles.empty}>{"Personne n'a encore joué ce mois-ci. Soyez le premier !"}</Text>
-          ) : (
-            [...podium, ...(me && me.rank > 5 ? [me] : [])].map((r) => (
-              <View key={`${r.rank}-${r.display_name}`} style={styles.row}>
-                <Text style={styles.rank}>{r.rank}</Text>
-                <Text style={[styles.name, r.is_me && styles.bold]} numberOfLines={1}>
-                  {r.display_name}
-                  {r.is_me ? ' (vous)' : ''}
-                </Text>
-                <Text style={[styles.points, r.is_me && styles.bold]}>{r.points} pts</Text>
-              </View>
-            ))
+            <TouchableOpacity
+              style={styles.loginBtn}
+              onPress={() => (navigation as any).navigate('Auth', { returnTo: 'GameHub' })}
+            >
+              <Text style={styles.loginText}>Se connecter pour gagner</Text>
+            </TouchableOpacity>
           )}
         </View>
 
-        <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { marginBottom: 6 }]}>Comment gagner des points</Text>
-          {GAME_POINTS_RULES.map((r) => (
-            <View key={r.label} style={styles.ruleRow}>
-              <Text style={styles.ruleLabel}>{r.label}</Text>
-              <Text style={styles.rulePts}>{r.points}</Text>
-            </View>
-          ))}
+        <View style={styles.tiles}>
+          <GameTile
+            title="Zip"
+            tagline="Relie les chiffres"
+            today={status?.today.zip}
+            color="#0d9488"
+            art={<ZipArt />}
+            onPress={() => navigation.navigate('ZipGame' as never)}
+          />
+          <GameTile
+            title="Mot à Mot"
+            tagline="Une lettre à la fois"
+            today={status?.today.mot}
+            color="#ea580c"
+            art={<MotArt />}
+            onPress={() => navigation.navigate('MotAMot' as never)}
+          />
         </View>
 
-        <TouchableOpacity style={styles.section} onPress={() => setShowRules((v) => !v)} activeOpacity={0.8}>
-          <View style={styles.sectionHead}>
-            <Text style={styles.sectionTitle}>Règlement</Text>
-            <Ionicons name={showRules ? 'chevron-up' : 'chevron-down'} size={18} color="#64748b" />
+        <View style={styles.card}>
+          <View style={styles.cardHead}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Ionicons name="trophy" size={16} color="#f59e0b" />
+              <Text style={styles.cardTitle}>Top du mois</Text>
+            </View>
+            <TouchableOpacity style={styles.seeAll} onPress={() => navigation.navigate('GameLeaderboard' as never)}>
+              <Text style={styles.seeAllText}>Voir tout</Text>
+            </TouchableOpacity>
           </View>
-          {showRules &&
-            GAME_RULES_TEXT.map((t) => (
-              <Text key={t} style={styles.ruleText}>
-                • {t}
-              </Text>
-            ))}
-        </TouchableOpacity>
+          {top.length === 0 ? (
+            <Text style={styles.empty}>{"Personne au podium. Ta place t'attend !"}</Text>
+          ) : (
+            <GamePodium rows={top.slice(0, 3)} />
+          )}
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -175,74 +212,113 @@ const GameHubScreen: React.FC = () => {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f8fafc' },
   content: { padding: 16, paddingBottom: 40 },
-  intro: { fontSize: 14, color: '#64748b', marginBottom: 12 },
-  gameCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 16,
-    padding: 14,
+  hero: { backgroundColor: '#0f172a', borderRadius: 26, padding: 18, overflow: 'hidden' },
+  heroGlow: {
+    position: 'absolute',
+    right: -60,
+    bottom: -80,
+    width: 240,
+    height: 240,
+    borderRadius: 120,
+    backgroundColor: '#c2410c',
+    opacity: 0.55,
   },
-  gameIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: '#f1f5f9',
+  heroGlow2: {
+    position: 'absolute',
+    right: -20,
+    top: -40,
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+    backgroundColor: '#f97316',
+    opacity: 0.25,
+  },
+  heroTop: { flexDirection: 'row', justifyContent: 'space-between' },
+  roundBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255,255,255,0.15)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  gameTitle: { fontSize: 15, fontWeight: '700', color: '#0f172a' },
-  gameSub: { fontSize: 12, color: '#64748b', marginTop: 2 },
-  pill: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 },
-  pillPlay: { backgroundColor: '#ea580c' },
-  pillDone: { backgroundColor: '#f1f5f9' },
-  pillText: { fontSize: 12, fontWeight: '700', color: '#fff' },
-  section: {
-    marginTop: 16,
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 16,
-    padding: 14,
-  },
-  sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  sectionTitle: { fontSize: 15, fontWeight: '700', color: '#0f172a' },
-  link: { fontSize: 12, fontWeight: '600', color: '#c2410c' },
-  stats: { flexDirection: 'row', gap: 8, marginBottom: 8 },
-  stat: { flex: 1, backgroundColor: '#f8fafc', borderRadius: 12, paddingVertical: 8, alignItems: 'center' },
-  statValue: { fontSize: 18, fontWeight: '800', color: '#0f172a' },
-  statLabel: { fontSize: 11, color: '#64748b' },
-  loginBox: { backgroundColor: '#fff7ed', borderRadius: 12, padding: 12, marginBottom: 8 },
-  loginText: { fontSize: 13, color: '#334155' },
-  loginBtn: { marginTop: 8, backgroundColor: '#ea580c', borderRadius: 10, paddingVertical: 10, alignItems: 'center' },
-  loginBtnText: { color: '#fff', fontWeight: '700' },
-  empty: { textAlign: 'center', color: '#64748b', fontSize: 13, paddingVertical: 10 },
-  row: {
+  heroTitle: { color: '#fff', fontSize: 30, fontWeight: '900', marginTop: 12 },
+  prize: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#e2e8f0',
-    gap: 10,
+    gap: 12,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderRadius: 18,
+    padding: 12,
+    marginTop: 12,
   },
-  rank: { width: 24, textAlign: 'center', color: '#64748b' },
-  name: { flex: 1, color: '#1e293b', fontSize: 14 },
-  points: { color: '#0f172a', fontSize: 14 },
-  bold: { fontWeight: '700' },
-  ruleRow: {
-    flexDirection: 'row',
+  prizeIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: '#fbbf24',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  prizeTitle: { color: '#fff', fontWeight: '800', fontSize: 15 },
+  prizeSub: { color: 'rgba(255,255,255,0.7)', fontSize: 12 },
+  prizeDays: { color: '#fff', fontWeight: '900', fontSize: 24, lineHeight: 26 },
+  stats: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  stat: { flex: 1, backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 16, paddingVertical: 8, alignItems: 'center' },
+  statValue: { color: '#fff', fontWeight: '900', fontSize: 22 },
+  statLabel: { color: 'rgba(255,255,255,0.7)', fontSize: 11 },
+  loginBtn: { marginTop: 10, backgroundColor: '#fff', borderRadius: 16, paddingVertical: 12, alignItems: 'center' },
+  loginText: { fontWeight: '800', color: '#0f172a' },
+  tiles: { flexDirection: 'row', gap: 12, marginTop: 14 },
+  tile: {
+    flex: 1,
+    aspectRatio: 0.8,
+    borderRadius: 24,
+    padding: 14,
     justifyContent: 'space-between',
-    gap: 10,
-    paddingVertical: 6,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#e2e8f0',
+    overflow: 'hidden',
   },
-  ruleLabel: { flex: 1, color: '#475569', fontSize: 13 },
-  rulePts: { fontWeight: '700', color: '#0f172a', fontSize: 13 },
-  ruleText: { fontSize: 13, color: '#475569', marginTop: 4 },
+  tileGlow: {
+    position: 'absolute',
+    left: -40,
+    bottom: -40,
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+    backgroundColor: '#000',
+    opacity: 0.12,
+  },
+  tileTitle: { color: '#fff', fontSize: 19, fontWeight: '900' },
+  tileTag: { color: 'rgba(255,255,255,0.8)', fontSize: 12 },
+  tileBtn: {
+    marginTop: 10,
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#fff',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  tileBtnDone: { backgroundColor: 'rgba(255,255,255,0.22)' },
+  tileBtnText: { fontWeight: '800', color: '#0f172a', fontSize: 13 },
+  artGrid: { width: 112, flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  artCell: { width: 24, height: 24, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  artText: { fontSize: 11, fontWeight: '900' },
+  card: {
+    marginTop: 14,
+    backgroundColor: '#fff',
+    borderRadius: 24,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#f1f5f9',
+  },
+  cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  cardTitle: { fontWeight: '900', fontSize: 16, color: '#0f172a' },
+  seeAll: { backgroundColor: '#f1f5f9', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4 },
+  seeAllText: { fontSize: 12, fontWeight: '800', color: '#334155' },
+  empty: { textAlign: 'center', color: '#64748b', paddingVertical: 12 },
 });
 
 export default GameHubScreen;
