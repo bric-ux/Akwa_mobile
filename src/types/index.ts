@@ -333,6 +333,9 @@ export type RootStackParamList = {
   HelpAssistant: undefined;
   ZipGame: undefined;
   ZipLeaderboard: undefined;
+  GameHub: undefined;
+  MotAMot: undefined;
+  GameLeaderboard: undefined;
   MatchPrediction: undefined;
   EditProfile: undefined;
   BecomeHost: undefined;

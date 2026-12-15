@@ -18,6 +18,7 @@ import ZipHowToPlay from '../components/zip/ZipHowToPlay';
 import { getDailyPuzzle, getLocalDateKey } from '../games/zip/puzzles';
 import type { ZipCell } from '../games/zip/types';
 import { getHint, MAX_ZIP_HINTS } from '../games/zip/zipHints';
+import { gameFinish, gameStart, type GameStartResult } from '../services/gameApi';
 import { validateZipPath } from '../games/zip/validateZipPath';
 import { formatZipTime, useZipGame } from '../hooks/useZipGame';
 import { useAuth } from '../services/AuthContext';
@@ -40,6 +41,7 @@ const ZipGameScreen: React.FC = () => {
   const [localFinishedMs, setLocalFinishedMs] = useState<number | null>(null);
   const [checkingLocal, setCheckingLocal] = useState(!user);
   const [hintsUsed, setHintsUsed] = useState(0);
+  const gameSessionRef = useRef<Promise<GameStartResult | null> | null>(null);
   const [hintMessage, setHintMessage] = useState<string | null>(null);
   const [hintFlash, setHintFlash] = useState<{ row: number; col: number; token: number } | null>(null);
   const [showResultReview, setShowResultReview] = useState(false);
@@ -120,6 +122,10 @@ const ZipGameScreen: React.FC = () => {
         startMs = Date.now();
         startedAtRef.current = startMs;
         setStartedAt(startMs);
+        // Chrono officiel AkwaHome Game : démarré côté serveur (idempotent)
+        if (!gameSessionRef.current) {
+          gameSessionRef.current = gameStart('zip', puzzle.id).catch(() => null);
+        }
       }
       if (nextPath.length === 0) {
         startedAtRef.current = null;
@@ -141,7 +147,14 @@ const ZipGameScreen: React.FC = () => {
         setTimeout(() => Alert.alert(title, message, buttons), 1400);
       };
 
+      const hintsAtFinish = hintsUsed;
       void (async () => {
+        const session = await gameSessionRef.current;
+        if (session && !session.finished) {
+          await gameFinish({ sessionId: session.session_id, moves: nextPath.length, hints: hintsAtFinish }).catch(
+            () => null,
+          );
+        }
         if (!user) {
           const playResult = await recordPlay({
             puzzleId: puzzle.id,
@@ -183,7 +196,7 @@ const ZipGameScreen: React.FC = () => {
         }
       })();
     },
-    [myResult?.time_ms, navigation, puzzle, puzzleDate, recordPlay, submitResult, user],
+    [hintsUsed, myResult?.time_ms, navigation, puzzle, puzzleDate, recordPlay, submitResult, user],
   );
 
   const difficultyLabel =
@@ -237,7 +250,7 @@ const ZipGameScreen: React.FC = () => {
         </View>
         <View style={styles.headerActions}>
           <TouchableOpacity
-            onPress={() => navigation.navigate('ZipLeaderboard' as never)}
+            onPress={() => navigation.navigate('GameLeaderboard' as never)}
             style={styles.rankBtn}
           >
             <Ionicons name="podium-outline" size={22} color="#e67e22" />
@@ -349,7 +362,7 @@ const ZipGameScreen: React.FC = () => {
         )}
         <TouchableOpacity
           style={[styles.primaryBtn, (finishedToday || completed) && styles.primaryBtnCompact]}
-          onPress={() => navigation.navigate('ZipLeaderboard' as never)}
+          onPress={() => navigation.navigate('GameLeaderboard' as never)}
         >
           <Ionicons name="trophy-outline" size={18} color="#fff" />
           <Text style={styles.primaryBtnText}>Classement</Text>

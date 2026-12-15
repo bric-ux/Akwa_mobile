@@ -2,17 +2,16 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
-import { getDailyPuzzle, getLocalDateKey } from '../../games/zip/puzzles';
+import { getLocalDateKey } from '../../games/zip/puzzles';
 import { useZipGame } from '../../hooks/useZipGame';
 import { useAuth } from '../../services/AuthContext';
 import { getLocalZipCompletion } from '../../utils/zipLocalCompletion';
 import { HOME_EXPLORE_HORIZONTAL_GUTTER } from '../../constants/homeExploreLayout';
 
-/** Chip Zip aligné sur le site (ZipHomeChip variant carousel). */
+/** Entrée AkwaHome Game, alignée sur le site (ZipHomeChip variant carousel). */
 const ZipDailyCard: React.FC = () => {
   const navigation = useNavigation();
   const { user } = useAuth();
-  const puzzle = getDailyPuzzle();
   const puzzleDate = getLocalDateKey();
   const { myResult, alreadyPlayedToday } = useZipGame(puzzleDate);
   const [localFinished, setLocalFinished] = useState(false);
@@ -25,15 +24,13 @@ const ZipDailyCard: React.FC = () => {
   }, [user, myResult, puzzleDate]);
 
   const finishedToday = alreadyPlayedToday || localFinished;
-  const label = finishedToday ? 'Zip · terminé' : 'Zip du jour';
-  const description = finishedToday ? puzzle.theme : `${puzzle.theme} · jouer`;
+  const label = 'AkwaHome Game';
+  const description = finishedToday
+    ? 'Zip terminé · Mot à Mot vous attend'
+    : 'Zip et Mot à Mot · une nuit offerte à gagner';
 
   const handlePress = () => {
-    if (finishedToday) {
-      navigation.navigate('ZipLeaderboard' as never);
-      return;
-    }
-    navigation.navigate('ZipGame' as never);
+    navigation.navigate('GameHub' as never);
   };
 
   return (
