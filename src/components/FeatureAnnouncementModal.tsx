@@ -162,7 +162,13 @@ export default function FeatureAnnouncementModal({
 
   const close = useCallback(() => {
     setOpen(false);
-    if (announcement) void db.rpc('mark_announcement_seen', { p_announcement_id: announcement.id });
+    // .then() : sans lui, Supabase n'envoie pas la requête (la vue est aussi enregistrée côté serveur).
+    if (announcement) {
+      db.rpc('mark_announcement_seen', { p_announcement_id: announcement.id }).then(
+        () => undefined,
+        () => undefined,
+      );
+    }
   }, [announcement]);
 
   const openPath = useCallback(
