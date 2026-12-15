@@ -438,8 +438,8 @@ export const useAdmin = () => {
         .from('properties')
         .update(
           isActive
-            ? { is_active: true, hidden_by_admin: false }
-            : { is_active: false, hidden_by_admin: true }
+            ? { is_active: true, is_hidden: false, hidden_by_admin: false }
+            : { is_active: false, is_hidden: true, hidden_by_admin: true }
         )
         .eq('id', propertyId);
 
