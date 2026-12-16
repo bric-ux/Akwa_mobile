@@ -250,3 +250,138 @@ export function groupSizeBuckets(listings, lang = "fr") {
     };
   }).filter((b) => b.count > 0);
 }
+
+/* ------------------------------------------------------------------------------------------ */
+/* Présentation propre à chaque logement (fiches d'une même résidence : « Oasis Assinie » ×20) */
+/* ------------------------------------------------------------------------------------------ */
+
+const fcfa = (v) => `${Math.round(Number(v) || 0).toLocaleString("fr-FR").replace(/ | /g, " ")} FCFA`;
+const hourFr = (t) => {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(t || ""));
+  if (!m) return "";
+  return `${Number(m[1])} h${m[2] === "00" ? "" : m[2]}`;
+};
+const CANCEL_FR = {
+  flexible: "annulation flexible : remboursement intégral jusqu'à 24 h avant l'arrivée",
+  moderate: "annulation modérée : remboursement intégral jusqu'à 5 jours avant l'arrivée",
+  strict: "annulation stricte : remboursement de 50 % jusqu'à 7 jours avant l'arrivée",
+};
+const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
+
+/** Prix total d'un séjour de `nights` nuits, avec la meilleure réduction (même règle que src/lib/pricing.ts). */
+export function stayTotal(p, nights) {
+  const base = Number(p?.price_per_night) || 0;
+  if (!base || !nights) return { total: 0, pct: 0 };
+  const rule = (on, min, pct) => (on && Number(min) > 0 && Number(pct) > 0 && nights >= Number(min) ? Number(pct) : 0);
+  const pct =
+    rule(p?.long_stay_discount_enabled, p?.long_stay_discount_min_nights, p?.long_stay_discount_percentage) ||
+    rule(p?.discount_enabled, p?.discount_min_nights, p?.discount_percentage);
+  const perNight = Math.round(base - (base * pct) / 100);
+  return { total: perNight * nights, pct };
+}
+
+/**
+ * Présentation en trois paragraphes, écrite à partir des seules données du logement et de sa
+ * résidence : agencement et emplacement, budget (réductions réelles, prix par personne),
+ * place dans la résidence. Vide si le logement n'a pas de chiffres.
+ * @param {any} p annonce (avec, si possible, house_rules, réductions, cancellation_policy)
+ * @param {any[]} siblings autres logements de la même résidence (cf. sameResidence)
+ * @param {Map<string,string>} [headlines] titres descriptifs (cf. listingHeadlines)
+ * @returns {string[]}
+ */
+export function listingStory(p, siblings = [], headlines = new Map()) {
+  const g = Number(p?.max_guests) || 0;
+  const beds = Number(p?.bedrooms) || 0;
+  const baths = Number(p?.bathrooms) || 0;
+  const price = Number(p?.price_per_night) || 0;
+  if (!g || !price) return [];
+  const d = fold(p?.description);
+  const rules = fold(p?.house_rules);
+  const kind = listingKind(p, "fr");
+  const fem = /^(villa|maison|chambre|suite)/i.test(kind);
+  const name = strip(p?.title);
+  const det = fem ? "Cette" : /^[aeiouéèh]/i.test(kind) ? "Cet" : "Ce";
+  const out = [];
+
+  // 1. Agencement, emplacement, ce qu'il y a en plus.
+  const layout = /studio/i.test(kind)
+    ? `${det} ${kind.toLowerCase()} accueille ${plural(g, "voyageur", "voyageurs")}`
+    : `${det} ${kind.toLowerCase()} de ${plural(beds, "chambre", "chambres")} accueille jusqu'à ${g} voyageurs${
+        baths ? (baths >= beds && beds > 1 ? `, avec une salle de bain par chambre` : `, avec ${plural(baths, "salle de bain", "salles de bain")}`) : ""
+      }`;
+  const feats = listingFeatures(p, "fr");
+  const citySlug = String(p?.city_slug || "").toLowerCase();
+  const lagoon = citySlug === "assinie" ? "la lagune Aby" : ["abidjan", "bingerville", "jacqueville"].includes(citySlug) ? "la lagune Ébrié" : "la lagune";
+  const placeLine = feats.includes("au bord de la lagune")
+    ? ` Elle est en bordure de ${lagoon}, côté eau calme.`
+    : feats.includes("vue sur la lagune")
+      ? ` Elle a vue sur ${lagoon}.`
+      : feats.includes("près de la lagune")
+        ? ` Elle se trouve non loin de ${lagoon}.`
+        : feats.includes("en bord de mer") || feats.includes("près de la plage")
+          ? " Elle est côté océan, avec accès à la plage : les vagues y sont fortes, on s'y baigne avec prudence."
+          : "";
+  const extras = [];
+  if (feats.includes("piscine")) extras.push("une piscine");
+  if (feats.includes("jacuzzi")) extras.push("un jacuzzi");
+  if (hasAmenity(p, /salle de sport|gym/)) extras.push("une salle de sport");
+  if (/(aire|air|terrain) de jeu/.test(d)) extras.push(/ensable/.test(d) ? "une aire de jeux ensablée" : "un terrain de jeux");
+  if (/independante|dependance/.test(d)) extras.push("une dépendance indépendante");
+  if (hasAmenity(p, /jardin|garden/)) extras.push("un jardin");
+  if (hasAmenity(p, /balcon|terrasse/)) extras.push("une terrasse");
+  if (hasAmenity(p, /systeme de securite|securite|gardien/)) extras.push("un système de sécurité");
+  if (hasAmenity(p, /parking/)) extras.push("un parking gratuit");
+  const allowed = [];
+  if (/animaux autorises/.test(rules) || hasAmenity(p, /animaux acceptes/)) allowed.push("les animaux");
+  if (/evenements autorises/.test(rules) || /evenement/.test(d)) allowed.push("les événements");
+  const placeFix = fem ? placeLine : placeLine.replace(" Elle ", " Il ");
+  out.push(
+    `${layout}.${placeFix}${extras.length ? ` Sur place : ${joinFr(extras, false)}.` : ""}${
+      allowed.length ? ` ${joinFr(allowed, false).replace(/^./, (c) => c.toUpperCase())} ${allowed.length > 1 ? "sont acceptés" : "sont acceptés"}.` : ""
+    }`.replace(/\s+/g, " "),
+  );
+
+  // 2. Budget : prix par personne, week-end de 2 nuits, semaine, frais, horaires, annulation.
+  const pp = pricePerPerson(p);
+  const we = stayTotal(p, 2);
+  const wk = stayTotal(p, 7);
+  const budget = [`La nuit est à ${fcfa(price)}${pp ? `, soit environ ${fcfa(pp)} par personne à ${g}` : ""}.`];
+  if (we.total) {
+    const wePp = g > 1 ? Math.round(we.total / g / 1000) * 1000 : 0;
+    budget.push(
+      `Un week-end de 2 nuits revient à ${fcfa(we.total)}${we.pct ? ` grâce à la réduction de ${we.pct} %` : ""}${wePp ? `, environ ${fcfa(wePp)} par personne` : ""}.`,
+    );
+  }
+  if (wk.pct && wk.pct !== we.pct) budget.push(`Pour une semaine, la réduction passe à ${wk.pct} % : ${fcfa(wk.total)} les 7 nuits.`);
+  if (Number(p?.cleaning_fee) === 0) budget.push("Pas de frais de ménage.");
+  const ci = hourFr(p?.check_in_time);
+  const co = hourFr(p?.check_out_time);
+  if (ci && co) budget.push(`Arrivée à partir de ${ci}, départ avant ${co}.`);
+  const cancel = CANCEL_FR[String(p?.cancellation_policy || "").toLowerCase()];
+  if (cancel) budget.push(`${cancel.charAt(0).toUpperCase()}${cancel.slice(1)}.`);
+  budget.push("Le prix exact, réductions et prix spéciaux des fêtes compris, s'affiche avant le paiement ; le groupe peut payer à plusieurs.");
+  out.push(budget.join(" "));
+
+  // 3. Sa place dans la résidence.
+  const others = siblings || [];
+  if (others.length) {
+    const label = (o) => `${headlines.get(o.id) || strip(o.title)} (${fcfa(o.price_per_night)})`;
+    const parts = [];
+    const pos = residencePosition(p, others, "fr");
+    parts.push(
+      `${name} compte ${others.length + 1} logements.${pos.length ? ` ${fem ? "Celle-ci" : "Celui-ci"} : ${joinFr(pos, false)}.` : ""}`,
+    );
+    const same = others.filter((o) => Number(o.max_guests) === g && Number(o.price_per_night) > 0).slice(0, 3);
+    if (same.length) parts.push(`Même capacité, ${g} voyageurs : ${joinFr(same.map(label), false)}.`);
+    const bigger = others
+      .filter((o) => Number(o.max_guests) > g)
+      .sort((a, b) => Number(a.max_guests) - Number(b.max_guests) || Number(a.price_per_night) - Number(b.price_per_night))[0];
+    const smaller = others
+      .filter((o) => Number(o.max_guests) < g)
+      .sort((a, b) => Number(b.max_guests) - Number(a.max_guests) || Number(a.price_per_night) - Number(b.price_per_night))[0];
+    if (bigger) parts.push(`Groupe plus grand : ${headlines.get(bigger.id) || strip(bigger.title)}, jusqu'à ${bigger.max_guests} voyageurs, à ${fcfa(bigger.price_per_night)}.`);
+    if (smaller) parts.push(`Plus petit groupe : ${headlines.get(smaller.id) || strip(smaller.title)}, ${smaller.max_guests} voyageurs, à ${fcfa(smaller.price_per_night)}.`);
+    out.push(parts.join(" "));
+  }
+  return out;
+}
