@@ -67,7 +67,7 @@ const PhoneSignInForm: React.FC<Props> = ({ onSuccess, onEmailDetected }) => {
     setLoading(true);
     try {
       const { data, error: resolveErr } = await supabase.functions.invoke('resolve-phone-email', {
-        body: { phone: phoneE164 },
+        body: { phone: phoneE164, password },
       });
       const payload = data as { email?: string; success?: boolean; error?: string } | null;
       const resolvedEmail =
