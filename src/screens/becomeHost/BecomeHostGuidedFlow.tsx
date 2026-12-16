@@ -17,7 +17,7 @@ import { PROPERTY_TYPES } from '../../constants/hostListingForm';
 import type { Amenity } from '../../types';
 import { HostNetPriceHint } from '../../components/HostNetPriceHint';
 
-const teddyAsset = require('../../../assets/teddy.png');
+const teddyAsset = require('../../../assets/teddy/teddy-avatar.png');
 
 export const GUIDED_STEPS_LABELS = [
   'Type de logement',

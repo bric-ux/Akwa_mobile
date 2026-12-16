@@ -20,8 +20,18 @@ import { useNavigation } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../services/supabase';
 import { useAuth } from '../services/AuthContext';
+import TeddyWave, { type TeddyWaveHandle } from './teddy/TeddyWave';
+import { TEDDY_AVATAR } from './teddy/teddyWaveSheet';
 
-const teddyAsset = require('../../assets/teddy.png');
+/** Largeur affichée de Teddy ; une partie dépasse du bord droit (il « sort » de l'écran). */
+const TEDDY_W = 104;
+const TEDDY_OVERFLOW = 0.2;
+/** Décalage de Teddy vers la droite : caché, sorti, ou « reparti » avec juste un bout visible (pour le retoucher). */
+const SLIDE_HIDDEN = TEDDY_W + 40;
+const SLIDE_OUT = 0;
+const SLIDE_PEEK = Math.round(TEDDY_W * (1 - TEDDY_OVERFLOW)) - 30;
+/** Sans défilement, Teddy et la bulle repartent au bout de ce délai. */
+const AUTO_LEAVE_MS = 7000;
 
 const DAILY_TEDDY_LIMIT = 3;
 const DAILY_LIMIT_STORAGE_KEY = 'teddy_explore_daily_limit';
@@ -44,8 +54,15 @@ export default function TeddyExploreFab({
   const [input, setInput] = useState('');
   const [questionCount, setQuestionCount] = useState(0);
   const [assistantLoading, setAssistantLoading] = useState(false);
-  const [showHint, setShowHint] = useState(true);
+  // La bulle n'apparaît qu'avec Teddy sorti, et repart avec lui.
+  const [showHint, setShowHint] = useState(false);
+  const [teddyOut, setTeddyOut] = useState(false);
+  const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressTriggeredRef = useRef(false);
+  const teddyRef = useRef<TeddyWaveHandle>(null);
+  /** 1 = caché derrière le bord droit, 0 = sorti. */
+  const [slideAnim] = useState(() => new Animated.Value(SLIDE_HIDDEN));
   const todayKey = new Date().toISOString().slice(0, 10);
 
   const opacityAnim = useRef(new Animated.Value(1)).current;
@@ -67,10 +84,69 @@ export default function TeddyExploreFab({
     ]).start();
   }, [surfaceVisible]);
 
+  const clearLeaveTimer = () => {
+    if (leaveTimer.current) clearTimeout(leaveTimer.current);
+    leaveTimer.current = null;
+  };
+  const clearHintTimer = () => {
+    if (hintTimer.current) clearTimeout(hintTimer.current);
+    hintTimer.current = null;
+  };
+  useEffect(
+    () => () => {
+      clearLeaveTimer();
+      clearHintTimer();
+    },
+    [],
+  );
+
+  const slideTo = useCallback(
+    (toValue: number) =>
+      Animated.spring(slideAnim, { toValue, friction: 8, tension: 50, useNativeDriver: true }).start(),
+    [slideAnim],
+  );
+
+  /** Teddy et la bulle repartent derrière le bord droit (un bout reste visible pour le retoucher). */
+  const leave = useCallback(() => {
+    clearLeaveTimer();
+    clearHintTimer();
+    setShowHint(false);
+    setTeddyOut(false);
+    slideTo(SLIDE_PEEK);
+  }, [slideTo]);
+
+  /** Teddy sort du bord droit ; il repartira seul au bout de AUTO_LEAVE_MS. */
+  const comeOut = useCallback(
+    (withHint: boolean) => {
+      clearLeaveTimer();
+      setTeddyOut(true);
+      slideTo(SLIDE_OUT);
+      if (withHint) setShowHint(true);
+      leaveTimer.current = setTimeout(leave, AUTO_LEAVE_MS);
+    },
+    [slideTo, leave],
+  );
+
+  /** Image chargée : Teddy sort et fait coucou (TeddyWave), la bulle apparaît avec lui et reste pendant le coucou. */
+  const onTeddyLoaded = useCallback(() => {
+    comeOut(false);
+    // la bulle arrive juste après Teddy (le temps qu'il sorte du bord), jamais avant lui
+    hintTimer.current = setTimeout(() => setShowHint(true), 500);
+  }, [comeOut]);
+
+  // Défilement vers le bas : Teddy et la bulle repartent tout de suite.
   useEffect(() => {
-    const t = setTimeout(() => setShowHint(false), 5000);
-    return () => clearTimeout(t);
-  }, []);
+    if (!fabVisibleFromScroll && teddyOut && !open) leave();
+  }, [fabVisibleFromScroll, teddyOut, open, leave]);
+
+  // Pas de départ automatique pendant que le chat est ouvert ; on relance le délai à la fermeture.
+  useEffect(() => {
+    if (open) {
+      clearLeaveTimer();
+    } else if (teddyOut && !leaveTimer.current) {
+      leaveTimer.current = setTimeout(leave, AUTO_LEAVE_MS);
+    }
+  }, [open, teddyOut, leave]);
 
   useEffect(() => {
     (async () => {
@@ -174,6 +250,8 @@ export default function TeddyExploreFab({
       longPressTriggeredRef.current = false;
       return;
     }
+    if (!teddyOut) comeOut(false);
+    teddyRef.current?.play();
     setOpen((prev) => {
       const next = !prev;
       if (next) setShowHint(false);
@@ -219,15 +297,26 @@ export default function TeddyExploreFab({
               <Text style={styles.hintText}>Teddy IA • Besoin d&apos;aide ?</Text>
             </Pressable>
           )}
-          <Pressable
-            onPress={fabPress}
-            onLongPress={onFabLongPress}
-            delayLongPress={450}
-            style={styles.fabCircle}
-            accessibilityLabel="Teddy IA"
+          {/* Le décalage s'applique à la zone touchable elle-même : quand Teddy est reparti,
+              seul le bout visible reste cliquable (pas de zone invisible sur le contenu). */}
+          <Animated.View
+            style={[styles.teddyPress, { transform: [{ translateX: slideAnim }, { rotate: '-4deg' }] }]}
           >
-            <Image source={teddyAsset} style={styles.fabImage} contentFit="cover" />
-          </Pressable>
+            <Pressable
+              onPress={fabPress}
+              onLongPress={onFabLongPress}
+              delayLongPress={450}
+              accessibilityRole="button"
+              accessibilityLabel="Teddy IA"
+            >
+              <TeddyWave
+                ref={teddyRef}
+                width={TEDDY_W}
+                autoPlayDelayMs={450}
+                onLoad={onTeddyLoaded}
+              />
+            </Pressable>
+          </Animated.View>
         </Animated.View>
       </View>
 
@@ -245,7 +334,7 @@ export default function TeddyExploreFab({
           <View style={styles.sheet}>
             <View style={styles.sheetHeader}>
               <View style={styles.sheetHeaderLeft}>
-                <Image source={teddyAsset} style={styles.sheetAvatar} contentFit="cover" />
+                <Image source={TEDDY_AVATAR} style={styles.sheetAvatar} contentFit="cover" />
                 <View>
                   <Text style={styles.sheetTitle}>Teddy IA</Text>
                   <Text style={styles.sheetSubtitle}>Assistant AkwaHome</Text>
@@ -358,12 +447,13 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     pointerEvents: 'box-none',
   },
+  // Bulle juste au-dessus de la tête de Teddy.
   fabColumn: {
     alignItems: 'flex-end',
     maxWidth: '88%',
   },
   hintBubble: {
-    marginBottom: 8,
+    marginBottom: 2,
     alignSelf: 'flex-end',
     backgroundColor: 'rgba(255,255,255,0.96)',
     borderWidth: 1,
@@ -382,23 +472,9 @@ const styles = StyleSheet.create({
     color: '#065f46',
     fontWeight: '600',
   },
-  fabCircle: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    overflow: 'hidden',
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.95)',
-    backgroundColor: 'rgba(255,255,255,0.92)',
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.2,
-    shadowRadius: 12,
-    elevation: 12,
-  },
-  fabImage: {
-    width: '100%',
-    height: '100%',
+  // Collé au bord droit (l'ancre a right: 12) et dépassant un peu : Teddy sort de l'écran comme d'une fenêtre.
+  teddyPress: {
+    marginRight: -12 - Math.round(TEDDY_W * TEDDY_OVERFLOW),
   },
   modalRoot: {
     flex: 1,
@@ -439,9 +515,9 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   sheetAvatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: '#a7f3d0',
   },
