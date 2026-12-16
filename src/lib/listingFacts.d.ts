@@ -9,6 +9,7 @@ export type ListingFactsInput = {
   host_id?: string | null;
   amenities?: unknown[] | null;
   custom_amenities?: unknown[] | null;
+  [key: string]: unknown;
 };
 type Lang = "fr" | "en";
 export function isShortListingName(title: string | null | undefined): boolean;
@@ -26,3 +27,5 @@ export function groupSizeBuckets<T extends ListingFactsInput>(
   listings: T[],
   lang?: Lang,
 ): { label: string; min: number; max: number; count: number; minPrice: number; minPerPerson: number; listings: T[] }[];
+export function stayTotal(p: ListingFactsInput, nights: number): { total: number; pct: number };
+export function listingStory(p: ListingFactsInput, siblings?: ListingFactsInput[], headlines?: Map<string, string>): string[];
