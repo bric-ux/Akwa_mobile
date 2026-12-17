@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { parseDayStr } from '../utils/blockedNights';
 import {
   View,
   Text,
@@ -150,8 +151,8 @@ export const DateGuestsSelector: React.FC<DateGuestsSelectorProps> = ({
   const handleApply = () => {
     // Vérifier si la plage complète chevauche une période indisponible
     if (tempCheckIn && tempCheckOut && isDateRangeUnavailable) {
-      const checkInDate = new Date(tempCheckIn);
-      const checkOutDate = new Date(tempCheckOut);
+      const checkInDate = parseDayStr(tempCheckIn);
+      const checkOutDate = parseDayStr(tempCheckOut);
       if (isDateRangeUnavailable(checkInDate, checkOutDate)) {
         // La plage chevauche une période indisponible, ne pas appliquer
         return;
@@ -317,8 +318,8 @@ export const DateGuestsSelector: React.FC<DateGuestsSelectorProps> = ({
       if (finalCheckIn && newCheckOut) {
         // Vérifier si la plage complète chevauche une période indisponible
         if (isDateRangeUnavailable) {
-          const checkInDate = new Date(finalCheckIn);
-          const checkOutDate = new Date(newCheckOut);
+          const checkInDate = parseDayStr(finalCheckIn);
+          const checkOutDate = parseDayStr(newCheckOut);
           if (isDateRangeUnavailable(checkInDate, checkOutDate)) {
             // La plage chevauche une période indisponible, ne pas sauvegarder
             setTempCheckOut(undefined);
@@ -367,7 +368,9 @@ export const DateGuestsSelector: React.FC<DateGuestsSelectorProps> = ({
       const isPastDay = isPastDate(day);
       const currentDate = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), day);
       const isUnavailableDay = isDateUnavailable ? isDateUnavailable(currentDate) : false;
-      const isDisabled = isPastDay || isUnavailableDay;
+      // Une case grisée = nuit prise. On peut quand même y partir (jour de départ) :
+      // la plage complète est vérifiée par isDateRangeUnavailable.
+      const isDisabled = isPastDay || (isUnavailableDay && calendarMode === 'checkIn');
       
       days.push(
         <TouchableOpacity
