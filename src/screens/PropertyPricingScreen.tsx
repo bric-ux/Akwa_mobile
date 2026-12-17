@@ -29,6 +29,21 @@ import { HostNetPriceHint } from '../components/HostNetPriceHint';
 
 type PropertyPricingRouteProp = RouteProp<RootStackParamList, 'PropertyPricing'>;
 
+// Date du jour affiché (heure locale) au format YYYY-MM-DD — toISOString() décale d'un jour hors UTC+0.
+const toLocalDateStr = (date: Date): string => {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+// Affiche une date YYYY-MM-DD en fr-FR sans conversion de fuseau.
+const formatDateStrFr = (dateStr: string): string => {
+  const [y, m, d] = dateStr.slice(0, 10).split('-').map(Number);
+  if (!y || !m || !d) return dateStr;
+  return new Date(y, m - 1, d).toLocaleDateString('fr-FR');
+};
+
 const PropertyPricingScreen: React.FC = () => {
   const navigation = useNavigation();
   const route = useRoute<PropertyPricingRouteProp>();
@@ -113,7 +128,7 @@ const PropertyPricingScreen: React.FC = () => {
 
   // Fonction pour obtenir le prix d'une date
   const getPriceForDate = (date: Date): number | null => {
-    const dateStr = date.toISOString().split('T')[0];
+    const dateStr = toLocalDateStr(date);
     const priceInfo = dynamicPrices.find(price => {
       return dateStr >= price.start_date && dateStr <= price.end_date;
     });
@@ -122,7 +137,7 @@ const PropertyPricingScreen: React.FC = () => {
 
   // Fonction pour vérifier si une date a un prix personnalisé
   const hasCustomPrice = (date: Date): boolean => {
-    const dateStr = date.toISOString().split('T')[0];
+    const dateStr = toLocalDateStr(date);
     return dynamicPrices.some(price => {
       return dateStr >= price.start_date && dateStr <= price.end_date;
     });
@@ -169,21 +184,21 @@ const PropertyPricingScreen: React.FC = () => {
         setCalendarSelectedStart(date);
         setCalendarSelectedEnd(null);
         setIsSelectingRange(true);
-        setSelectedStartDate(date.toISOString().split('T')[0]);
+        setSelectedStartDate(toLocalDateStr(date));
         setSelectedEndDate('');
       } else if (calendarSelectedStart && !calendarSelectedEnd) {
         // Compléter la plage
         if (date >= calendarSelectedStart) {
           setCalendarSelectedEnd(date);
           setIsSelectingRange(false);
-          setSelectedEndDate(date.toISOString().split('T')[0]);
+          setSelectedEndDate(toLocalDateStr(date));
         } else {
           // Si la date sélectionnée est avant la date de début, inverser
           setCalendarSelectedEnd(calendarSelectedStart);
           setCalendarSelectedStart(date);
           setIsSelectingRange(false);
-          setSelectedStartDate(date.toISOString().split('T')[0]);
-          setSelectedEndDate(calendarSelectedStart.toISOString().split('T')[0]);
+          setSelectedStartDate(toLocalDateStr(date));
+          setSelectedEndDate(toLocalDateStr(calendarSelectedStart));
         }
       }
     };
@@ -568,7 +583,7 @@ const PropertyPricingScreen: React.FC = () => {
                   </View>
                   <View style={styles.selectedPeriodInfo}>
                     <Text style={styles.selectedPeriodText}>
-                      Période : {new Date(selectedStartDate).toLocaleDateString('fr-FR')} - {new Date(selectedEndDate).toLocaleDateString('fr-FR')}
+                      Période : {formatDateStrFr(selectedStartDate)} - {formatDateStrFr(selectedEndDate)}
                     </Text>
                   </View>
                   <View style={styles.inputGroup}>
@@ -620,7 +635,7 @@ const PropertyPricingScreen: React.FC = () => {
                         {price.price_per_night.toLocaleString('fr-FR')} XOF/nuit
                       </Text>
                       <Text style={styles.dynamicPriceDates}>
-                        Du {new Date(price.start_date).toLocaleDateString('fr-FR')} au {new Date(price.end_date).toLocaleDateString('fr-FR')}
+                        Du {formatDateStrFr(price.start_date)} au {formatDateStrFr(price.end_date)}
                       </Text>
                     </View>
                     <TouchableOpacity
