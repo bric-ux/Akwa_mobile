@@ -24,6 +24,7 @@ import { getAveragePriceForPeriod } from '../utils/priceCalculator';
 import ModificationSurplusPaymentModal from './ModificationSurplusPaymentModal';
 import { calculateTotalPrice, calculateFees } from '../hooks/usePricing';
 import { supabase } from '../services/supabase';
+import { stayOverlapsBlockedNights } from '../utils/blockedNights';
 import { useCurrency } from '../contexts/CurrencyContext';
 import { useBookingCancellation } from '../hooks/useBookingCancellation';
 import {
@@ -520,10 +521,12 @@ const BookingModificationModal: React.FC<BookingModificationModalProps> = ({
         const hasConflict = blockedDates.some((blocked: any) => {
           const blockedStart = new Date(blocked.start_date);
           const blockedEnd = new Date(blocked.end_date);
-          const conflict = (
-            (finalCheckIn >= blockedStart && finalCheckIn < blockedEnd) ||
-            (finalCheckOut > blockedStart && finalCheckOut <= blockedEnd) ||
-            (finalCheckIn <= blockedStart && finalCheckOut >= blockedEnd)
+          // Nuits bloquées, end_date = dernière nuit (fin inclusive).
+          const conflict = stayOverlapsBlockedNights(
+            checkIn ?? booking.check_in_date,
+            checkOut ?? booking.check_out_date,
+            blocked.start_date,
+            blocked.end_date
           );
           if (conflict) {
             console.log('⚠️ [BookingModificationModal] Conflit avec date bloquée:', {

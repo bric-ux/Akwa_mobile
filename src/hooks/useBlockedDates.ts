@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { supabase } from '../services/supabase';
 import { useAuth } from '../services/AuthContext';
 import { Alert } from 'react-native';
+import { blockedRangesOverlap, stayOverlapsBlockedNights } from '../utils/blockedNights';
 
 export interface BlockedDate {
   id: string;
@@ -70,19 +71,14 @@ export const useBlockedDates = () => {
         console.error('Error checking blocked dates:', blockError);
       }
 
-      // Vérifier les conflits
-      const hasConflict = [...(bookings || []), ...(conflictingBlocks || [])].some(({ start_date, end_date }) => {
-        const conflictStart = new Date(start_date);
-        const conflictEnd = new Date(end_date);
-        const newStart = new Date(startDate);
-        const newEnd = new Date(endDate);
-        
-        return (
-          (newStart >= conflictStart && newStart < conflictEnd) ||
-          (newEnd > conflictStart && newEnd <= conflictEnd) ||
-          (newStart <= conflictStart && newEnd >= conflictEnd)
-        );
-      });
+      // startDate..endDate = nuits bloquées (fin inclusive). Réservations : [arrivée, départ).
+      const hasBookingConflict = (bookings || []).some((b: any) =>
+        stayOverlapsBlockedNights(b.check_in_date, b.check_out_date, startDate, endDate)
+      );
+      const hasBlockConflict = (conflictingBlocks || []).some((b: any) =>
+        blockedRangesOverlap(startDate, endDate, b.start_date, b.end_date)
+      );
+      const hasConflict = hasBookingConflict || hasBlockConflict;
 
       if (hasConflict) {
         Alert.alert('Erreur', 'Ces dates sont déjà indisponibles (réservées ou bloquées)');

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { supabase } from '../services/supabase';
+import { stayOverlapsBlockedNights } from '../utils/blockedNights';
 import { useAuth } from '../services/AuthContext';
 import { useEmailService } from './useEmailService';
 import { useIdentityVerification } from './useIdentityVerification';
@@ -237,18 +238,11 @@ export const useBookings = () => {
       }
 
       // Vérifier les conflits avec les dates bloquées
-      const hasBlockedConflict = blockedDates?.some(({ start_date, end_date }) => {
-        const blockedStart = new Date(start_date);
-        const blockedEnd = new Date(end_date);
-        const bookingStart = new Date(bookingData.checkInDate);
-        const bookingEnd = new Date(bookingData.checkOutDate);
-        
-        return (
-          (bookingStart >= blockedStart && bookingStart < blockedEnd) ||
-          (bookingEnd > blockedStart && bookingEnd <= blockedEnd) ||
-          (bookingStart <= blockedStart && bookingEnd >= blockedEnd)
-        );
-      });
+      // Dates bloquées = nuits bloquées, end_date = dernière nuit (fin inclusive).
+      // Ex. bloqué du 21 au 22 (stocké 21→21) : une arrivée le 22 est possible.
+      const hasBlockedConflict = blockedDates?.some(({ start_date, end_date }) =>
+        stayOverlapsBlockedNights(bookingData.checkInDate, bookingData.checkOutDate, start_date, end_date)
+      );
 
       if (hasBlockedConflict) {
         setError('Ces dates sont bloquées par le propriétaire');

@@ -14,6 +14,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useAvailabilityCalendar } from '../hooks/useAvailabilityCalendar';
+import {
+  blockedNightsCount,
+  departureAfterBlock,
+  lastBlockedNight,
+  parseDayStr,
+  toDayStr,
+} from '../utils/blockedNights';
 import { useBlockedDates, BlockedDate } from '../hooks/useBlockedDates';
 import { useICalSync, ICalLink } from '../hooks/useICalSync';
 import { supabase } from '../services/supabase';
@@ -137,7 +144,7 @@ const PropertyCalendarScreen: React.FC = () => {
   };
 
   // Les périodes terminées n'intéressent plus l'hôte : on n'affiche que celles à venir.
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = toDayStr(new Date());
   const upcomingPeriods = unavailableDates
     .filter((period) => period.end_date >= todayStr)
     .sort((a, b) => a.start_date.localeCompare(b.start_date));
@@ -158,9 +165,11 @@ const PropertyCalendarScreen: React.FC = () => {
     const compareDate = new Date(date);
     compareDate.setHours(0, 0, 0, 0);
 
-    if (compareDate < today || isDateUnavailable(date)) {
-      return; // Ne pas permettre la sélection des dates passées ou indisponibles
-    }
+    if (compareDate < today) return; // Pas de dates passées
+    // Une case = une nuit. Le jour de départ peut être une nuit déjà prise (le conflit
+    // éventuel est vérifié à l'enregistrement) ; l'arrivée doit être une nuit libre.
+    const choosingDeparture = !!selectedStartDate && !selectedEndDate;
+    if (!choosingDeparture && isDateUnavailable(date)) return;
 
     if (!selectedStartDate || (selectedStartDate && selectedEndDate)) {
       // Nouvelle sélection
@@ -195,8 +204,9 @@ const PropertyCalendarScreen: React.FC = () => {
       return;
     }
 
+    // Sélection arrivée → départ ; en base on stocke la dernière nuit bloquée (fin inclusive).
     const startDateStr = formatDateToISO(selectedStartDate);
-    const endDateStr = formatDateToISO(selectedEndDate);
+    const endDateStr = lastBlockedNight(startDateStr, formatDateToISO(selectedEndDate));
 
     const result = await blockDates(propertyId, startDateStr, endDateStr, reason);
 
@@ -234,8 +244,12 @@ const PropertyCalendarScreen: React.FC = () => {
   // Fonction pour obtenir le type de blocage d'une date
   const getDateBlockType = (date: Date): 'reserved' | 'blocked' | 'synced' | 'available' => {
     const dateStr = formatDateToISO(date);
+    // Une case = une nuit. Réservations : le jour du départ est libre (fin exclusive) ;
+    // dates bloquées / iCal : end_date est la dernière nuit bloquée (fin inclusive).
     const unavailable = unavailableDates.find(period => {
-      return dateStr >= period.start_date && dateStr <= period.end_date;
+      return period.endExclusive === false
+        ? dateStr >= period.start_date && dateStr <= period.end_date
+        : dateStr >= period.start_date && dateStr < period.end_date;
     });
     
     if (!unavailable) return 'available';
@@ -376,7 +390,7 @@ const PropertyCalendarScreen: React.FC = () => {
                     isEnd && styles.dayCellEnd,
                   ]}
                   onPress={() => handleDatePress(date)}
-                  disabled={isPast || unavailable}
+                  disabled={isPast || (unavailable && !(selectedStartDate && !selectedEndDate))}
                 >
                   <Text
                     style={[
@@ -409,17 +423,23 @@ const PropertyCalendarScreen: React.FC = () => {
               </Text>
               {selectedStartDate && (
                 <Text style={styles.selectionDate}>
-                  Du {formatDate(selectedStartDate)}
+                  Arrivée le {formatDate(selectedStartDate)}
                 </Text>
               )}
               {selectedEndDate && (
                 <Text style={styles.selectionDate}>
-                  Au {formatDate(selectedEndDate)}
+                  Départ le {formatDate(selectedEndDate)}
                 </Text>
               )}
               {selectedStartDate && selectedEndDate && (
                 <Text style={styles.selectionDays}>
-                  {Math.ceil((selectedEndDate.getTime() - selectedStartDate.getTime()) / (1000 * 60 * 60 * 24))} jour(s)
+                  {(() => {
+                    const nights = blockedNightsCount(
+                      formatDateToISO(selectedStartDate),
+                      lastBlockedNight(formatDateToISO(selectedStartDate), formatDateToISO(selectedEndDate))
+                    );
+                    return `${nights} nuit${nights > 1 ? 's' : ''} bloquée${nights > 1 ? 's' : ''}`;
+                  })()}
                 </Text>
               )}
             </View>
@@ -496,11 +516,13 @@ const PropertyCalendarScreen: React.FC = () => {
                       </Text>
                     </View>
                     <Text style={styles.periodDate}>
-                      {period.start_date === period.end_date ? (
-                        formatDateShort(new Date(period.start_date))
-                      ) : (
-                        `${formatDateShort(new Date(period.start_date))} → ${formatDateShort(new Date(period.end_date))}`
-                      )}
+                      {period.endExclusive === false
+                        ? (() => {
+                            // Nuits bloquées : on affiche arrivée → départ, comme une réservation.
+                            const nights = blockedNightsCount(period.start_date, period.end_date);
+                            return `${formatDateShort(parseDayStr(period.start_date))} → ${formatDateShort(parseDayStr(departureAfterBlock(period.end_date)))} · ${nights} nuit${nights > 1 ? 's' : ''}`;
+                          })()
+                        : `${formatDateShort(parseDayStr(period.start_date))} → ${formatDateShort(parseDayStr(period.end_date))}`}
                     </Text>
                   </View>
                   {isBlocked && (
