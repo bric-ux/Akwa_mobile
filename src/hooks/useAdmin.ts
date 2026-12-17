@@ -377,7 +377,7 @@ export const useAdmin = () => {
     } catch (err) {
       console.error('Unexpected error:', err);
       setError('Une erreur inattendue est survenue');
-      return { success: false };
+      return { success: false, error: (err as Error)?.message };
     } finally {
       setLoading(false);
     }

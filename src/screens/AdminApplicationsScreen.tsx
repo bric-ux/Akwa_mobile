@@ -220,10 +220,14 @@ const AdminApplicationsScreen: React.FC = () => {
                 setShowDetails(false);
                 loadApplications(); // Recharger la liste
               } else {
-                Alert.alert('Erreur', 'Impossible de mettre à jour la candidature');
+                Alert.alert(
+                  'Erreur',
+                  `Impossible de mettre à jour la candidature${result.error ? `\n\nDétail : ${result.error}` : ''}`
+                );
               }
             } catch (err) {
-              Alert.alert('Erreur', 'Une erreur est survenue');
+              const detail = (err as Error)?.message;
+              Alert.alert('Erreur', `Une erreur est survenue${detail ? `\n\nDétail : ${detail}` : ''}`);
             }
           },
         },
