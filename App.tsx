@@ -15,7 +15,7 @@ import { FeatureFlagsProvider } from './src/contexts/FeatureFlagsContext';
 import OfflineBanner from './src/components/OfflineBanner';
 import AppNavigator from './src/navigation/AppNavigator';
 import CurrencyDefaultFromCountry from './src/components/CurrencyDefaultFromCountry';
-import ForceUpdateScreen from './src/screens/ForceUpdateScreen';
+import ForceUpdateOverlay from './src/components/ForceUpdateOverlay';
 
 const queryClient = new QueryClient();
 /** Délai minimum d’affichage du splash (évite un flash à peine visible). Réduit pour accélérer l’accès à l’app. */
@@ -90,20 +90,24 @@ const AuthGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
       </View>
     );
   }
-  if (updateRequired) {
-    return (
-      <ForceUpdateScreen
-        title={updateTitle}
-        message={updateMessage}
-        iosUrl={updateIosUrl}
-        androidUrl={updateAndroidUrl}
-      />
-    );
-  }
   return (
     <>
       <CurrencyDefaultFromCountry />
-      {children}
+      <View
+        style={styles.appRoot}
+        pointerEvents={updateRequired ? 'none' : 'auto'}
+        importantForAccessibility={updateRequired ? 'no-hide-descendants' : 'auto'}
+      >
+        {children}
+      </View>
+      {updateRequired ? (
+        <ForceUpdateOverlay
+          title={updateTitle}
+          message={updateMessage}
+          iosUrl={updateIosUrl}
+          androidUrl={updateAndroidUrl}
+        />
+      ) : null}
     </>
   );
 };

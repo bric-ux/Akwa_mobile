@@ -632,7 +632,7 @@ const HotelOwnerTabNavigator = () => {
 // Main Stack Navigator
 const AppNavigator = () => {
   const navigationRef = useNavigationContainerRef<RootStackParamList>();
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, updateRequired } = useAuth();
   const { monthlyRental, hotel: hotelEnabled } = useFeatureFlags();
   const hasCheckedMode = React.useRef(false);
 
@@ -1618,7 +1618,7 @@ const AppNavigator = () => {
       </SaveSheetProvider>
       <StripeReturnHandler navigationRef={navigationRef} />
       <WaveReturnHandler />
-      <FeatureAnnouncementModal navigationRef={navigationRef} />
+      {updateRequired ? null : <FeatureAnnouncementModal navigationRef={navigationRef} />}
       </AuthSessionFade>
       </AdminNotificationsProvider>
       </ToastProvider>

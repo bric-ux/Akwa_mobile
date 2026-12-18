@@ -81,8 +81,6 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
               );
               setUpdateIosUrl(cfg.ios_store_url ?? undefined);
               setUpdateAndroidUrl(cfg.android_store_url ?? undefined);
-              setUser(null);
-              return;
             }
           }
         } catch (e) {
