@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { ReportLink } from '../components/ReportModal';
 import {
   View,
@@ -181,9 +181,14 @@ const PropertyDetailsScreen: React.FC = () => {
 
   useLayoutEffect(() => {
     setProperty(null);
+    setDisplayPrice(null);
     setLoading(true);
     setLoadFailure(null);
   }, [propertyId]);
+
+  // Lu par référence : un changement de cette fonction ne doit pas recharger la fiche.
+  const getPropertyByIdRef = useRef(getPropertyById);
+  getPropertyByIdRef.current = getPropertyById;
 
   const loadProperty = useCallback(async () => {
     if (!propertyId) {
@@ -198,7 +203,7 @@ const PropertyDetailsScreen: React.FC = () => {
     try {
         log('🔍 Chargement de la propriété avec ID:', propertyId);
 
-        const propertyData = await getPropertyById(propertyId);
+        const propertyData = await getPropertyByIdRef.current(propertyId);
 
         log('🔍 [PropertyDetailsScreen] Données de la propriété récupérées:', {
           title: propertyData?.title,
@@ -223,10 +228,6 @@ const PropertyDetailsScreen: React.FC = () => {
           void getHostProfile(propertyData.host_id);
         }
 
-        if (user && propertyData) {
-          const favorited = isFavoriteSync(propertyData.id);
-          setIsFavorited(favorited);
-        }
       } catch (error: unknown) {
         logError('❌ Erreur lors du chargement de la propriété:', error);
         setProperty(null);
@@ -234,31 +235,26 @@ const PropertyDetailsScreen: React.FC = () => {
       } finally {
         setLoading(false);
       }
-  }, [propertyId, getPropertyById, getHostProfile, user, isFavoriteSync, isOffline]);
+  }, [propertyId, getHostProfile, isOffline]);
 
   useEffect(() => {
     void loadProperty();
   }, [loadProperty]);
 
-  // Prix affiché immédiatement (base), puis affiné en arrière-plan.
+  // Prix du jour. On n'affiche pas le prix de base en attendant, sinon le montant saute
+  // quand un prix spécial s'applique. getPriceForDate rend le prix de base en cas d'erreur.
+  const pricedPropertyId = property?.id;
+  const basePrice = property?.price_per_night;
   useEffect(() => {
-    const loadTodayPrice = async () => {
-      if (property) {
-        setDisplayPrice(property.price_per_night || null);
-        try {
-          const today = new Date();
-          const price = await getPriceForDate(property.id, today, property.price_per_night);
-          setDisplayPrice(price);
-        } catch (error) {
-          logError('Error loading today price:', error);
-          // Garder le prix de base déjà affiché.
-          setDisplayPrice(property.price_per_night || null);
-        }
-      }
+    if (!pricedPropertyId) return;
+    let cancelled = false;
+    void getPriceForDate(pricedPropertyId, new Date(), basePrice || 0).then((price) => {
+      if (!cancelled) setDisplayPrice(price);
+    });
+    return () => {
+      cancelled = true;
     };
-
-    loadTodayPrice();
-  }, [property]); // Supprimer les autres dépendances pour éviter la boucle
+  }, [pricedPropertyId, basePrice]);
 
   useEffect(() => {
     if (!property) return;
@@ -492,7 +488,7 @@ const PropertyDetailsScreen: React.FC = () => {
           <View style={styles.priceRow}>
             <>
               <Text style={styles.price}>
-                {formatCurrencyPrice(displayPrice !== null ? displayPrice : property.price_per_night, false)}
+                {displayPrice !== null ? formatCurrencyPrice(displayPrice, false) : '…'}
               </Text>
               <Text style={styles.priceUnit}>/{t('common.perNight')}</Text>
             </>
@@ -936,7 +932,7 @@ const PropertyDetailsScreen: React.FC = () => {
       <View style={[styles.actionBar, { paddingBottom: Math.max(insets.bottom, 10) }]}>
         <View style={styles.actionPrice}>
           <Text style={styles.actionPriceValue} numberOfLines={1}>
-            {formatCurrencyPrice(displayPrice !== null ? displayPrice : property.price_per_night, false)}
+            {displayPrice !== null ? formatCurrencyPrice(displayPrice, false) : '…'}
           </Text>
           <Text style={styles.actionPriceUnit}>{t('common.perNight')}</Text>
         </View>
