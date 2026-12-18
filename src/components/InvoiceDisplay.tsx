@@ -1,3 +1,5 @@
+import CashDueNote from './CashDueNote';
+import { useCashDue } from '../hooks/useCashDue';
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, Image, TouchableOpacity, Alert, ActivityIndicator, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -177,6 +179,7 @@ export const InvoiceDisplay: React.FC<InvoiceDisplayProps> = ({
   const { currency, rates } = useCurrency();
   const { t } = useLanguage();
   const [isDownloadingPDF, setIsDownloadingPDF] = useState(false);
+  const cashDue = useCashDue(serviceType === 'vehicle' ? 'vehicle' : 'property', booking?.id);
   const [travelerEmail, setTravelerEmail] = useState<string | undefined>(providedTravelerEmail);
   const [hostEmail, setHostEmail] = useState<string | undefined>(providedHostEmail);
   const [approvedModification, setApprovedModification] = useState<any>(null);
@@ -1326,10 +1329,11 @@ export const InvoiceDisplay: React.FC<InvoiceDisplayProps> = ({
           {/* Total */}
           <View style={styles.financialRow}>
             <Text style={styles.totalLabel}>
-              {booking.payment_plan === 'split' ? t('invoice.totalBooking') : t('invoice.totalPaid')}
+              {booking.payment_plan === 'split' || cashDue ? t('invoice.totalBooking') : t('invoice.totalPaid')}
             </Text>
             <Text style={styles.totalValue}>{formatPriceFCFA(totalPaidByTraveler)}</Text>
           </View>
+          <CashDueNote total={totalPaidByTraveler} cashDue={cashDue} formatPrice={formatPriceFCFA} kind={serviceType === 'vehicle' ? 'vehicle' : 'property'} />
           {booking.payment_plan === 'split' && (
             <>
               <View style={styles.financialRow}>
@@ -1459,9 +1463,10 @@ export const InvoiceDisplay: React.FC<InvoiceDisplayProps> = ({
 
           {/* Total payé par le voyageur */}
           <View style={styles.financialRow}>
-            <Text style={styles.totalLabel}>Total {booking.payment_plan === 'split' ? 'de la réservation' : 'payé'} {serviceType === 'property' ? 'par le voyageur' : 'par le locataire'}</Text>
+            <Text style={styles.totalLabel}>Total {booking.payment_plan === 'split' || cashDue ? 'de la réservation' : 'payé'} {serviceType === 'property' ? 'par le voyageur' : 'par le locataire'}</Text>
             <Text style={styles.totalValue}>{formatPriceFCFA(totalPaidByTraveler)}</Text>
           </View>
+          <CashDueNote total={totalPaidByTraveler} cashDue={cashDue} formatPrice={formatPriceFCFA} kind={serviceType === 'vehicle' ? 'vehicle' : 'property'} forHost />
           {booking.payment_plan === 'split' && (
             <>
               <View style={styles.financialRow}>
@@ -1694,9 +1699,10 @@ export const InvoiceDisplay: React.FC<InvoiceDisplayProps> = ({
 
           {/* Résumé */}
           <View style={styles.summaryRow}>
-            <Text style={styles.financialLabel}>Total {booking.payment_plan === 'split' ? 'de la réservation' : 'payé'} par le voyageur</Text>
+            <Text style={styles.financialLabel}>Total {booking.payment_plan === 'split' || cashDue ? 'de la réservation' : 'payé'} par le voyageur</Text>
             <Text style={styles.financialValue}>{formatPriceFCFA(totalPaidByTraveler)}</Text>
           </View>
+          <CashDueNote total={totalPaidByTraveler} cashDue={cashDue} formatPrice={formatPriceFCFA} kind={serviceType === 'vehicle' ? 'vehicle' : 'property'} />
           {booking.payment_plan === 'split' && (
             <>
               <View style={styles.summaryRow}>

@@ -1,3 +1,4 @@
+import { depositState } from '../lib/depositPlan';
 import { useState, useCallback } from 'react';
 import { supabase } from '../services/supabase';
 import { Alert } from 'react-native';
@@ -489,14 +490,21 @@ export const useBookingCancellation = () => {
         return { success: false };
       }
 
-      const { data: payRow } = await supabase
+      const { data: payRow, error: payRowError } = await supabase
         .from('bookings')
-        .select('payment_method, total_price')
+        .select('payment_method, total_price, cash_due_amount')
         .eq('id', bookingId)
         .maybeSingle();
 
-      const bookingTotalForCancel = Math.max(0, Number(payRow?.total_price) || totalPrice);
-      let guestRefund = cancellationInfo.refundAmount ?? 0;
+      if (payRowError || !payRow) {
+        Alert.alert('Erreur', 'Impossible de charger le paiement de la réservation. Réessayez.');
+        return { success: false };
+      }
+
+      // Acompte de 20 % : avant l'arrivée, seul l'acompte a été payé.
+      const deposit = depositState((payRow as any).cash_due_amount, checkInDate, status);
+      const bookingTotalForCancel = Math.max(0, (Number(payRow?.total_price) || totalPrice) - deposit.unpaidCash);
+      let guestRefund = Math.max(0, (cancellationInfo.refundAmount ?? 0) - deposit.unpaidCash);
       const pmPre = payRow?.payment_method;
       const guestPaidPlatformPre = pmPre === 'card' || pmPre === 'wave';
       if (
@@ -591,7 +599,8 @@ export const useBookingCancellation = () => {
           { bookingId },
         );
       }
-      const guestPaidViaPlatform = data?.payment_method === 'card' || data?.payment_method === 'wave';
+      const guestPaidViaPlatform =
+        (data?.payment_method === 'card' || data?.payment_method === 'wave') && !deposit.refundByHost;
       const hostHasReceivedMoney = data?.check_in_date
         ? new Date(data.check_in_date).getTime() + 48 * 60 * 60 * 1000 <= Date.now()
         : false;

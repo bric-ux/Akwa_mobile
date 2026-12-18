@@ -1,3 +1,5 @@
+import DepositChoice from '../components/DepositChoice';
+import { cashOnArrival, depositAmount, type OnlineMethod } from '../lib/depositPlan';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View,
@@ -88,6 +90,10 @@ const VehicleBookingScreen: React.FC = () => {
   const [useDriver, setUseDriver] = useState<boolean | null>(null);
   const [isOutOfTownRental, setIsOutOfTownRental] = useState<boolean>(false);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<'card' | 'wave' | 'cash'>('card');
+  /** « Espèces » : moyen de paiement des 20 % réglés en ligne. */
+  const [depositMethod, setDepositMethod] = useState<OnlineMethod>('wave');
+  const withDeposit = selectedPaymentMethod === 'cash';
+  const onlineMethod: OnlineMethod = selectedPaymentMethod === 'cash' ? depositMethod : selectedPaymentMethod;
   const [payTogether, setPayTogether] = useState(false);
   const [groupShares, setGroupShares] = useState<GroupShareInput[]>([]);
   const [groupMethod, setGroupMethod] = useState<GroupPayMethod>('wave');
@@ -617,7 +623,7 @@ const VehicleBookingScreen: React.FC = () => {
   const basePriceWithDriver = basePrice + driverFee;
   
   // Frais de service locataire : taux depuis getCommissionRates (sans TVA)
-  const isCardPayment = (currency === 'EUR' || currency === 'XOF') && selectedPaymentMethod === 'card';
+  const isCardPayment = (currency === 'EUR' || currency === 'XOF') && onlineMethod === 'card';
   const fees = calculateFees(basePriceWithDriver, rentalDays, 'vehicle', undefined, currency, isCardPayment);
   const totalPrice = basePriceWithDriver + fees.serviceFee;
   
@@ -958,7 +964,7 @@ const VehicleBookingScreen: React.FC = () => {
     };
     if (!validatePaymentInfo()) return;
 
-    if (selectedPaymentMethod === 'wave' && currency !== 'XOF') {
+    if (!payTogether && onlineMethod === 'wave' && currency !== 'XOF') {
       Alert.alert(
         t('booking.currencyRequired'),
         t('booking.waveCurrencyDesc'),
@@ -1048,7 +1054,8 @@ const VehicleBookingScreen: React.FC = () => {
         useDriver: useDriverToPass,
         driverFee: useDriverToPass === true && vehicle?.driver_fee != null ? Number(vehicle.driver_fee) : undefined,
         isOutOfTownRental: isOutOfTownRental,
-        paymentMethod: selectedPaymentMethod,
+        paymentMethod: onlineMethod,
+        withDeposit: withDeposit && !payTogether,
         paymentCurrency: payCurrency,
         paymentRate: payRate,
         group: payTogether ? { shares: groupShares, method: groupMethod, tripId: trip?.id ?? null } : undefined,
@@ -1077,8 +1084,8 @@ const VehicleBookingScreen: React.FC = () => {
       }
 
       if (result.success) {
-        const isCardPayment = selectedPaymentMethod === 'card';
-        const isWavePayment = selectedPaymentMethod === 'wave' || (result as any).paymentProvider === 'wave';
+        const isCardPayment = onlineMethod === 'card';
+        const isWavePayment = onlineMethod === 'wave' || (result as any).paymentProvider === 'wave';
         const isConfirmed = result.status === 'confirmed';
 
         // Paiement carte ou Wave: garder l'écran ouvert en attente de confirmation.
@@ -1646,7 +1653,9 @@ const VehicleBookingScreen: React.FC = () => {
               >
                 <Ionicons name={method.icon as any} size={24} color={selectedPaymentMethod === method.value ? '#2E7D32' : '#666'} />
                 <Text style={[styles.paymentMethodOptionText, selectedPaymentMethod === method.value && styles.paymentMethodOptionTextSelected]}>
-                  {method.label}{method.value !== 'card' ? ` • ${t('booking.recommended')}` : ''}
+                  {method.value === 'cash'
+                    ? `${method.label} · 20 % maintenant, reste à la remise du véhicule`
+                    : `${method.label}${method.value === 'wave' ? ` • ${t('booking.recommended')}` : ''}`}
                 </Text>
                 {!payTogether && selectedPaymentMethod === method.value && <Ionicons name="checkmark-circle" size={20} color="#2E7D32" />}
               </TouchableOpacity>
@@ -1708,13 +1717,14 @@ const VehicleBookingScreen: React.FC = () => {
 
           {/* Espèces */}
           {!payTogether && selectedPaymentMethod === 'cash' && (
-            <View style={styles.paymentInfoContainer}>
-              <Text style={styles.paymentInfoTitle}>{t('booking.cashPayment')}</Text>
-              <View style={styles.cashInfo}>
-                <Ionicons name="cash" size={40} color="#6b7280" />
-                <Text style={styles.cashText}>{t('vehicleBooking.cashDesc')}</Text>
-              </View>
-            </View>
+            <DepositChoice
+              total={totalPrice}
+              method={depositMethod}
+              onMethodChange={setDepositMethod}
+              formatPrice={formatPrice}
+              kind="vehicle"
+              disabled={!!pendingStripeCheckoutToken}
+            />
           )}
         </View>
 
@@ -1863,6 +1873,18 @@ const VehicleBookingScreen: React.FC = () => {
             </Text>
           </View>
           <Text style={styles.feesIncludedNote}>Frais et taxes comprises</Text>
+          {withDeposit && !payTogether ? (
+            <>
+              <View style={styles.summaryRow}>
+                <Text style={styles.summaryLabel}>À payer maintenant (20 %)</Text>
+                <Text style={styles.summaryValue}>{formatPrice(depositAmount(totalPrice))}</Text>
+              </View>
+              <View style={styles.summaryRow}>
+                <Text style={styles.summaryLabel}>En espèces à la remise du véhicule</Text>
+                <Text style={styles.summaryValue}>{formatPrice(cashOnArrival(totalPrice))}</Text>
+              </View>
+            </>
+          ) : null}
           {securityDeposit > 0 ? (
             <View style={styles.summaryRow}>
               <Text style={styles.summaryLabel}>{t('vehicleBooking.deposit')}</Text>
@@ -1891,6 +1913,8 @@ const VehicleBookingScreen: React.FC = () => {
                     ? (vehicle?.auto_booking ? t('booking.paymentPendingEllipsis') : t('booking.awaitingAcceptanceEllipsis'))
                   : payTogether
                   ? 'Créer la cagnotte et payer ma part'
+                  : withDeposit
+                  ? `Payer ${formatPrice(depositAmount(totalPrice))} maintenant`
                   : selectedPaymentMethod === 'card'
                   ? (vehicle?.auto_booking ? t('booking.payAndBook') : t('booking.payAndSendRequest'))
                   : (vehicle?.auto_booking ? t('vehicleBooking.bookNow') : t('vehicleBooking.sendRequest'))}

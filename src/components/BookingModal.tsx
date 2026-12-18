@@ -1,3 +1,5 @@
+import DepositChoice from './DepositChoice';
+import { DEPOSIT_PLAN, depositAmount, onlineAmount, type BookingPaymentPlan, type OnlineMethod } from '../lib/depositPlan';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
@@ -16,7 +18,6 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Property } from '../types';
-import { useBookings } from '../hooks/useBookings';
 import { useAuth } from '../services/AuthContext';
 import { calculateFinalPrice } from '../hooks/usePricing';
 import { useEmailService } from '../hooks/useEmailService';
@@ -88,7 +89,6 @@ const BookingModal: React.FC<BookingModalProps> = ({
   const { user } = useAuth();
   const { t, language } = useLanguage();
   const { currency, rates, formatPrice: formatPriceCurrency, formatPriceForPayment, changeCurrency } = useCurrency();
-  const { createBooking, loading } = useBookings();
   const { sendBookingRequestSent, sendBookingRequest } = useEmailService();
   const { hasUploadedIdentity, isVerified, verificationStatus, loading: identityLoading } = useIdentityVerification();
   const { dates: contextDates, setDates: saveSearchDates } = useSearchDatesContext();
@@ -101,7 +101,10 @@ const BookingModal: React.FC<BookingModalProps> = ({
   const [message, setMessage] = useState('');
   const [showCalendar, setShowCalendar] = useState(false);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<'card' | 'wave' | 'cash' | null>(null);
-  const [paymentPlan, setPaymentPlan] = useState<'full' | 'split'>('full');
+  /** « Espèces » : moyen de paiement des 20 % réglés en ligne. */
+  const [depositMethod, setDepositMethod] = useState<OnlineMethod>('wave');
+  const withDeposit = selectedPaymentMethod === 'cash';
+  const onlineMethod = withDeposit ? depositMethod : selectedPaymentMethod;
   /** Payer à plusieurs (cagnotte, parts payées par Wave ou carte). */
   const [payTogether, setPayTogether] = useState(false);
   const [groupMethod, setGroupMethod] = useState<GroupPayMethod>('wave');
@@ -517,7 +520,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
       }
     });
     
-    const isCardPayment = selectedPaymentMethod === 'card';
+    const isCardPayment = onlineMethod === 'card';
     const pricing = calculateFinalPrice(basePrice, nights, discountConfig, {
       cleaning_fee: property.cleaning_fee,
       service_fee: property.service_fee,
@@ -759,7 +762,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
     }
 
     // Paiement par carte ou Wave (résidence) : pas de résa en base avant paiement → checkout session puis redirection
-    if (selectedPaymentMethod === 'card') {
+    if (onlineMethod === 'card') {
       if (identityLoading) {
         Alert.alert(t('booking.identityChecking'), t('booking.identityCheckingDesc'));
         return;
@@ -786,7 +789,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
       return;
     }
 
-    if (selectedPaymentMethod === 'wave') {
+    if (onlineMethod === 'wave') {
       if (currency !== 'XOF') {
         Alert.alert(
           t('booking.currencyRequired'),
@@ -975,79 +978,6 @@ const BookingModal: React.FC<BookingModalProps> = ({
       }
     }
 
-    // Autres moyens de paiement : créer la réservation puis emails (useBookings)
-    if (!(await reservePromoIfAny(null))) {
-      return;
-    }
-    const result = await createBooking({
-      propertyId: property.id,
-      checkInDate: formatDateForAPI(checkIn),
-      checkOutDate: formatDateForAPI(checkOut),
-      guestsCount: totalGuests,
-      adultsCount: adults,
-      childrenCount: children,
-      infantsCount: infants,
-      totalPrice: pricing.finalTotal,
-      discountAmount: totalDiscountAmount,
-      discountApplied,
-      originalTotal,
-      nightsTotal: Math.round((effectivePrice ?? (property.price_per_night || 0)) * pricing.nights),
-      messageToHost: message.trim() || undefined,
-      voucherCode: voucherDiscount?.valid ? voucherCode.trim() : undefined,
-      paymentMethod: selectedPaymentMethod,
-      paymentPlan: effectivePaymentPlan,
-      paymentCurrency: currency,
-      paymentRate: currency === 'EUR' ? rates.EUR : undefined,
-    });
-
-    if (!result.success && 'error' in result) {
-      if (result.error === 'IDENTITY_REQUIRED') {
-        Alert.alert(
-          t('booking.identityRequired'),
-          t('booking.identityRequiredDesc'),
-          [{ text: t('common.ok') }]
-        );
-        return;
-      }
-      if (result.error === 'IDENTITY_NOT_VERIFIED') {
-        Alert.alert(
-          t('booking.identityPendingTitle'),
-          t('booking.identityPendingDesc'),
-          [{ text: t('common.ok') }]
-        );
-        return;
-      }
-    }
-
-    if (result.success) {
-      const isAutoBooking = property.auto_booking === true;
-      Alert.alert(
-        isAutoBooking ? t('booking.success') : t('booking.requestSent'),
-        isAutoBooking
-          ? t('booking.successAutoDesc')
-          : t('booking.requestSentDesc'),
-        [{
-          text: t('common.ok'),
-          onPress: () => {
-            setCheckIn(null);
-            setCheckOut(null);
-            setAdults(1);
-            setChildren(0);
-            setInfants(0);
-            setMessage('');
-            setVoucherCode('');
-            setVoucherDiscount(null);
-            onClose();
-          },
-        }]
-      );
-    } else {
-      console.error('Erreur de réservation:', result.error || 'Erreur inconnue');
-      Alert.alert(
-        t('common.error'), 
-        result.error || t('booking.submitError')
-      );
-    }
   };
 
   const formatPrice = (price: number, showOriginal?: boolean) =>
@@ -1341,7 +1271,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
       Alert.alert(t('booking.paymentMethodRequired'), t('booking.paymentMethodRequiredDesc'));
       return false;
     }
-    // Carte, Wave, cash : pas de saisie dans l'app (carte/Wave → checkout, cash → résa directe).
+    // Pas de saisie dans l'app : carte, Wave et acompte (espèces) passent par la page de paiement.
     if (selectedPaymentMethod === 'card' || selectedPaymentMethod === 'cash' || selectedPaymentMethod === 'wave') {
       return true;
     }
@@ -1354,7 +1284,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
   const waitingForPrice = !!checkIn && !!checkOut && !priceReady && !priceFailed;
   const bookDisabled =
     waitingForPrice ||
-    (!priceFailed && (loading || openingStripe || isPendingStripe || identityLoading || !hasUploadedIdentity || (!isVerified && verificationStatus !== 'pending')));
+    (!priceFailed && (openingStripe || isPendingStripe || identityLoading || !hasUploadedIdentity || (!isVerified && verificationStatus !== 'pending')));
   const headerPrice = checkIn && checkOut ? effectivePrice : todayPrice;
 
   // La remise d'un code de campagne dépend du montant : on la redemande au serveur quand les
@@ -1366,16 +1296,9 @@ const BookingModal: React.FC<BookingModalProps> = ({
     return () => clearTimeout(timeoutId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [amountBeforeCodes, nights]);
-  // Paiement partiel : 100 % des frais de service au premier paiement, le reste (nuitées + ménage + taxes) en 50/50.
-  const serviceFee = fees.serviceFee ?? 0;
-  // Aligné web (propertyDraftCheckout) : le montant suit le choix utilisateur, pas allow_partial_payment.
-  const effectivePaymentPlan = paymentPlan === 'split' ? 'split' : 'full';
-  // Montants pré-calculés pour l'aperçu (option "split") et le calcul du montant réellement dû.
-  const splitCardChargeAmount = Math.round((finalTotal - serviceFee) * 0.5) + serviceFee;
-  const fullCardChargeAmount = finalTotal;
-  const cardChargeAmount = effectivePaymentPlan === 'split'
-    ? splitCardChargeAmount
-    : fullCardChargeAmount;
+  // Payé en ligne maintenant : tout, ou 20 % quand le reste est en espèces à l'arrivée.
+  const effectivePaymentPlan: BookingPaymentPlan = withDeposit ? DEPOSIT_PLAN : 'full';
+  const cardChargeAmount = onlineAmount(finalTotal, effectivePaymentPlan);
   const canPayByCard = true; // Carte acceptée en CFA (XOF) et en EUR
   /** Cagnotte : Wave en FCFA, au moins 2 parts de 5 000 FCFA, interrupteur group_payment. */
   const canPayTogether =
@@ -1437,13 +1360,12 @@ const BookingModal: React.FC<BookingModalProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, canOfferPlan, user?.id, property.id, planCheckIn, planCheckOut, initialPlanVehicleId]);
 
-  // Le Plan payé seul : en entier, par Wave ou carte (pas d'espèces ni de paiement en deux fois).
+  // Le Plan payé seul : en entier, par Wave ou carte (pas de reste en espèces).
   useEffect(() => {
     if (!planVehicle || payTogether) return;
-    if (paymentPlan !== 'full') setPaymentPlan('full');
     if (selectedPaymentMethod === 'cash') setSelectedPaymentMethod(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [planVehicle, payTogether, paymentPlan, selectedPaymentMethod]);
+  }, [planVehicle, payTogether, selectedPaymentMethod]);
 
   // « Monte ton Plan » → « On partage à N » : cagnotte déjà réglée à l'ouverture, une fois la voiture chargée.
   const groupPresetApplied = useRef(false);
@@ -1457,7 +1379,6 @@ const BookingModal: React.FC<BookingModalProps> = ({
     if (!canPayTogether || groupTotal <= 0) return;
     groupPresetApplied.current = true;
     setPayTogether(true);
-    setPaymentPlan('full');
     setSelectedPaymentMethod('wave');
     const members = trip?.members.slice(0, 10) ?? [];
     setGroupShares(
@@ -1678,98 +1599,6 @@ const BookingModal: React.FC<BookingModalProps> = ({
             />
           </View>
 
-          {/* Plan de paiement - Affiché uniquement si le bien autorise le paiement partiel (pas si null/non renseigné) */}
-          {checkIn && checkOut && nights > 0 && property.allow_partial_payment === true && !payTogether && !planVehicle && (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>{t('booking.paymentPlan')}</Text>
-              <View style={styles.paymentPlanContainer}>
-                <TouchableOpacity
-                  style={[
-                    styles.paymentPlanOption,
-                    paymentPlan === 'full' && styles.paymentPlanSelected
-                  ]}
-                  onPress={() => {
-                    setPaymentPlan('full');
-                    // Si espèces est sélectionné et on passe à full, on peut garder espèces
-                  }}
-                >
-                  <View style={styles.paymentPlanContent}>
-                    <Ionicons 
-                      name="card" 
-                      size={24} 
-                      color={paymentPlan === 'full' ? '#2E7D32' : '#666'} 
-                    />
-                    <View style={styles.paymentPlanInfo}>
-                      <Text style={[
-                        styles.paymentPlanTitle,
-                        paymentPlan === 'full' && styles.paymentPlanTitleSelected
-                      ]}>
-                        {t('booking.payFull')}
-                      </Text>
-                      <Text style={styles.paymentPlanDescription}>
-                        {t('booking.payFullDesc')}
-                      </Text>
-                      <Text style={styles.paymentPlanAmount}>
-                        {formatPayment(finalTotal)} {t('common.now')}
-                      </Text>
-                    </View>
-                    {paymentPlan === 'full' && (
-                      <Ionicons name="checkmark-circle" size={20} color="#2E7D32" />
-                    )}
-                  </View>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[
-                    styles.paymentPlanOption,
-                    paymentPlan === 'split' && styles.paymentPlanSelected,
-                    selectedPaymentMethod === 'cash' && styles.paymentPlanDisabled
-                  ]}
-                  onPress={() => {
-                    if (selectedPaymentMethod === 'cash') {
-                      Alert.alert(
-                        t('common.error'),
-                        t('booking.splitNotAvailableCash')
-                      );
-                      return;
-                    }
-                    setPaymentPlan('split');
-                  }}
-                  disabled={selectedPaymentMethod === 'cash'}
-                >
-                  <View style={styles.paymentPlanContent}>
-                    <Ionicons 
-                      name="calendar" 
-                      size={24} 
-                      color={paymentPlan === 'split' && selectedPaymentMethod !== 'cash' ? '#2E7D32' : '#666'} 
-                    />
-                    <View style={styles.paymentPlanInfo}>
-                      <Text style={[
-                        styles.paymentPlanTitle,
-                        paymentPlan === 'split' && styles.paymentPlanTitleSelected
-                      ]}>
-                        {t('booking.paySplit')}
-                      </Text>
-                      <Text style={styles.paymentPlanDescription}>
-                        {t('booking.paySplitDesc')}
-                      </Text>
-                      <Text style={styles.paymentPlanAmount}>
-                        {/* Aperçu: montants si l'utilisateur choisit "split" */}
-                        {formatPayment(splitCardChargeAmount)} {t('common.now')}, {formatPayment(finalTotal - splitCardChargeAmount)} {t('booking.onArrival')}
-                      </Text>
-                      <Text style={styles.paymentPlanNote}>
-                        Le premier paiement inclut tous les frais AkwaHome. Le reste sera payable à l’arrivée.
-                      </Text>
-                    </View>
-                    {paymentPlan === 'split' && selectedPaymentMethod !== 'cash' && (
-                      <Ionicons name="checkmark-circle" size={20} color="#2E7D32" />
-                    )}
-                  </View>
-                </TouchableOpacity>
-              </View>
-            </View>
-          )}
-
           {(pendingStripeBookingId || pendingStripeCheckoutToken || pendingWaveCheckoutToken) && (
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>
@@ -1845,7 +1674,6 @@ const BookingModal: React.FC<BookingModalProps> = ({
                     return;
                   }
                   setPayTogether(true);
-                  setPaymentPlan('full');
                   setSelectedPaymentMethod('wave');
                   setGroupShares((prev) => (prev.length ? equalShares(groupTotal, prev.length, prev) : equalShares(groupTotal, 2)));
                 }}
@@ -1944,24 +1772,15 @@ const BookingModal: React.FC<BookingModalProps> = ({
                 </View>
               )}
 
-              {/* Informations pour espèces - Affiché juste en dessous */}
-              {selectedPaymentMethod === 'cash' && (
-                <View style={styles.paymentInfoContainer}>
-                  <Text style={styles.paymentInfoTitle}>{t('booking.paymentInfo')}</Text>
-                  <View style={styles.paymentForm}>
-                    <View style={styles.cashInfo}>
-                      <Ionicons name="cash" size={48} color="#6b7280" />
-                      <Text style={styles.cashTitle}>{t('booking.cashPayment')}</Text>
-                      <Text style={styles.cashDescription}>
-                        {t('booking.cashPaymentDesc')}
-                      </Text>
-                      <View style={styles.cashAmount}>
-                        <Text style={styles.cashAmountLabel}>{t('booking.amountToPay')}</Text>
-                        <Text style={styles.cashAmountValue}>{formatPayment(finalTotal)}</Text>
-                      </View>
-                    </View>
-                  </View>
-                </View>
+              {/* Espèces : 20 % en ligne maintenant, le reste à l'arrivée */}
+              {withDeposit && (
+                <DepositChoice
+                  total={finalTotal}
+                  method={depositMethod}
+                  onMethodChange={setDepositMethod}
+                  formatPrice={formatPayment}
+                  disabled={isPendingStripe}
+                />
               )}
             </View>
           )}
@@ -2035,18 +1854,12 @@ const BookingModal: React.FC<BookingModalProps> = ({
                 
                 <View style={[styles.priceRow, styles.totalRow]}>
                   <Text style={styles.totalLabel}>
-                    {(selectedPaymentMethod === 'card' || selectedPaymentMethod === 'wave') && effectivePaymentPlan === 'split'
-                      ? t('booking.totalPayNow')
-                      : selectedPaymentMethod === 'card'
+                    {selectedPaymentMethod === 'card'
                         ? t('booking.totalPayByCard')
                         : t('booking.total')}
                   </Text>
                   <Text style={styles.totalValue}>
-                    {(selectedPaymentMethod === 'card' || selectedPaymentMethod === 'wave') && effectivePaymentPlan === 'split'
-                      ? (currency === 'EUR' && rates.EUR
-                          ? `~${(cardChargeAmount / rates.EUR).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} € (${cardChargeAmount.toLocaleString('fr-FR')} FCFA)`
-                          : formatPayment(cardChargeAmount))
-                      : selectedPaymentMethod === 'card'
+                    {selectedPaymentMethod === 'card'
                         ? (currency === 'EUR' && rates.EUR
                             ? `~${(finalTotal / rates.EUR).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} € (${finalTotal.toLocaleString('fr-FR')} FCFA)`
                             : formatPayment(finalTotal))
@@ -2068,11 +1881,17 @@ const BookingModal: React.FC<BookingModalProps> = ({
                   </>
                 )}
                 <Text style={styles.feesIncludedNote}>Frais et taxes comprises</Text>
-                {(selectedPaymentMethod === 'card' || selectedPaymentMethod === 'wave') && effectivePaymentPlan === 'split' && (
-                  <View style={styles.priceRow}>
-                    <Text style={styles.priceLabel}>{t('booking.remainingOnArrival')}</Text>
-                    <Text style={styles.priceValue}>{formatPayment(finalTotal - cardChargeAmount)}</Text>
-                  </View>
+                {withDeposit && !payTogether && (
+                  <>
+                    <View style={styles.priceRow}>
+                      <Text style={styles.priceLabel}>À payer maintenant (20 %)</Text>
+                      <Text style={styles.priceValue}>{formatPayment(cardChargeAmount)}</Text>
+                    </View>
+                    <View style={styles.priceRow}>
+                      <Text style={styles.priceLabel}>En espèces à l'arrivée</Text>
+                      <Text style={styles.priceValue}>{formatPayment(finalTotal - cardChargeAmount)}</Text>
+                    </View>
+                  </>
                 )}
               </View>
             </View>
@@ -2090,7 +1909,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
             onPress={priceFailed ? () => setPriceAttempt((n) => n + 1) : handleSubmit}
             disabled={bookDisabled}
           >
-            {loading || openingStripe || checkingStripeStatus || identityLoading || waitingForPrice ? (
+            {openingStripe || checkingStripeStatus || identityLoading || waitingForPrice ? (
               <ActivityIndicator color="#fff" size="small" />
             ) : priceFailed ? (
               <Text style={styles.bookButtonText}>
@@ -2103,7 +1922,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
                   : hasUploadedIdentity && !isVerified && verificationStatus === 'rejected'
                     ? t('booking.identityRejected')
                     : openingStripe
-                      ? (selectedPaymentMethod === 'wave' ? t('booking.openingWave') : t('booking.openingStripe'))
+                      ? (onlineMethod === 'wave' ? t('booking.openingWave') : t('booking.openingStripe'))
                     : isPendingStripe
                       ? (property.auto_booking ? t('booking.paymentPendingEllipsis') : t('booking.awaitingAcceptanceEllipsis'))
                     : payTogether
@@ -2118,15 +1937,9 @@ const BookingModal: React.FC<BookingModalProps> = ({
                       ? property.auto_booking
                         ? t('booking.payWithWave')
                         : t('booking.payWithWaveAndSend')
-                    : selectedPaymentMethod === 'cash'
-                      ? t('booking.confirmBooking')
-                    : !selectedPaymentMethod
-                      ? t('booking.choosePaymentMethod')
-                    : effectivePaymentPlan === 'split'
-                          ? `${t('booking.pay')} ${formatPayment(cardChargeAmount)} ${t('common.now')}`
-                          : property.auto_booking 
-                            ? t('booking.payAndBook')
-                            : t('booking.sendRequest')
+                    : withDeposit
+                      ? `${t('booking.pay')} ${formatPayment(cardChargeAmount)} ${t('common.now')}`
+                      : t('booking.choosePaymentMethod')
                 }
               </Text>
             )}
@@ -2268,7 +2081,6 @@ const BookingModal: React.FC<BookingModalProps> = ({
                 ]}
                 onPress={() => {
                   setSelectedPaymentMethod('cash');
-                  setPaymentPlan('full'); // Espèces = paiement complet à l'arrivée
                   setShowPaymentMethodModal(false);
                 }}
               >
@@ -2277,13 +2089,9 @@ const BookingModal: React.FC<BookingModalProps> = ({
                   <View style={styles.paymentMethodInfo}>
                     <View style={styles.paypalHeader}>
                       <Text style={styles.paymentMethodTitle}>{t('booking.cash')}</Text>
-                      <View style={styles.recommendedBadge}>
-                        <Ionicons name="star" size={10} color="#FFD700" />
-                        <Text style={styles.recommendedText}>{t('booking.recommended')}</Text>
-                      </View>
                     </View>
                     <Text style={styles.paymentMethodDescription}>
-                      {t('booking.payFullOnArrival')} ({formatPayment(finalTotal)})
+                      20 % maintenant ({formatPayment(depositAmount(finalTotal))}), le reste à l'arrivée
                     </Text>
                   </View>
                 </View>

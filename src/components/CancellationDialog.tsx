@@ -1,3 +1,5 @@
+import { useCashDue } from '../hooks/useCashDue';
+import { depositState } from '../lib/depositPlan';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -83,6 +85,7 @@ const CancellationDialog: React.FC<CancellationDialogProps> = ({
   const { cancelBooking, calculateCancellationInfo, loading } = useBookingCancellation();
   const { user } = useAuth();
   const { t } = useLanguage();
+  const cashDue = useCashDue('property', booking?.id, visible);
 
   const property = booking.properties || booking.property;
   const cancellationPolicy = property?.cancellation_policy || null;
@@ -237,7 +240,7 @@ const CancellationDialog: React.FC<CancellationDialogProps> = ({
     }
   };
 
-  if (!cancellationInfo && loadingInfo) {
+  if ((!cancellationInfo && loadingInfo) || (cancellationInfo?.canCancel && cashDue === undefined)) {
     return (
       <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
         <View style={styles.overlay}>
@@ -310,9 +313,11 @@ const CancellationDialog: React.FC<CancellationDialogProps> = ({
 
   const { refundPercentage, isInProgress, remainingNights, penaltyAmount, refundAmount, consumedNightsAmount = 0, cancellationFeeAmount = 0 } = cancellationInfo;
   const isPending = booking.status === 'pending';
+  const deposit = depositState(cashDue, booking.check_in_date, booking.status);
   const guestPaidPlatformUi =
-    booking.payment_method === 'card' || booking.payment_method === 'wave';
+    (booking.payment_method === 'card' || booking.payment_method === 'wave') && !deposit.refundByHost;
   const hostAlreadyReceivedGuestCash =
+    deposit.refundByHost ||
     !guestPaidPlatformUi &&
     hostHasReceivedGuestCashProperty({
       check_in_date: booking.check_in_date,
@@ -325,14 +330,14 @@ const CancellationDialog: React.FC<CancellationDialogProps> = ({
     cashCommissionMeta.paid
       ? cashCommissionMeta.amountDue
       : 0;
-  const finalRefundAmount = Math.max(0, (refundAmount ?? 0) - commissionDeductUi);
+  const finalRefundAmount = Math.max(0, (refundAmount ?? 0) - commissionDeductUi - deposit.unpaidCash);
   /**
    * Espèces / virement : tant que l'argent n'a pas été remis à l'hôte (demande en attente ou avant
    * l'arrivée), le voyageur n'a rien payé → ni remboursement ni montant retenu.
    */
   const nothingPaidYet = !guestPaidPlatformUi && (isPending || !hostAlreadyReceivedGuestCash);
   const displayRefundAmount = nothingPaidYet ? 0 : finalRefundAmount;
-  const finalPenaltyAmount = nothingPaidYet ? 0 : Math.max(0, booking.total_price - displayRefundAmount);
+  const finalPenaltyAmount = nothingPaidYet ? 0 : Math.max(0, booking.total_price - deposit.unpaidCash - displayRefundAmount);
   /** Le détail (nuits consommées + frais + commission) n'est affiché que s'il fait exactement le total retenu. */
   const penaltyItemsMatch =
     Math.abs(consumedNightsAmount + cancellationFeeAmount + commissionDeductUi - finalPenaltyAmount) <= 1;

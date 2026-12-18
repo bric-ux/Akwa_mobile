@@ -1,3 +1,4 @@
+import { depositState } from '../lib/depositPlan';
 import { useState, useCallback } from 'react';
 import { supabase } from '../services/supabase';
 import { useAuth } from '../services/AuthContext';
@@ -770,6 +771,13 @@ export const useHostBookings = () => {
       } else {
         penalty = Math.round(0.40 * hostNetAmount);
       }
+
+      // Acompte de 20 % : avant l'arrivée, seul l'acompte a été payé.
+      refundAmount = Math.max(
+        0,
+        refundAmount -
+          depositState((booking as any).cash_due_amount, booking.check_in_date, booking.status).unpaidCash,
+      );
 
       const updateData: any = {
         status: 'cancelled',

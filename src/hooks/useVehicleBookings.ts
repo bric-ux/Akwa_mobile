@@ -1,3 +1,4 @@
+import { DEPOSIT_PLAN, onlineAmount } from '../lib/depositPlan';
 import { useState, useCallback } from 'react';
 import { supabase } from '../services/supabase';
 import { createCheckoutSession } from '../services/cardPaymentService';
@@ -37,6 +38,8 @@ export interface VehicleBookingData {
   /** Si true, réservation pour déplacements hors ville (tarif spécial). */
   isOutOfTownRental?: boolean;
   paymentMethod?: VehiclePaymentMethod; // Moyen de paiement choisi par le voyageur
+  /** « Espèces » : 20 % payés en ligne maintenant, le reste en espèces à la remise du véhicule. */
+  withDeposit?: boolean;
   paymentCurrency?: 'XOF' | 'EUR' | 'USD';
   paymentRate?: number;
   /** Payer à plusieurs : la location est créée par le serveur quand la cagnotte est complète. */
@@ -479,6 +482,9 @@ export const useVehicleBookings = () => {
         }
       }
 
+      const amountNow = onlineAmount(totalPrice, bookingData.withDeposit ? DEPOSIT_PLAN : 'full');
+      const planFields = bookingData.withDeposit ? { payment_plan: DEPOSIT_PLAN } : {};
+
       // Carte : créer uniquement la session Stripe (résa créée par le webhook après paiement).
       const isWavePayment = bookingData.paymentMethod === 'wave';
       if (isWavePayment) {
@@ -490,8 +496,9 @@ export const useVehicleBookings = () => {
           client: 'mobile',
           return_to_app: true,
           app_scheme: 'akwahomemobile',
-          amount: totalPrice,
+          amount: amountNow,
           ...bookingInsert,
+          ...planFields,
         };
         try {
           const waveResult = await createWaveCheckoutSession(checkoutBody);
@@ -564,12 +571,13 @@ export const useVehicleBookings = () => {
           client: 'mobile',
           return_to_app: true,
           app_scheme: 'akwahomemobile',
-          amount: totalPrice,
+          amount: amountNow,
           property_title: vehicleTitle,
           check_in: startDate,
           check_out: endDate,
           customer_country: user?.user_metadata?.country_code || user?.user_metadata?.country || '',
           ...bookingInsert,
+          ...planFields,
           calculation_details: calculationDetailsPayload,
         };
         if ((bookingData.paymentCurrency || currency) === 'EUR' && (bookingData.paymentRate || rates.EUR)) {

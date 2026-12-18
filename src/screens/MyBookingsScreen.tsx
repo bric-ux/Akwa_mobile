@@ -50,6 +50,7 @@ type HotelBookingListItem = {
   status: string;
   payment_method: string | null;
   payment_status: string | null;
+  cash_due_amount?: number | null;
   hotel_title: string;
   room_name: string;
 };
@@ -145,7 +146,7 @@ const MyBookingsScreen: React.FC = () => {
               .select(
                 `
                 id, booking_code, check_in_date, check_out_date, guests_count,
-                total_price, status, payment_method, payment_status,
+                total_price, status, payment_method, payment_status, cash_due_amount,
                 hotel_establishments ( title ),
                 hotel_booking_items ( hotel_room_types ( name ) )
               `,
@@ -173,6 +174,7 @@ const MyBookingsScreen: React.FC = () => {
             status: b.status,
             payment_method: b.payment_method,
             payment_status: b.payment_status || 'unpaid',
+            cash_due_amount: b.cash_due_amount ?? null,
             hotel_title: b.hotel_establishments?.title || t('bookings.hotelFallback'),
             room_name: b.hotel_booking_items?.[0]?.hotel_room_types?.name || t('bookings.roomFallback'),
           })),
@@ -510,7 +512,8 @@ const MyBookingsScreen: React.FC = () => {
   const renderHotelBookingItem = ({ item }: { item: HotelBookingListItem }) => {
     const status = getHotelBookingStatus(item);
     const statusLabel = getStatusText(status);
-    const unpaid = item.payment_method === 'cash' && item.payment_status !== 'paid';
+    const unpaid =
+      (item.payment_method === 'cash' || (item.cash_due_amount ?? 0) > 0) && item.payment_status !== 'paid';
     const statusColor =
       status === 'pending'
         ? '#f59e0b'
@@ -574,7 +577,9 @@ const MyBookingsScreen: React.FC = () => {
                 { color: unpaid ? '#92400e' : '#166534' },
               ]}
             >
-              {unpaid ? t('bookings.cashOnArrival') : t('bookings.paid')}
+              {unpaid && item.cash_due_amount
+                ? `${formatPrice(item.cash_due_amount)} à l'arrivée`
+                : unpaid ? t('bookings.cashOnArrival') : t('bookings.paid')}
             </Text>
           </View>
         </View>

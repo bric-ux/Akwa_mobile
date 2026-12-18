@@ -1,3 +1,4 @@
+import CashDueNote from '../components/CashDueNote';
 import React, { useCallback, useState } from 'react';
 import {
   View,
@@ -31,6 +32,7 @@ type BookingRow = {
   status: string;
   payment_method: string | null;
   payment_status: string | null;
+  cash_due_amount?: number | null;
   message_to_host: string | null;
   establishment_id: string;
   hotel_establishments?: { title: string } | null;
@@ -100,7 +102,7 @@ export default function HotelOwnerBookingsScreen() {
         .select(
           `
           id, booking_code, check_in_date, check_out_date, guests_count,
-          total_price, host_net_amount, status, payment_method, payment_status, message_to_host, establishment_id,
+          total_price, host_net_amount, status, payment_method, payment_status, cash_due_amount, message_to_host, establishment_id,
           hotel_booking_items ( hotel_room_types ( name ) )
         `,
         )
@@ -203,7 +205,7 @@ export default function HotelOwnerBookingsScreen() {
           }
           renderItem={({ item }) => {
             const unpaid =
-              item.payment_method === 'cash' &&
+              (item.payment_method === 'cash' || (item.cash_due_amount ?? 0) > 0) &&
               item.payment_status !== 'paid' &&
               item.status !== 'cancelled';
             return (
@@ -281,6 +283,14 @@ export default function HotelOwnerBookingsScreen() {
                     {t('hotelOwner.youReceive', { amount: formatPrice(item.total_price) })}
                   </Text>
                 ) : null}
+
+                <CashDueNote
+                  total={item.total_price}
+                  cashDue={item.cash_due_amount}
+                  formatPrice={formatPrice}
+                  forHost
+                  settled={item.payment_status === 'paid'}
+                />
 
                 {!!item.message_to_host && (
                   <Text style={styles.cardMsg} numberOfLines={2}>

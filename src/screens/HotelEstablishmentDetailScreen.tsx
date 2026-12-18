@@ -1,3 +1,5 @@
+import DepositChoice from '../components/DepositChoice';
+import { cashOnArrival, depositAmount, type OnlineMethod } from '../lib/depositPlan';
 import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import {
   View,
@@ -27,7 +29,6 @@ import { useLanguage } from '../contexts/LanguageContext';
 import type { RootStackParamList } from '../types';
 import { HOTEL_COLORS } from '../constants/colors';
 import PropertyMap from '../components/PropertyMap';
-import { notifyHotelBookingCreated } from '../services/hotelBookingNotifications';
 import {
   buildHotelGallery,
   checkHotelRoomAvailability,
@@ -94,12 +95,6 @@ function nightsBetween(checkIn: string, checkOut: string): number {
   return Math.max(0, Math.round((b.getTime() - a.getTime()) / (1000 * 60 * 60 * 24)));
 }
 
-function makeBookingCode(): string {
-  const t = Date.now().toString(36).toUpperCase();
-  const r = Math.random().toString(36).slice(2, 5).toUpperCase();
-  return `HTL-${t.slice(-5)}${r}`;
-}
-
 function startOfToday(): Date {
   const d = new Date();
   d.setHours(12, 0, 0, 0);
@@ -140,7 +135,11 @@ export default function HotelEstablishmentDetailScreen() {
   const [checkingAvail, setCheckingAvail] = useState(false);
   const [galleryIndex, setGalleryIndex] = useState(0);
   const [datePicker, setDatePicker] = useState<'in' | 'out' | null>(null);
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('wave');
+  /** « Espèces » : moyen de paiement des 20 % réglés en ligne. */
+  const [depositMethod, setDepositMethod] = useState<OnlineMethod>('wave');
+  const withDeposit = paymentMethod === 'cash';
+  const onlineMethod: OnlineMethod = paymentMethod === 'cash' ? depositMethod : paymentMethod;
   const [openingPay, setOpeningPay] = useState(false);
   const [pendingToken, setPendingToken] = useState<string | null>(null);
   const [pendingWave, setPendingWave] = useState(false);
@@ -417,19 +416,17 @@ export default function HotelEstablishmentDetailScreen() {
       return;
     }
 
-    // Carte / Wave : identité requise (comme logements) — espèces OK sans
-    if (paymentMethod === 'card' || paymentMethod === 'wave') {
-      if (!hasUploadedIdentity) {
-        Alert.alert(t('hotel.identityRequiredTitle'), t('hotel.identityRequiredDesc'));
-        return;
-      }
-      if (!isVerified && verificationStatus !== 'pending') {
-        Alert.alert(t('hotel.verificationTitle'), t('hotel.verificationDesc'));
-        return;
-      }
+    // Tout passe par un paiement en ligne : identité requise (comme les logements).
+    if (!hasUploadedIdentity) {
+      Alert.alert(t('hotel.identityRequiredTitle'), t('hotel.identityRequiredDesc'));
+      return;
+    }
+    if (!isVerified && verificationStatus !== 'pending') {
+      Alert.alert(t('hotel.verificationTitle'), t('hotel.verificationDesc'));
+      return;
     }
 
-    if (paymentMethod === 'wave' && currency !== 'XOF') {
+    if (onlineMethod === 'wave' && currency !== 'XOF') {
       Alert.alert(t('hotel.currencyRequiredTitle'), t('hotel.currencyRequiredDesc'), [
         { text: t('common.cancel'), style: 'cancel' },
         {
@@ -479,7 +476,8 @@ export default function HotelEstablishmentDetailScreen() {
         hostCommission,
         hostNetAmount,
         messageToHost: message.trim() || undefined,
-        paymentMethod: paymentMethod as 'card' | 'wave',
+        paymentMethod: onlineMethod,
+        withDeposit,
         currency,
         eurRate: rates?.EUR,
         customerCountry:
@@ -488,127 +486,20 @@ export default function HotelEstablishmentDetailScreen() {
           '',
       };
 
-      // ——— Carte / Wave : draft checkout (aucune ligne hotel_bookings avant paiement) ———
-      if (paymentMethod === 'card' || paymentMethod === 'wave') {
-        setOpeningPay(true);
-        try {
-          const result =
-            paymentMethod === 'card'
-              ? await startHotelCardCheckout(draftInput)
-              : await startHotelWaveCheckout(draftInput);
-          setPendingToken(result.checkoutToken);
-          setPendingWave(result.wave);
-          setPendingStartedAt(Date.now());
-          setPayStatusHint(null);
-        } finally {
-          setOpeningPay(false);
-        }
-        return;
-      }
-
-      // ——— Espèces à l’arrivée (existant) ———
-      const autoConfirm = !!(item as any)?.auto_booking;
-      const bookingCode = makeBookingCode();
-
-      const basePayload: Record<string, unknown> = {
-        establishment_id: establishmentId,
-        guest_id: user.id,
-        check_in_date: checkIn,
-        check_out_date: checkOut,
-        guests_count: guests,
-        total_price: total,
-        host_net_amount: hostNetAmount,
-        status: autoConfirm ? 'confirmed' : 'pending',
-        message_to_host: message.trim() || null,
-        payment_currency: 'XOF',
-        payment_method: 'cash',
-        payment_plan: 'full',
-        booking_code: bookingCode,
-        payment_status: 'unpaid',
-      };
-
-      let booking: { id: string } | null = null;
-      let error: { message: string } | null = null;
-      ({ data: booking, error } = await supabase
-        .from('hotel_bookings')
-        .insert(basePayload as any)
-        .select('id')
-        .single());
-
-      if (error && /payment_status|paid_at|paid_by/i.test(error.message || '')) {
-        const { payment_status: _ps, ...fallback } = basePayload;
-        ({ data: booking, error } = await supabase
-          .from('hotel_bookings')
-          .insert(fallback as any)
-          .select('id')
-          .single());
-      }
-      if (error) throw error;
-      if (!booking) throw new Error(t('hotel.bookingNotCreated'));
-
-      const lineTotal = roomSubtotal + taxesTotal + cleaningFee;
-      const { error: itemErr } = await supabase.from('hotel_booking_items').insert({
-        booking_id: booking.id,
-        room_type_id: selectedRoom.id,
-        quantity: 1,
-        price_per_night: selectedRoom.price_per_night,
-        cleaning_fee: selectedRoom.cleaning_fee || 0,
-        line_total: lineTotal,
-      });
-      if (itemErr) throw itemErr;
-
+      // Aucune réservation avant paiement : elle est créée par le serveur une fois la somme reçue.
+      setOpeningPay(true);
       try {
-        await supabase.from('booking_calculation_details').insert({
-          booking_id: booking.id,
-          booking_type: 'hotel',
-          base_price: roomSubtotal,
-          price_after_discount: roomSubtotal,
-          discount_amount: 0,
-          discount_applied: false,
-          service_fee: serviceFee,
-          service_fee_ht: serviceFee,
-          service_fee_vat: 0,
-          host_commission: hostCommission,
-          host_commission_ht: hostCommission,
-          host_commission_vat: 0,
-          effective_cleaning_fee: cleaningFee,
-          effective_taxes: taxesTotal,
-          total_price: total,
-          host_net_amount: hostNetAmount,
-        } as any);
-      } catch (calcErr) {
-        if (__DEV__) console.warn('[hotel cash] booking_calculation_details:', calcErr);
+        const result =
+          onlineMethod === 'card'
+            ? await startHotelCardCheckout(draftInput)
+            : await startHotelWaveCheckout(draftInput);
+        setPendingToken(result.checkoutToken);
+        setPendingWave(result.wave);
+        setPendingStartedAt(Date.now());
+        setPayStatusHint(null);
+      } finally {
+        setOpeningPay(false);
       }
-
-      notifyHotelBookingCreated(booking.id).catch(() => {});
-
-      Alert.alert(
-        autoConfirm ? t('hotel.bookingConfirmed') : t('hotel.requestSent'),
-        autoConfirm
-          ? t('hotel.cashConfirmedDesc', {
-              amount: formatPrice(total),
-              code: bookingCode,
-            })
-          : t('hotel.cashPendingDesc', {
-              amount: formatPrice(total),
-              code: bookingCode,
-            }),
-        [
-          {
-            text: t('hotel.viewBooking'),
-            onPress: () =>
-              navigation.replace('HotelBookingDetail', {
-                bookingId: booking!.id,
-                role: 'guest',
-              }),
-          },
-          {
-            text: t('common.ok'),
-            style: 'cancel',
-            onPress: () => navigation.goBack(),
-          },
-        ],
-      );
     } catch (e) {
       Alert.alert(
         t('common.error'),
@@ -635,7 +526,8 @@ export default function HotelEstablishmentDetailScreen() {
     message,
     item,
     formatPrice,
-    paymentMethod,
+    onlineMethod,
+    withDeposit,
     hasUploadedIdentity,
     isVerified,
     verificationStatus,
@@ -957,12 +849,6 @@ export default function HotelEstablishmentDetailScreen() {
                 {(
                   [
                     {
-                      id: 'cash' as const,
-                      icon: 'cash' as const,
-                      label: t('booking.cash'),
-                      hint: t('hotel.cashHint'),
-                    },
-                    {
                       id: 'wave' as const,
                       icon: 'phone-portrait' as const,
                       label: t('booking.wave'),
@@ -973,6 +859,12 @@ export default function HotelEstablishmentDetailScreen() {
                       icon: 'card' as const,
                       label: t('hotel.cardShort'),
                       hint: t('hotel.cardHint'),
+                    },
+                    {
+                      id: 'cash' as const,
+                      icon: 'cash' as const,
+                      label: t('booking.cash'),
+                      hint: "20 % maintenant",
                     },
                   ] as const
                 ).map((m) => {
@@ -1000,16 +892,17 @@ export default function HotelEstablishmentDetailScreen() {
               </View>
 
               {paymentMethod === 'cash' ? (
-                <View style={styles.payCard}>
-                  <View style={styles.payCardIcon}>
-                    <Ionicons name="cash" size={22} color={HOTEL_COLORS.primary} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.payCardTitle}>{t('hotel.cashOnArrival')}</Text>
-                    <Text style={styles.payCardDesc}>{t('hotel.cashOnArrivalDesc')}</Text>
-                  </View>
-                  <Ionicons name="checkmark-circle" size={22} color={HOTEL_COLORS.primary} />
-                </View>
+                nights > 0 && selectedRoom ? (
+                  <DepositChoice
+                    total={total}
+                    method={depositMethod}
+                    onMethodChange={setDepositMethod}
+                    formatPrice={formatPrice}
+                    kind="hotel"
+                    accent={HOTEL_COLORS.primary}
+                    disabled={!!pendingToken}
+                  />
+                ) : null
               ) : (
                 <View style={styles.payCard}>
                   <View style={styles.payCardIcon}>
@@ -1121,13 +1014,23 @@ export default function HotelEstablishmentDetailScreen() {
                   ) : null}
                   <View style={[styles.sumLine, styles.sumTotal]}>
                     <Text style={styles.sumTotalLabel}>
-                      {paymentMethod === 'cash'
-                        ? t('hotel.totalOnArrival')
-                        : t('booking.total')}
+                      {t('booking.total')}
                     </Text>
                     <Text style={styles.sumTotalValue}>{formatPrice(total)}</Text>
                   </View>
                   <Text style={styles.feesIncludedNote}>Frais et taxes comprises</Text>
+                  {withDeposit ? (
+                    <>
+                      <View style={styles.sumLine}>
+                        <Text style={styles.sumLabel}>À payer maintenant (20 %)</Text>
+                        <Text style={styles.sumValue}>{formatPrice(depositAmount(total))}</Text>
+                      </View>
+                      <View style={styles.sumLine}>
+                        <Text style={styles.sumLabel}>En espèces à l'arrivée</Text>
+                        <Text style={styles.sumValue}>{formatPrice(cashOnArrival(total))}</Text>
+                      </View>
+                    </>
+                  ) : null}
                 </View>
               ) : null}
 
@@ -1148,7 +1051,7 @@ export default function HotelEstablishmentDetailScreen() {
                       : availableUnits != null && availableUnits < 1
                         ? t('hotel.unavailable')
                         : paymentMethod === 'cash'
-                          ? t('hotel.bookPayOnArrival')
+                          ? `Payer ${formatPrice(depositAmount(total))} maintenant`
                           : paymentMethod === 'wave'
                             ? t('booking.payWithWave')
                             : t('hotel.payByCard')}

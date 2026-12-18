@@ -42,6 +42,7 @@ interface PropertyPayout {
     discount_amount: number;
     status: string;
     host_net_amount: number | null;
+    cash_due_amount?: number | null;
     properties: {
       id: string;
       title: string;
@@ -94,6 +95,7 @@ interface VehiclePayout {
     discount_amount: number;
     status: string;
     host_net_amount: number | null;
+    cash_due_amount?: number | null;
     vehicles: {
       id: string;
       title: string;
@@ -135,6 +137,7 @@ interface HotelPayout {
     total_price: number;
     status: string;
     host_net_amount: number | null;
+    cash_due_amount?: number | null;
     payment_method: string | null;
     paid_at: string | null;
     establishment: {
@@ -324,6 +327,7 @@ const AdminPayoutsScreen: React.FC = () => {
                   created_at,
                   status,
                   host_net_amount,
+                  cash_due_amount,
                   guest_id,
                   properties:properties(
                     id,
@@ -448,6 +452,7 @@ const AdminPayoutsScreen: React.FC = () => {
               discount_amount,
               status,
               host_net_amount,
+              cash_due_amount,
               renter_id,
               vehicles:vehicles(
                 id,
@@ -536,6 +541,7 @@ const AdminPayoutsScreen: React.FC = () => {
               total_price,
               status,
               host_net_amount,
+              cash_due_amount,
               guest_id,
               payment_method,
               paid_at,
@@ -1498,6 +1504,14 @@ const AdminPayoutsScreen: React.FC = () => {
                         <Text style={styles.revenueLabel}>Montant net (depuis booking)</Text>
                         <Text style={styles.revenueAmount}>
                           {formatPrice(selectedPayout.booking.host_net_amount)}
+                        </Text>
+                      </View>
+                    )}
+                    {!!selectedPayout.booking.cash_due_amount && (
+                      <View style={styles.revenueRow}>
+                        <Text style={styles.revenueLabel}>Dont reçu en espèces du client</Text>
+                        <Text style={styles.revenueAmount}>
+                          {formatPrice(selectedPayout.booking.cash_due_amount)}
                         </Text>
                       </View>
                     )}

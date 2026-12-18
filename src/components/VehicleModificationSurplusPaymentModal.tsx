@@ -57,7 +57,7 @@ const VehicleModificationSurplusPaymentModal: React.FC<VehicleModificationSurplu
   const STRIPE_PENDING_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes
   const navigation = useNavigation();
   const { currency, rates, formatPriceForPayment, changeCurrency } = useCurrency();
-  const [paymentMethod, setPaymentMethod] = useState<'wave' | 'card' | 'cash'>('card');
+  const [paymentMethod, setPaymentMethod] = useState<'wave' | 'card'>('card');
   const [loading, setLoading] = useState(false);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
   const [pendingStripeReturn, setPendingStripeReturn] = useState(false);
@@ -281,7 +281,7 @@ const VehicleModificationSurplusPaymentModal: React.FC<VehicleModificationSurplu
   const formatPrice = (price: number) => formatPriceForPayment(price);
 
   const validatePaymentInfo = (): boolean => {
-    if (paymentMethod === 'card' || paymentMethod === 'cash' || paymentMethod === 'wave') {
+    if (paymentMethod === 'card' || paymentMethod === 'wave') {
       return true;
     }
     // Plus de PayPal dans l'app
@@ -421,7 +421,6 @@ const VehicleModificationSurplusPaymentModal: React.FC<VehicleModificationSurplu
         switch (method) {
           case 'wave': return 'wave';
           case 'card': return 'stripe';
-          case 'cash': return 'manual';
           default: return 'manual';
         }
       };
@@ -677,22 +676,6 @@ const VehicleModificationSurplusPaymentModal: React.FC<VehicleModificationSurplu
                 )}
               </TouchableOpacity>
 
-              {/* Espèces */}
-              <TouchableOpacity
-                style={[
-                  styles.paymentMethod,
-                  paymentMethod === 'cash' && styles.paymentMethodSelected,
-                ]}
-                onPress={() => setPaymentMethod('cash')}
-              >
-                <Ionicons name="cash" size={24} color={paymentMethod === 'cash' ? '#e67e22' : '#6b7280'} />
-                <Text style={[styles.paymentMethodText, paymentMethod === 'cash' && styles.paymentMethodTextSelected]}>
-                  Espèces (à l'arrivée) • Recommandé
-                </Text>
-                {paymentMethod === 'cash' && (
-                  <Ionicons name="checkmark-circle" size={20} color="#e67e22" />
-                )}
-              </TouchableOpacity>
             </View>
 
             {paymentMethod === 'wave' && (
@@ -701,15 +684,6 @@ const VehicleModificationSurplusPaymentModal: React.FC<VehicleModificationSurplu
                 <Text style={[styles.inputLabel, { flex: 1, marginBottom: 0 }]}>
                   Vous serez redirigé vers l'app Wave pour régler le surplus. Après paiement validé, votre demande de modification sera envoyée au propriétaire.
                 </Text>
-              </View>
-            )}
-
-            {paymentMethod === 'cash' && (
-              <View style={styles.paymentFormSection}>
-                <View style={styles.cashInfo}>
-                  <Ionicons name="cash" size={32} color="#6b7280" />
-                  <Text style={styles.cashText}>Vous paierez le surplus en espèces lors de la prise en charge du véhicule.</Text>
-                </View>
               </View>
             )}
 

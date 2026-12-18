@@ -1,3 +1,5 @@
+import { useCashDue } from '../hooks/useCashDue';
+import { depositState } from '../lib/depositPlan';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
@@ -241,13 +243,19 @@ const VehicleCancellationModal: React.FC<VehicleCancellationModalProps> = ({
 
   const cancellationPolicy = (booking?.vehicle as any)?.cancellation_policy ?? (booking as any)?.cancellation_policy ?? 'flexible';
   /** Le locataire a payé via la plateforme (CB, Wave) → l'argent est passé par AkwaHome. Sinon (cash, virement) → le propriétaire a reçu directement. */
-  const renterPaidViaPlatform = (booking as any)?.payment_method === 'card' || (booking as any)?.payment_method === 'wave';
+  const paidOnline = (booking as any)?.payment_method === 'card' || (booking as any)?.payment_method === 'wave';
+  const cashDue = useCashDue('vehicle', booking?.id, visible);
+  /** Acompte de 20 % : véhicule remis, le propriétaire a le reste en espèces et rembourse directement. */
+  const deposit = depositState(cashDue, booking?.start_datetime || booking?.start_date, booking?.status);
+  const renterPaidViaPlatform = paidOnline && !deposit.refundByHost;
   /** Le propriétaire reçoit l'argent 48h après le début de la location (pour paiement CB/Wave). Si pas encore perçu, c'est AkwaHome qui rembourse. */
   const ownerHasReceivedMoney = booking?.start_date
     ? new Date(booking.start_date).getTime() + 48 * 60 * 60 * 1000 <= Date.now()
     : false;
   /** Espèces/virement : paiement au propriétaire à la remise du véhicule (début de location). */
-  const ownerReceivedCashAtHandover = booking?.start_date
+  const ownerReceivedCashAtHandover = deposit.refundByHost
+    ? true
+    : booking?.start_date
     ? ownerHasReceivedRenterCashVehicle({
         start_date: booking.start_date,
         start_datetime: booking.start_datetime,
@@ -258,7 +266,7 @@ const VehicleCancellationModal: React.FC<VehicleCancellationModalProps> = ({
   /** Montant net perçu par le propriétaire = base pour pénalité et remboursement. CB/Wave: host_net_amount. Espèces: si commission payée → host_net_amount, sinon total. */
   const ownerNetAmount = (() => {
     if (!booking) return 0;
-    if (renterPaidViaPlatform) {
+    if (paidOnline) {
       const stored = (booking as any)?.host_net_amount;
       if (stored != null) return stored;
       const tp = booking?.total_price ?? 0;
@@ -313,13 +321,13 @@ const VehicleCancellationModal: React.FC<VehicleCancellationModalProps> = ({
     !ownerReceivedCashAtHandover;
 
   const rawRefundToGuest = isOwner ? (ownerResult?.refundAmount ?? 0) : guestRefundAfterCommission;
-  const refundAmount = cashNoHandoverYet ? 0 : rawRefundToGuest;
+  const refundAmount = cashNoHandoverYet ? 0 : Math.max(0, rawRefundToGuest - deposit.unpaidCash);
 
   const penalty = isOwner
     ? (ownerResult?.penalty ?? 0)
     : cashNoHandoverYet
       ? 0
-      : Math.max(0, (booking?.total_price ?? 0) - guestRefundAfterCommission);
+      : Math.max(0, (booking?.total_price ?? 0) - deposit.unpaidCash - refundAmount);
   /** Le propriétaire doit payer le remboursement : seulement si paiement plateforme ET propriétaire a déjà perçu (48h passées). */
   const mustPayRefundViaStripe = isOwner && renterPaidViaPlatform && ownerHasReceivedMoney && refundAmount > 0;
 

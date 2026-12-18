@@ -2,6 +2,7 @@
  * Checkout draft hôtel (carte / Wave) — parallèle au flux logements.
  * Ne touche pas aux tables bookings / vehicle_bookings.
  */
+import { DEPOSIT_PLAN, onlineAmount } from '../lib/depositPlan';
 import { Linking } from 'react-native';
 import { createCheckoutSession, checkPaymentStatus } from './cardPaymentService';
 import { createWaveCheckoutSession, openWavePayment } from './wavePaymentService';
@@ -34,6 +35,8 @@ export type HotelDraftCheckoutInput = {
   currency: string;
   eurRate?: number;
   customerCountry?: string;
+  /** « Espèces » : 20 % en ligne maintenant, le reste en espèces à l'arrivée. */
+  withDeposit?: boolean;
 };
 
 export type HotelDraftCheckoutResult = {
@@ -58,7 +61,8 @@ function buildHotelDraftBody(
   const hostNetAmount = input.hostNetAmount ?? amounts.hostNetAmount;
 
   // Wave est toujours en XOF ; les totaux hôtel sont déjà en FCFA.
-  const amount = Math.round(totalPrice);
+  const paymentPlan = input.withDeposit ? DEPOSIT_PLAN : 'full';
+  const amount = onlineAmount(totalPrice, paymentPlan);
 
   const body: Record<string, unknown> = {
     checkout_token: checkoutToken,
@@ -80,7 +84,7 @@ function buildHotelDraftBody(
     hostNetAmount,
     messageToHost: input.messageToHost || undefined,
     paymentMethod: input.paymentMethod,
-    paymentPlan: 'full',
+    paymentPlan,
     paymentCurrency: input.currency,
     paymentRate: input.currency === 'EUR' ? input.eurRate : undefined,
     customer_country: input.customerCountry || '',

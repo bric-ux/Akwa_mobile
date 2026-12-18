@@ -1317,12 +1317,6 @@ const EditPropertyScreen: React.FC = () => {
             'Accepter automatiquement les réservations sans validation manuelle'
           )}
 
-          {!isCohostEditor && renderSwitchField(
-            'Autoriser le paiement partiel',
-            'allow_partial_payment',
-            formData.allow_partial_payment,
-            "Permettre au voyageur de payer 50% à la réservation et le reste à l'arrivée auprès de vous"
-          )}
         </View>
 
         {/* Politique d'annulation */}

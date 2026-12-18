@@ -52,7 +52,7 @@ export default function HotelBookingDetailScreen() {
         .select(
           `
           id, booking_code, check_in_date, check_out_date, guests_count,
-          total_price, host_net_amount, status, payment_method, payment_status, paid_at,
+          total_price, host_net_amount, status, payment_method, payment_status, cash_due_amount, paid_at,
           message_to_host, created_at, guest_id, establishment_id,
           hotel_establishments ( id, title, host_id, address ),
           hotel_booking_items (
@@ -114,6 +114,7 @@ export default function HotelBookingDetailScreen() {
             : null,
         paymentMethod: booking.payment_method,
         paymentStatus: (booking as any).payment_status || 'unpaid',
+        cashDue: (booking as any).cash_due_amount,
         status: booking.status,
         travelerName,
         createdAt: booking.created_at,
@@ -201,7 +202,7 @@ export default function HotelBookingDetailScreen() {
     ]);
   const cancelAsGuest = () => {
     const payStatus = String((raw as any)?.payment_status || 'unpaid').toLowerCase();
-    if (payStatus === 'paid') {
+    if (payStatus === 'paid' || Number((raw as any)?.cash_due_amount) > 0) {
       Alert.alert(t('booking.cancelImpossible'), t('booking.cancelPaidOnline'));
       return;
     }
@@ -285,7 +286,7 @@ export default function HotelBookingDetailScreen() {
           ) : null}
 
           {isHost &&
-          raw?.payment_method === 'cash' &&
+          (raw?.payment_method === 'cash' || Number((raw as any)?.cash_due_amount) > 0) &&
           (raw as any)?.payment_status !== 'paid' &&
           raw?.status !== 'cancelled' ? (
             <TouchableOpacity

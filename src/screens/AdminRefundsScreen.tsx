@@ -1,3 +1,4 @@
+import { cancelledRefund } from '../lib/depositPlan';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -136,6 +137,7 @@ const AdminRefundsScreen: React.FC = () => {
           status,
           cancelled_at,
           cancellation_penalty,
+          cash_due_amount,
           cancellation_reason,
           guest_id,
           properties(
@@ -164,6 +166,7 @@ const AdminRefundsScreen: React.FC = () => {
           status,
           cancelled_at,
           cancellation_penalty,
+          cash_due_amount,
           cancellation_reason,
           renter_id,
           vehicles(
@@ -223,7 +226,13 @@ const AdminRefundsScreen: React.FC = () => {
       if (propertyCancellations && !propertyCancellationsError) {
         for (const cancellation of propertyCancellations) {
           if (propertyBookingIdsInRefunds.has(cancellation.id)) continue; // Éviter doublon avec table refunds
-          const refundAmount = (cancellation.total_price || 0) - (cancellation.cancellation_penalty || 0);
+          const refundAmount = cancelledRefund({
+            total: cancellation.total_price || 0,
+            penalty: cancellation.cancellation_penalty,
+            cashDue: (cancellation as any).cash_due_amount,
+            cancelledAt: cancellation.cancelled_at,
+            startDate: cancellation.check_in_date,
+          });
           if (refundAmount > 0) {
             const [guestResult] = await Promise.all([
               cancellation.guest_id
@@ -266,7 +275,13 @@ const AdminRefundsScreen: React.FC = () => {
       // Traiter les annulations de véhicules comme remboursements potentiels
       if (vehicleCancellations) {
         for (const cancellation of vehicleCancellations) {
-          const refundAmount = (cancellation.total_price || 0) - (cancellation.cancellation_penalty || 0);
+          const refundAmount = cancelledRefund({
+            total: cancellation.total_price || 0,
+            penalty: cancellation.cancellation_penalty,
+            cashDue: (cancellation as any).cash_due_amount,
+            cancelledAt: cancellation.cancelled_at,
+            startDate: cancellation.start_date,
+          });
           
           if (refundAmount > 0) {
             const [renterResult] = await Promise.all([

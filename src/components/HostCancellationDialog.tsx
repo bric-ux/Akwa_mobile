@@ -1,3 +1,5 @@
+import { useCashDue } from '../hooks/useCashDue';
+import { depositState } from '../lib/depositPlan';
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
   View,
@@ -186,13 +188,19 @@ const HostCancellationDialog: React.FC<HostCancellationDialogProps> = ({
   const { penaltyRatio, penaltyDescription, refundAmount: computedRefundAmount, totalNights, isInProgress, breakdown: hostBreakdown } = penaltyResult;
 
   /** Le voyageur a payé via la plateforme (CB, Wave) → l'argent est passé par AkwaHome. Sinon (cash, virement) → l'hôte a reçu directement. */
-  const guestPaidViaPlatform = booking?.payment_method === 'card' || booking?.payment_method === 'wave';
+  const paidOnline = booking?.payment_method === 'card' || booking?.payment_method === 'wave';
+  const cashDue = useCashDue('property', booking?.id, visible);
+  /** Acompte de 20 % : une fois le voyageur arrivé, l'hôte a le reste en espèces et rembourse directement. */
+  const deposit = depositState(cashDue, booking?.check_in_date, booking?.status);
+  const guestPaidViaPlatform = paidOnline && !deposit.refundByHost;
   /** L'hôte reçoit l'argent 48h après le début du séjour (pour paiement CB/Wave). Si pas encore perçu, c'est AkwaHome qui rembourse. */
   const hostHasReceivedMoney = booking?.check_in_date
     ? new Date(booking.check_in_date).getTime() + 48 * 60 * 60 * 1000 <= Date.now()
     : false;
   /** Espèces/virement : l'hôte ne touche l'argent qu'à l'arrivée du voyageur (jour du check-in). */
-  const hostReceivedGuestCash = booking?.check_in_date
+  const hostReceivedGuestCash = deposit.refundByHost
+    ? true
+    : booking?.check_in_date
     ? hostHasReceivedGuestCashProperty({
         check_in_date: booking.check_in_date,
         payment_method: booking.payment_method,
@@ -203,7 +211,7 @@ const HostCancellationDialog: React.FC<HostCancellationDialogProps> = ({
   const refundToGuestAmount =
     !guestPaidViaPlatform && booking?.status !== 'pending' && !hostReceivedGuestCash
       ? 0
-      : computedRefundAmount;
+      : Math.max(0, computedRefundAmount - deposit.unpaidCash);
 
   /** L'hôte doit payer le remboursement via Stripe : seulement si paiement plateforme ET hôte a déjà perçu (48h passées). Pour cash/virement : hôte rembourse le voyageur directement. */
   const mustPayRefundViaStripe =
@@ -223,7 +231,7 @@ const HostCancellationDialog: React.FC<HostCancellationDialogProps> = ({
       taxesPerNight: booking.properties?.taxes,
       freeCleaningMinDays: booking.properties?.free_cleaning_min_days,
     }).hostNetAmount;
-    if (guestPaidViaPlatform) {
+    if (paidOnline) {
       if (booking.host_net_amount != null) return booking.host_net_amount;
       return recordedHostNet;
     }
@@ -426,6 +434,11 @@ const HostCancellationDialog: React.FC<HostCancellationDialogProps> = ({
   const handleCancel = async () => {
     if (!selectedReason) {
       Alert.alert('Erreur', 'Veuillez sélectionner une cause d\'annulation');
+      return;
+    }
+
+    if (paidOnline && cashDue === undefined) {
+      Alert.alert('Un instant', 'Le détail du paiement se charge. Réessayez dans quelques secondes.');
       return;
     }
 

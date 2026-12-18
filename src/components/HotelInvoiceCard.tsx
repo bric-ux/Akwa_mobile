@@ -1,3 +1,4 @@
+import CashDueNote from './CashDueNote';
 import React from 'react';
 import { View, Text, StyleSheet, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,6 +22,8 @@ export type HotelInvoiceData = {
   hostNetAmount?: number | null;
   paymentMethod: string | null;
   paymentStatus: string | null;
+  /** Acompte de 20 % : reste en espèces à l'arrivée. */
+  cashDue?: number | null;
   status: string;
   travelerName?: string;
   createdAt?: string;
@@ -81,7 +84,7 @@ export default function HotelInvoiceCard({ data, variant = 'traveler' }: Props) 
       ? Math.max(0, Math.round(hostGross - data.hostNetAmount))
       : 0;
   const payLabel = PAY_METHOD[data.paymentMethod || ''] || data.paymentMethod || '—';
-  const payStatusLabel = PAY_STATUS[data.paymentStatus || ''] || data.paymentStatus || '—';
+  const payStatusLabel = data.cashDue && data.paymentStatus !== 'paid' ? '20 % payés en ligne' : PAY_STATUS[data.paymentStatus || ''] || data.paymentStatus || '—';
 
   return (
     <View style={styles.card}>
@@ -165,9 +168,19 @@ export default function HotelInvoiceCard({ data, variant = 'traveler' }: Props) 
 
       <View style={[styles.line, styles.totalLine]}>
         <Text style={styles.totalLabel}>
-          {variant === 'host' ? 'Total payé par le voyageur' : 'Total'}
+          {variant === 'host' ? (data.cashDue ? 'Total de la réservation' : 'Total payé par le voyageur') : 'Total'}
         </Text>
         <Text style={styles.totalValue}>{formatFcfa(data.total)}</Text>
+      </View>
+
+      <View style={{ paddingHorizontal: 16 }}>
+        <CashDueNote
+          total={data.total}
+          cashDue={data.cashDue}
+          formatPrice={formatFcfa}
+          forHost={variant === 'host'}
+          settled={data.paymentStatus === 'paid'}
+        />
       </View>
 
       <View style={styles.payBox}>
