@@ -80,6 +80,11 @@ const VehicleManagementScreen: React.FC = () => {
   const [responseModalVisible, setResponseModalVisible] = useState(false);
   const [selectedReview, setSelectedReview] = useState<VehicleReviewItem | null>(null);
   const [responseText, setResponseText] = useState('');
+  const [responseRating, setResponseRating] = useState(0);
+  const [responseVehicleCareRating, setResponseVehicleCareRating] = useState(0);
+  const [responsePunctualityRating, setResponsePunctualityRating] = useState(0);
+  const [responseCommunicationRating, setResponseCommunicationRating] = useState(0);
+  const [responseRespectRulesRating, setResponseRespectRulesRating] = useState(0);
   const [submitting, setSubmitting] = useState(false);
 
   // Scroller vers l'image sélectionnée quand la galerie s'ouvre
