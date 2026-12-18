@@ -19,10 +19,11 @@ export const IdentityVerificationAlert: React.FC<IdentityVerificationAlertProps>
   onVerificationComplete, 
   showUploadForm = false 
 }) => {
-  const { verificationStatus, loading, checkIdentityStatus } = useIdentityVerification();
+  const { verificationStatus, statusReady, loading, checkIdentityStatus } = useIdentityVerification();
   const [showUpload, setShowUpload] = useState(showUploadForm);
 
-  if (loading) return null;
+  // Tant que le statut n'est pas connu, ne pas annoncer « vérification requise » à tort.
+  if (loading || !statusReady) return null;
 
   // Messages selon le statut
   const alertConfig = {

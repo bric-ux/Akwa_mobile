@@ -3,11 +3,31 @@ import { supabase } from '../services/supabase';
 import { useAuth } from '../services/AuthContext';
 import { isPhonePseudoEmail } from '../lib/displayContact';
 
+/**
+ * Dernier statut connu : affiché tout de suite à l'ouverture, puis revérifié en arrière-plan.
+ * Lié à l'identifiant du compte : jamais repris pour un autre compte.
+ */
+let lastKnown: { userId: string; verified: boolean } | null = null;
+
 export const useEmailVerification = () => {
-  const [isEmailVerified, setIsEmailVerified] = useState(false);
+  const { user } = useAuth();
+  const known = lastKnown && lastKnown.userId === user?.id ? lastKnown : null;
+  const [isEmailVerified, setEmailVerifiedState] = useState(known?.verified ?? false);
+  /** Compte dont le statut est réellement connu. */
+  const [knownFor, setKnownFor] = useState<string | null>(known?.userId ?? null);
+  /** Compte dont la première vérification est terminée, même en échec. */
+  const [checkedFor, setCheckedFor] = useState<string | null>(known?.userId ?? null);
+  const userId = user?.id;
+  const setIsEmailVerified = useCallback(
+    (verified: boolean) => {
+      if (userId) lastKnown = { userId, verified };
+      setKnownFor(userId ?? null);
+      setEmailVerifiedState(verified);
+    },
+    [userId],
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { user } = useAuth();
   const isCheckingRef = useRef(false);
 
   const checkEmailVerificationStatus = useCallback(async (force = false) => {
@@ -86,12 +106,13 @@ export const useEmailVerification = () => {
       setError('Impossible de vérifier le statut de l\'email');
     } finally {
       setLoading(false);
+      setCheckedFor(user.id);
       // Réinitialiser le flag après un court délai pour permettre un nouveau rafraîchissement
       setTimeout(() => {
         isCheckingRef.current = false;
       }, 300);
     }
-  }, [user]);
+  }, [user, setIsEmailVerified]);
 
   useEffect(() => {
     if (user) {
@@ -289,6 +310,9 @@ export const useEmailVerification = () => {
 
   return {
     isEmailVerified,
+    /** Faux si le statut n'a pas pu être lu : ne pas afficher « non vérifié » à tort. */
+    emailStatusKnown: !!user && knownFor === user.id,
+    emailStatusReady: !!user && checkedFor === user.id,
     loading,
     error,
     generateVerificationCode,

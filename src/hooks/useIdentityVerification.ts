@@ -14,28 +14,42 @@ export interface IdentityDocument {
   verified_at: string | null;
 }
 
+type IdentityStatus = 'pending' | 'verified' | 'rejected' | null;
+
+/**
+ * Dernier statut connu, partagé entre les écrans : affiché tout de suite à l'ouverture, puis
+ * revérifié en arrière-plan. Lié à l'identifiant du compte : jamais repris pour un autre compte.
+ */
+let lastKnown: { userId: string; status: IdentityStatus } | null = null;
+
 export const useIdentityVerification = () => {
-  const [hasUploadedIdentity, setHasUploadedIdentity] = useState(false);
-  const [isVerified, setIsVerified] = useState(false);
-  const [verificationStatus, setVerificationStatus] = useState<'pending' | 'verified' | 'rejected' | null>(null);
+  const { user } = useAuth();
+  const known = lastKnown && lastKnown.userId === user?.id ? lastKnown : null;
+  const [hasUploadedIdentity, setHasUploadedIdentity] = useState(!!known?.status);
+  const [isVerified, setIsVerified] = useState(known?.status === 'verified');
+  const [verificationStatus, setVerificationStatus] = useState<IdentityStatus>(known?.status ?? null);
+  /** Compte dont le statut est connu (ou dont la vérification a échoué) : avant, ne rien affirmer. */
+  const [readyFor, setReadyFor] = useState<string | null>(known?.userId ?? null);
   const [loading, setLoading] = useState(false);
   const [checked, setChecked] = useState(false);
-  const { user } = useAuth();
 
   useEffect(() => {
     console.log('🟡 [useIdentityVerification] useEffect déclenché - user:', user?.id, 'checked:', checked);
     
-    if (user && !checked) {
+    if (user && (!checked || readyFor !== user.id)) {
       console.log('🟡 [useIdentityVerification] Vérification identité pour user:', user.id);
-      checkIdentityStatus();
+      checkIdentityStatus(true);
     } else if (!user) {
       console.log('🟡 [useIdentityVerification] Pas d\'utilisateur - reset');
       setHasUploadedIdentity(false);
+      setVerificationStatus(null);
+      setIsVerified(false);
+      setReadyFor(null);
       setChecked(false);
     } else {
       console.log('🟡 [useIdentityVerification] Déjà vérifié - pas de nouvelle vérification');
     }
-  }, [user, checked]);
+  }, [user, checked, readyFor]);
 
   const checkIdentityStatus = async (force = false) => {
     if (!user) return;
@@ -62,6 +76,17 @@ export const useIdentityVerification = () => {
       
       console.log('🟡 [useIdentityVerification] Dernier document:', latestDoc);
       
+      lastKnown = {
+        userId: user.id,
+        status: !latestDoc
+          ? null
+          : latestDoc.verified === true
+            ? 'verified'
+            : latestDoc.verified === false
+              ? 'rejected'
+              : 'pending',
+      };
+
       if (latestDoc) {
         setHasUploadedIdentity(true);
         
@@ -88,6 +113,7 @@ export const useIdentityVerification = () => {
       console.error('🔴 [useIdentityVerification] Error checking identity status:', error);
       setChecked(true);
     } finally {
+      setReadyFor(user.id);
       setLoading(false);
     }
   };
@@ -299,6 +325,7 @@ export const useIdentityVerification = () => {
     hasUploadedIdentity, 
     isVerified,
     verificationStatus,
+    statusReady: !!user && readyFor === user.id,
     loading,
     checkIdentityStatus,
     uploadIdentityDocument
