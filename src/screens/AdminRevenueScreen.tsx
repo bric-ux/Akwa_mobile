@@ -17,6 +17,8 @@ import { useNavigation } from '@react-navigation/native';
 import { supabase } from '../services/supabase';
 import { getCommissionRates } from '../lib/commissions';
 import { formatPrice } from '../utils/priceCalculator';
+import { resolveBookingAmounts, type StoredCalculationDetails } from '../lib/bookingAmounts';
+import { fetchBookingCalculationDetailsMap } from '../lib/bookingCalculationDetails';
 
 interface BookingRevenue {
   id: string;
@@ -91,7 +93,11 @@ const AdminRevenueScreen: React.FC = () => {
     loadRevenues();
   }, [typeFilter, statusFilter, dateFilter]);
 
-  const calculateRevenue = (booking: any, type: 'property' | 'vehicle'): BookingRevenue => {
+  const calculateRevenue = (
+    booking: any,
+    type: 'property' | 'vehicle',
+    details?: StoredCalculationDetails,
+  ): BookingRevenue => {
     const commissionRates = getCommissionRates(type);
     
     // Calculer le prix de base
@@ -102,8 +108,6 @@ const AdminRevenueScreen: React.FC = () => {
       const checkIn = new Date(booking.check_in_date);
       const checkOut = new Date(booking.check_out_date);
       nights = Math.ceil((checkOut.getTime() - checkIn.getTime()) / (1000 * 60 * 60 * 24));
-      const pricePerNight = booking.properties?.price_per_night || 0;
-      basePrice = pricePerNight * nights;
     } else {
       nights = booking.rental_days || 0;
       const pricePerDay = booking.vehicles?.price_per_day || booking.daily_rate || 0;
@@ -111,12 +115,26 @@ const AdminRevenueScreen: React.FC = () => {
     }
     
     // Appliquer la réduction (discount_amount n'existe pas dans vehicle_bookings)
-    const discountAmount = 0; // Pas de réduction pour les véhicules pour l'instant
+    let discountAmount = 0; // Pas de réduction pour les véhicules pour l'instant
     const priceAfterDiscount = basePrice - discountAmount;
     
     // Calculer les commissions
-    const serviceFee = Math.round(priceAfterDiscount * (commissionRates.travelerFeePercent / 100));
-    const hostCommission = Math.round(priceAfterDiscount * (commissionRates.hostFeePercent / 100));
+    let serviceFee = Math.round(priceAfterDiscount * (commissionRates.travelerFeePercent / 100));
+    let hostCommission = Math.round(priceAfterDiscount * (commissionRates.hostFeePercent / 100));
+    if (type === 'property') {
+      // Montants figés à la réservation, pas le prix actuel de l'annonce.
+      const a = resolveBookingAmounts({
+        booking,
+        details,
+        nights: Math.max(1, nights),
+        cleaningFee: booking.properties?.cleaning_fee,
+        taxesPerNight: booking.properties?.taxes,
+        freeCleaningMinDays: booking.properties?.free_cleaning_min_days,
+      });
+      discountAmount = a.discountAmount;
+      serviceFee = a.serviceFee;
+      hostCommission = a.hostCommission;
+    }
     const totalRevenue = serviceFee + hostCommission;
     
     return {
@@ -154,12 +172,17 @@ const AdminRevenueScreen: React.FC = () => {
           check_out_date,
           total_price,
           discount_amount,
+          original_total,
+          host_net_amount,
           status,
           created_at,
           properties!inner(
             id,
             title,
             price_per_night,
+            cleaning_fee,
+            taxes,
+            free_cleaning_min_days,
             host_id
           )
         `)
@@ -262,6 +285,7 @@ const AdminRevenueScreen: React.FC = () => {
       
       // Traiter les réservations de propriétés
       if (propertyBookings && (typeFilter === 'all' || typeFilter === 'property')) {
+        const frozen = await fetchBookingCalculationDetailsMap(propertyBookings.map((b) => b.id));
         for (const booking of propertyBookings) {
           // Récupérer le profil du client
           const { data: guestProfile } = await supabase
@@ -283,7 +307,8 @@ const AdminRevenueScreen: React.FC = () => {
               guest_profile: guestProfile,
               host_profile: hostProfile,
             },
-            'property'
+            'property',
+            frozen.get(booking.id)
           );
           allBookings.push(revenue);
         }

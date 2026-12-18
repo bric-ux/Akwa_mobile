@@ -131,13 +131,15 @@ export const getPriceForDate = async (
  * @param startDate - Date de début (format YYYY-MM-DD ou Date)
  * @param endDate - Date de fin (format YYYY-MM-DD ou Date)
  * @param basePrice - Prix de base de la propriété
+ * @param throwOnError - Lever l'erreur au lieu de rendre le prix de base (obligatoire avant un paiement)
  * @returns Prix moyen pour la période
  */
 export const getAveragePriceForPeriod = async (
   propertyId: string,
   startDate: string | Date,
   endDate: string | Date,
-  basePrice: number
+  basePrice: number,
+  throwOnError = false
 ): Promise<number> => {
   try {
     const startDateStr = toYyyyMmDd(startDate);
@@ -153,6 +155,7 @@ export const getAveragePriceForPeriod = async (
       .order('start_date', { ascending: true });
 
     if (error) {
+      if (throwOnError) throw error;
       if (__DEV__) {
         console.warn(
           '[getAveragePriceForPeriod]',
@@ -179,6 +182,7 @@ export const getAveragePriceForPeriod = async (
 
     return nights > 0 ? Math.round(totalPrice / nights) : basePrice;
   } catch (error) {
+    if (throwOnError) throw error;
     if (__DEV__) console.warn('[getAveragePriceForPeriod]', error);
     return basePrice;
   }
