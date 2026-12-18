@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { getCommissionRates, getLegacyCommissionRates, getTravelerServiceFeeTtcMultiplier, type ServiceType } from '../lib/commissions';
 import { getCancellationPolicyText } from '../utils/cancellationPolicy';
 import { calculateTotalPrice, calculateHostCommission, calculateVehiclePriceWithHours, type DiscountConfig } from '../hooks/usePricing';
+import { resolveBookingAmounts } from '../lib/bookingAmounts';
 import { calculateHostNetAmount as calculateHostNetAmountCentralized } from '../lib/hostNetAmount';
 import { supabase } from '../services/supabase';
 import { useAuth } from '../services/AuthContext';
@@ -728,6 +729,32 @@ export const InvoiceDisplay: React.FC<InvoiceDisplayProps> = ({
         driver_fee: driverFee, // ✅ Inclure driver_fee dans les logs
       });
     }
+  } else if (serviceType === 'property' && booking.total_price) {
+    // Pas de détail figé : montants enregistrés sur la réservation, jamais le prix actuel de l'annonce.
+    const amounts = resolveBookingAmounts({
+      booking,
+      nights,
+      cleaningFee: cleaningFee ?? booking.properties?.cleaning_fee,
+      taxesPerNight,
+      freeCleaningMinDays: booking.properties?.free_cleaning_min_days,
+    });
+    basePrice = amounts.basePrice;
+    daysPrice = amounts.basePrice;
+    discountAmount = amounts.discountAmount;
+    actualDiscountAmount = amounts.discountAmount;
+    priceAfterDiscount = amounts.priceAfterDiscount;
+    effectivePricePerUnit = Math.round(amounts.basePrice / Math.max(1, nights));
+    effectiveServiceFee = amounts.serviceFee;
+    serviceFeeHT = amounts.serviceFee;
+    serviceFeeVAT = 0;
+    hostCommission = amounts.hostCommission;
+    hostCommissionHT = amounts.hostCommission;
+    hostCommissionVAT = 0;
+    hostNetAmount = amounts.hostNetAmount;
+    effectiveCleaningFee = amounts.cleaningFee;
+    effectiveTaxes = amounts.taxes;
+    totalPaidByTraveler = amounts.totalPaid;
+    akwaHomeTotalRevenue = effectiveServiceFee + hostCommission;
   } else {
     // ⚠️ FALLBACK: Recalculer uniquement pour les anciennes réservations sans données stockées
     if (__DEV__) console.log('⚠️ [InvoiceDisplay] Recalcul (fallback pour anciennes réservations)');

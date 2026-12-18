@@ -21,6 +21,8 @@ export interface BookingData {
   discountApplied?: boolean;
   discountAmount?: number;
   originalTotal?: number;
+  /** Total des nuits avant réduction et hors frais, tarifs par date inclus. */
+  nightsTotal?: number;
   voucherCode?: string;
   paymentMethod?: string;
   paymentPlan?: string;
@@ -275,8 +277,13 @@ export const useBookings = () => {
       // (nights est déjà calculé plus haut pour la vérification du minimum)
       const { calculateHostNetAmount } = await import('../lib/hostNetAmount');
       const bookingCurrency = (bookingData.paymentCurrency || 'XOF') as 'XOF' | 'EUR' | 'USD';
+      // Prix des nuits réellement affiché au voyageur (tarifs par date inclus), pas le seul prix de base.
+      const nightsTotal =
+        bookingData.nightsTotal && bookingData.nightsTotal > 0
+          ? bookingData.nightsTotal
+          : (propertyData.price_per_night || 0) * nights;
       const hostNetAmountParams = {
-        pricePerNight: propertyData.price_per_night || 0,
+        pricePerNight: nightsTotal / nights,
         nights: nights,
         discountAmount: bookingData.discountAmount || 0,
         cleaningFee: propertyData.cleaning_fee || 0,
@@ -427,7 +434,7 @@ export const useBookings = () => {
           // Snapshot des données utilisées pour le calcul
           calculation_snapshot: {
             serviceType: 'property',
-            pricePerNight: propertyData.price_per_night || 0,
+            pricePerNight: Math.round(nightsTotal / nights),
             nights: nights,
             discountAmount: bookingData.discountAmount || 0,
             cleaningFee: propertyData.cleaning_fee || 0,

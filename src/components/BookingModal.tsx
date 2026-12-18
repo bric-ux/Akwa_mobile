@@ -982,6 +982,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
       discountAmount: totalDiscountAmount,
       discountApplied,
       originalTotal,
+      nightsTotal: Math.round((effectivePrice ?? (property.price_per_night || 0)) * pricing.nights),
       messageToHost: message.trim() || undefined,
       voucherCode: voucherDiscount?.valid ? voucherCode.trim() : undefined,
       paymentMethod: selectedPaymentMethod,
