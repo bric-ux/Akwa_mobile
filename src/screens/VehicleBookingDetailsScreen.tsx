@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import DirectionsLink from '../components/DirectionsLink';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { RootStackParamList } from '../types';
 import { useVehicleBookings, VehicleBooking } from '../hooks/useVehicleBookings';
@@ -442,6 +443,15 @@ const VehicleBookingDetailsScreen: React.FC = () => {
           </View>
         )}
 
+
+        <DirectionsLink
+          kind="vehicle"
+          listingId={booking.vehicle?.id}
+          status={booking.status}
+          endDate={booking.end_date}
+          detailed
+          style={styles.section}
+        />
 
         {/* Contact du propriétaire */}
         {isConfirmed && (ownerInfo || booking.vehicle?.owner) && (

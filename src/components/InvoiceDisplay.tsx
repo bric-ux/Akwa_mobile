@@ -1040,6 +1040,18 @@ export const InvoiceDisplay: React.FC<InvoiceDisplayProps> = ({
     }
   };
 
+  // Prix par nuit de la réservation (« moyen » si les nuits n'ont pas toutes le même prix).
+  const perNight = nights > 0 ? Math.round(basePrice / nights) : 0;
+  const nightlyPrice =
+    serviceType === 'property' && perNight > 0 ? (
+      <View style={styles.financialRow}>
+        <Text style={styles.financialLabel}>
+          {t(Math.abs(perNight * nights - basePrice) >= 1 ? 'invoice.averagePricePerNight' : 'invoice.pricePerNight')}
+        </Text>
+        <Text style={styles.financialValue}>{formatPriceFCFA(perNight)}</Text>
+      </View>
+    ) : null;
+
   return (
     <View style={styles.container}>
       {/* En-tête avec logo */}
@@ -1632,6 +1644,8 @@ export const InvoiceDisplay: React.FC<InvoiceDisplayProps> = ({
 
           <Text style={styles.financialTitle}>Détails financiers complets</Text>
           
+          {nightlyPrice}
+
           {/* Prix initial */}
           <View style={styles.financialRow}>
             <Text style={styles.financialLabel}>Prix initial</Text>

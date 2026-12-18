@@ -12,6 +12,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import DirectionsLink from '../components/DirectionsLink';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useVehicleBookings } from '../hooks/useVehicleBookings';
@@ -331,6 +332,12 @@ const MyVehicleBookingsScreen: React.FC = () => {
               <Text style={styles.vehicleLocation}>
                 📍 {vehicle?.location?.name || 'Localisation inconnue'}
               </Text>
+              <DirectionsLink
+                kind="vehicle"
+                listingId={vehicle?.id}
+                status={booking.status}
+                endDate={booking.end_date}
+              />
               <View style={styles.dateContainer}>
                 <Text style={styles.dateText}>
                   {formatDateWithTime(booking.start_date, booking.start_datetime)} - {formatDateWithTime(booking.end_date, booking.end_datetime)}

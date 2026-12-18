@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import DirectionsLink from './DirectionsLink';
 import { useNavigation } from '@react-navigation/native';
 import { Booking } from '../hooks/useBookings';
 import { useMessaging } from '../hooks/useMessaging';
@@ -351,6 +352,12 @@ const BookingCard: React.FC<BookingCardProps> = ({
             <Text style={styles.propertyLocation}>
               📍 {booking.properties?.location?.name || booking.properties?.locations?.name || t('bookings.locationUnknown')}
             </Text>
+            <DirectionsLink
+              kind="property"
+              listingId={booking.property_id}
+              status={booking.status}
+              endDate={booking.check_out_date}
+            />
             <View style={styles.dateContainer}>
               <Text style={styles.dateText}>
                 {formatDate(booking.check_in_date)} - {formatDate(booking.check_out_date)}

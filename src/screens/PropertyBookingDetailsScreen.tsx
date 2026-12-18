@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import DirectionsLink from '../components/DirectionsLink';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { RootStackParamList } from '../types';
 import { useBookings, Booking } from '../hooks/useBookings';
@@ -298,6 +299,15 @@ const PropertyBookingDetailsScreen: React.FC = () => {
             </Text>
           </View>
         )}
+
+        <DirectionsLink
+          kind="property"
+          listingId={booking.property_id}
+          status={booking.status}
+          endDate={booking.check_out_date}
+          detailed
+          style={styles.section}
+        />
 
         {/* Contact de l'hôte */}
         {isConfirmed && hostInfo && (

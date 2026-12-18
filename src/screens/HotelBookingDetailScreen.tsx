@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import DirectionsLink from '../components/DirectionsLink';
 import { useFocusEffect, useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { supabase } from '../services/supabase';
 import { useAuth } from '../services/AuthContext';
@@ -258,6 +259,17 @@ export default function HotelBookingDetailScreen() {
       ) : (
         <ScrollView contentContainerStyle={styles.content}>
           <HotelInvoiceCard data={invoice} variant={isHost ? 'host' : 'traveler'} />
+
+          {!isHost ? (
+            <DirectionsLink
+              kind="hotel"
+              listingId={raw?.establishment_id}
+              status={raw?.status}
+              endDate={raw?.check_out_date}
+              detailed
+              style={{ marginTop: 12 }}
+            />
+          ) : null}
 
           {raw?.message_to_host ? (
             <View style={styles.msgBox}>
