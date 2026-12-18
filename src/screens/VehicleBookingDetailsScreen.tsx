@@ -354,6 +354,15 @@ const VehicleBookingDetailsScreen: React.FC = () => {
           {getStatusBadge(getEffectiveStatus())}
         </View>
 
+        <DirectionsLink
+          kind="vehicle"
+          listingId={booking.vehicle?.id}
+          status={booking.status}
+          endDate={booking.end_date}
+          detailed
+          style={styles.section}
+        />
+
         {isOwner && (
           <HostBookingFinancialAlerts
             bookingId={booking.id}
@@ -443,15 +452,6 @@ const VehicleBookingDetailsScreen: React.FC = () => {
           </View>
         )}
 
-
-        <DirectionsLink
-          kind="vehicle"
-          listingId={booking.vehicle?.id}
-          status={booking.status}
-          endDate={booking.end_date}
-          detailed
-          style={styles.section}
-        />
 
         {/* Contact du propriétaire */}
         {isConfirmed && (ownerInfo || booking.vehicle?.owner) && (

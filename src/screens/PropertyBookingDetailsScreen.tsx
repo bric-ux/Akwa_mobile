@@ -271,6 +271,15 @@ const PropertyBookingDetailsScreen: React.FC = () => {
           {getStatusBadge(getEffectiveStatus())}
         </View>
 
+        <DirectionsLink
+          kind="property"
+          listingId={booking.property_id}
+          status={booking.status}
+          endDate={booking.check_out_date}
+          detailed
+          style={styles.section}
+        />
+
         {booking.properties && (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Politique d'annulation</Text>
@@ -286,7 +295,7 @@ const PropertyBookingDetailsScreen: React.FC = () => {
 
         {/* Date de réservation */}
         {(booking as any).created_at && (
-          <View style={[styles.section, { marginBottom: 0 }]}>
+          <View style={styles.section}>
             <Text style={styles.sectionTitle}>Date de réservation</Text>
             <Text style={styles.infoValue}>
               {new Date((booking as any).created_at).toLocaleDateString('fr-FR', {
@@ -299,15 +308,6 @@ const PropertyBookingDetailsScreen: React.FC = () => {
             </Text>
           </View>
         )}
-
-        <DirectionsLink
-          kind="property"
-          listingId={booking.property_id}
-          status={booking.status}
-          endDate={booking.check_out_date}
-          detailed
-          style={styles.section}
-        />
 
         {/* Contact de l'hôte */}
         {isConfirmed && hostInfo && (
