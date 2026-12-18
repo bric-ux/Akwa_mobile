@@ -18,7 +18,7 @@ import { useAuth } from '../services/AuthContext';
 import { supabase } from '../services/supabase';
 import { getCommissionRates } from '../lib/commissions';
 import { calculateHostCommission } from '../hooks/usePricing';
-import { calculateHostNetAmount } from '../lib/hostNetAmount';
+import { resolveBookingAmounts } from '../lib/bookingAmounts';
 import { useCurrency } from '../hooks/useCurrency';
 import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
 
@@ -173,15 +173,12 @@ const HostStatsScreen: React.FC = () => {
         }
         
         // Utiliser la fonction centralisée pour les anciennes réservations
-        return calculateHostNetAmount({
-          pricePerNight: pricePerNight,
-          nights: nights,
-          discountAmount: discountAmount,
-          cleaningFee: effectiveCleaningFee,
-          taxesPerNight: taxesPerNight,
-          freeCleaningMinDays: (booking as any).properties?.free_cleaning_min_days || null,
-          status: (booking as any).status || 'confirmed',
-          serviceType: 'property',
+        return resolveBookingAmounts({
+          booking: booking as any,
+          nights,
+          cleaningFee: (booking as any).properties?.cleaning_fee,
+          taxesPerNight,
+          freeCleaningMinDays: (booking as any).properties?.free_cleaning_min_days,
         }).hostNetAmount;
       };
 
