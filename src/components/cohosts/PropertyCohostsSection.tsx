@@ -22,11 +22,15 @@ import {
   type CohostRole,
   type OwnerCohost,
 } from '../../hooks/useCohosts';
+import { transferErrorMessage, useOutgoingTransfer } from '../../hooks/usePropertyTransfers';
+import TransferPropertyPanel from './TransferPropertyPanel';
 
 const ROLES: CohostRole[] = ['calendar_messages', 'full'];
 
 const displayName = (c: OwnerCohost) =>
   [c.cohost_first_name, c.cohost_last_name].filter(Boolean).join(' ').trim() || c.invited_email;
+
+const shortName = (c: OwnerCohost) => c.cohost_first_name?.trim() || displayName(c);
 
 function RolePicker({ value, onChange }: { value: CohostRole | null; onChange: (r: CohostRole) => void }) {
   return (
@@ -48,9 +52,30 @@ function RolePicker({ value, onChange }: { value: CohostRole | null; onChange: (
 }
 
 /** Gestion d'un logement : co-hôtes (visible uniquement par l'hôte principal). */
-export default function PropertyCohostsSection({ propertyId, hostId }: { propertyId: string; hostId: string }) {
+export default function PropertyCohostsSection({
+  propertyId,
+  propertyTitle,
+  hostId,
+}: {
+  propertyId: string;
+  propertyTitle: string;
+  hostId: string;
+}) {
   const { cohosts, loading, invite, changeRole, revoke, resend, payoutRecipientId, setPayoutRecipient } =
     usePropertyCohosts(propertyId);
+  const transfer = useOutgoingTransfer(propertyId);
+  const [actionsFor, setActionsFor] = useState<OwnerCohost | null>(null);
+  const [transferTo, setTransferTo] = useState<OwnerCohost | null>(null);
+  const pendingCohost = cohosts.find((c) => c.id === transfer.pending?.cohost_id);
+  const cancelTransfer = async () => {
+    if (!transfer.pending) return;
+    try {
+      await transfer.cancel(transfer.pending.id);
+      Alert.alert('Transfert annulé', 'Vous restez l’hôte de ce logement.');
+    } catch (e) {
+      Alert.alert(transferErrorMessage(e));
+    }
+  };
   const [payoutBusy, setPayoutBusy] = useState(false);
   const acceptedCohosts = cohosts.filter((c) => c.status === 'accepted');
   const choosePayout = async (cohostId: string | null) => {
@@ -75,6 +100,8 @@ export default function PropertyCohostsSection({ propertyId, hostId }: { propert
 
   const resetInvite = () => {
     setInviteOpen(false);
+    setTransferTo(null);
+    setActionsFor(null);
     setEmail('');
     setRole(null);
   };
@@ -104,8 +131,9 @@ export default function PropertyCohostsSection({ propertyId, hostId }: { propert
     }
   };
 
-  const openActions = (c: OwnerCohost) => {
-    const buttons: any[] = [
+  // Liste dans le volet plutôt qu'une alerte : Android n'affiche que 3 boutons par alerte.
+  const actionsOf = (c: OwnerCohost) => {
+    const buttons: { text: string; destructive?: boolean; onPress: () => void }[] = [
       {
         text: 'Changer le niveau',
         onPress: () => {
@@ -127,9 +155,12 @@ export default function PropertyCohostsSection({ propertyId, hostId }: { propert
         },
       });
     }
+    if (c.status === 'accepted' && !transfer.pending) {
+      buttons.push({ text: 'Transférer le logement et quitter', onPress: () => setTransferTo(c) });
+    }
     buttons.push({
       text: c.status === 'pending' ? 'Annuler l’invitation' : 'Retirer ce co-hôte',
-      style: 'destructive',
+      destructive: true,
       onPress: () =>
         Alert.alert(
           c.status === 'pending' ? 'Annuler l’invitation ?' : 'Retirer ce co-hôte ?',
@@ -152,8 +183,7 @@ export default function PropertyCohostsSection({ propertyId, hostId }: { propert
           ],
         ),
     });
-    buttons.push({ text: 'Fermer', style: 'cancel' });
-    Alert.alert(displayName(c), undefined, buttons);
+    return buttons;
   };
 
   const saveRole = async () => {
@@ -187,7 +217,7 @@ export default function PropertyCohostsSection({ propertyId, hostId }: { propert
 
   return (
     <>
-      <TouchableOpacity style={styles.entryRow} onPress={() => setManageOpen(true)} activeOpacity={0.7}>
+      <TouchableOpacity style={styles.entryRow} onPress={() => { setManageOpen(true); transfer.refresh(); }} activeOpacity={0.7}>
         <Ionicons name="people-outline" size={22} color="#16a085" />
         <Text style={styles.entryLabel}>Co-hôtes</Text>
         <Text style={styles.entrySummary}>{summary}</Text>
@@ -199,7 +229,38 @@ export default function PropertyCohostsSection({ propertyId, hostId }: { propert
           <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={closeManage} />
           <View style={styles.sheet}>
             <View style={styles.grabber} />
-            {!inviteOpen ? (
+            {transferTo ? (
+              <TransferPropertyPanel
+                cohostName={shortName(transferTo)}
+                propertyTitle={propertyTitle}
+                loadStays={transfer.preview}
+                onSubmit={async (typed) => {
+                  await transfer.propose(transferTo.id, typed);
+                  setTransferTo(null);
+                }}
+                onBack={() => setTransferTo(null)}
+              />
+            ) : actionsFor ? (
+              <>
+                <TouchableOpacity onPress={() => setActionsFor(null)} style={styles.back} hitSlop={8}>
+                  <Ionicons name="arrow-back" size={18} color="#64748b" />
+                  <Text style={styles.backText}>Retour</Text>
+                </TouchableOpacity>
+                <Text style={[styles.sheetTitle, { marginBottom: 8 }]}>{displayName(actionsFor)}</Text>
+                {actionsOf(actionsFor).map((a) => (
+                  <TouchableOpacity
+                    key={a.text}
+                    style={styles.action}
+                    onPress={() => {
+                      setActionsFor(null);
+                      a.onPress();
+                    }}
+                  >
+                    <Text style={[styles.actionText, a.destructive && { color: '#dc2626' }]}>{a.text}</Text>
+                  </TouchableOpacity>
+                ))}
+              </>
+            ) : !inviteOpen ? (
               <>
                 <View style={styles.sheetHeader}>
                   <Text style={styles.sheetTitle}>Co-hôtes</Text>
@@ -208,6 +269,18 @@ export default function PropertyCohostsSection({ propertyId, hostId }: { propert
                   </TouchableOpacity>
                 </View>
                 <Text style={styles.sheetText}>Confiez la gestion de ce logement à une personne de confiance.</Text>
+
+                {transfer.pending && (
+                  <View style={styles.transferNote}>
+                    <Text style={styles.transferTitle}>
+                      Transfert en attente{pendingCohost ? ` de la réponse de ${shortName(pendingCohost)}` : ''}
+                    </Text>
+                    <Text style={styles.transferText}>Vous restez l’hôte tant que la proposition n’est pas acceptée.</Text>
+                    <TouchableOpacity onPress={cancelTransfer} hitSlop={8}>
+                      <Text style={styles.transferCancel}>Annuler la proposition</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
 
                 {!loading && cohosts.length === 0 && (
                   <View style={styles.empty}>
@@ -221,7 +294,7 @@ export default function PropertyCohostsSection({ propertyId, hostId }: { propert
                       <TouchableOpacity
                         key={c.id}
                         style={[styles.row, i === 0 && { borderTopWidth: 0 }]}
-                        onPress={() => openActions(c)}
+                        onPress={() => setActionsFor(c)}
                       >
                         {c.cohost_avatar_url ? (
                           <Image source={{ uri: c.cohost_avatar_url }} style={styles.avatar} />
@@ -348,6 +421,12 @@ const styles = StyleSheet.create({
   },
   entryLabel: { flex: 1, fontSize: 15, fontWeight: '500', color: '#333' },
   entrySummary: { fontSize: 13, color: '#64748b' },
+  transferNote: { backgroundColor: '#fffbeb', borderWidth: 1, borderColor: '#fde68a', borderRadius: 10, padding: 12, marginTop: 14 },
+  transferTitle: { fontSize: 14, fontWeight: '600', color: '#78350f' },
+  transferText: { fontSize: 12, color: '#78350f', marginTop: 2 },
+  transferCancel: { fontSize: 14, fontWeight: '600', color: '#78350f', textDecorationLine: 'underline', marginTop: 8 },
+  action: { paddingVertical: 15, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
+  actionText: { fontSize: 15, color: '#0f172a' },
   payoutBox: { borderTopWidth: 1, borderTopColor: '#f1f5f9', marginTop: 12, paddingTop: 14, gap: 6 },
   payoutTitle: { fontSize: 14, fontWeight: '600', color: '#0f172a' },
   payoutText: { fontSize: 12, color: '#64748b', marginBottom: 4 },

@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useMyProperties } from '../hooks/useMyProperties';
 import { useAuth } from '../services/AuthContext';
+import TransferInbox from '../components/cohosts/TransferInbox';
 import CohostInbox from '../components/cohosts/CohostInbox';
 import { Property } from '../hooks/useProperties';
 import { useHostApplications } from '../hooks/useHostApplications';
@@ -41,6 +42,8 @@ const MyPropertiesScreen: React.FC = () => {
   const [properties, setProperties] = useState<Property[]>([]);
   const [applications, setApplications] = useState<HostApplication[]>([]);
   const [refreshing, setRefreshing] = useState(false);
+  /** Change après une réponse à un transfert : recharge les logements co-gérés. */
+  const [cohostKey, setCohostKey] = useState(0);
 
   const loadProperties = async () => {
     try {
@@ -73,6 +76,18 @@ const MyPropertiesScreen: React.FC = () => {
         loadApplications();
       }
     }, [user])
+  );
+
+  const cohostHeader = (
+    <>
+      <TransferInbox
+        onChanged={() => {
+          setCohostKey((k) => k + 1);
+          loadProperties();
+        }}
+      />
+      <CohostInbox key={cohostKey} />
+    </>
   );
 
   const handleRefresh = async () => {
@@ -440,7 +455,7 @@ const MyPropertiesScreen: React.FC = () => {
           </View>
         ) : properties.length === 0 ? (
           <ScrollView contentContainerStyle={[styles.listContainer, TAB_BAR_SPACE_STYLE]}>
-            <CohostInbox />
+            {cohostHeader}
             {renderEmptyState()}
           </ScrollView>
         ) : (
@@ -448,7 +463,7 @@ const MyPropertiesScreen: React.FC = () => {
             data={sortedProperties}
             keyExtractor={(item) => item.id}
             renderItem={renderPropertyItem}
-            ListHeaderComponent={<CohostInbox />}
+            ListHeaderComponent={cohostHeader}
             contentContainerStyle={[styles.listContainer, TAB_BAR_SPACE_STYLE]}
             showsVerticalScrollIndicator={false}
             refreshControl={
