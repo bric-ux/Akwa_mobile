@@ -126,7 +126,7 @@ export const getPriceForDate = async (
 };
 
 /**
- * Calcule le prix moyen pour une période en tenant compte des prix dynamiques
+ * Calcule le prix moyen par nuit (jour du départ exclu) en tenant compte des prix dynamiques
  * @param propertyId - ID de la propriété
  * @param startDate - Date de début (format YYYY-MM-DD ou Date)
  * @param endDate - Date de fin (format YYYY-MM-DD ou Date)
@@ -140,34 +140,17 @@ export const getAveragePriceForPeriod = async (
   basePrice: number
 ): Promise<number> => {
   try {
-    // Convertir les dates en format YYYY-MM-DD si nécessaire
-    let startDateStr: string;
-    let endDateStr: string;
-
-    if (startDate instanceof Date) {
-      const year = startDate.getFullYear();
-      const month = String(startDate.getMonth() + 1).padStart(2, '0');
-      const day = String(startDate.getDate()).padStart(2, '0');
-      startDateStr = `${year}-${month}-${day}`;
-    } else {
-      startDateStr = startDate;
-    }
-
-    if (endDate instanceof Date) {
-      const year = endDate.getFullYear();
-      const month = String(endDate.getMonth() + 1).padStart(2, '0');
-      const day = String(endDate.getDate()).padStart(2, '0');
-      endDateStr = `${year}-${month}-${day}`;
-    } else {
-      endDateStr = endDate;
-    }
+    const startDateStr = toYyyyMmDd(startDate);
+    const endDateStr = toYyyyMmDd(endDate);
 
     // Récupérer tous les prix dynamiques qui chevauchent la période
     const { data: dynamicPrices, error } = await supabase
       .from('property_dynamic_pricing')
       .select('start_date, end_date, price_per_night')
       .eq('property_id', propertyId)
-      .or(`and(start_date.lte.${endDateStr},end_date.gte.${startDateStr})`);
+      .lt('start_date', endDateStr)
+      .gte('end_date', startDateStr)
+      .order('start_date', { ascending: true });
 
     if (error) {
       if (__DEV__) {
@@ -183,33 +166,18 @@ export const getAveragePriceForPeriod = async (
       return basePrice;
     }
 
-    // Calculer le prix moyen en tenant compte des périodes
-    const start = new Date(startDateStr);
-    const end = new Date(endDateStr);
+    // Une nuit = sa date d'arrivée : le jour du départ n'est pas facturé.
+    // Parcours en UTC pour ne pas décaler les dates selon le fuseau du téléphone.
     let totalPrice = 0;
-    let totalDays = 0;
-
-    // Pour chaque jour de la période
-    const currentDate = new Date(start);
-    while (currentDate <= end) {
-      const year = currentDate.getFullYear();
-      const month = String(currentDate.getMonth() + 1).padStart(2, '0');
-      const day = String(currentDate.getDate()).padStart(2, '0');
-      const dateStr = `${year}-${month}-${day}`;
-      
-      // Trouver le prix pour ce jour
-      const priceForDay = dynamicPrices.find(price => {
-        return dateStr >= price.start_date && dateStr <= price.end_date;
-      });
-
-      totalPrice += priceForDay ? priceForDay.price_per_night : basePrice;
-      totalDays++;
-
-      // Passer au jour suivant
-      currentDate.setDate(currentDate.getDate() + 1);
+    let nights = 0;
+    for (let d = Date.parse(startDateStr); d < Date.parse(endDateStr); d += 86_400_000) {
+      const night = new Date(d).toISOString().slice(0, 10);
+      const special = dynamicPrices.find((p) => night >= p.start_date && night <= p.end_date);
+      totalPrice += special?.price_per_night || basePrice;
+      nights++;
     }
 
-    return totalDays > 0 ? Math.round(totalPrice / totalDays) : basePrice;
+    return nights > 0 ? Math.round(totalPrice / nights) : basePrice;
   } catch (error) {
     if (__DEV__) console.warn('[getAveragePriceForPeriod]', error);
     return basePrice;
