@@ -45,8 +45,8 @@ const ProfileScreen: React.FC = () => {
   const { monthlyRental, hotel: hotelEnabled, loading: flagsLoading } = useFeatureFlags();
   const { profile, loading, error, refreshProfile } = useUserProfile();
   const { isStaff } = useOnboardingStaff();
-  const { verificationStatus, isVerified } = useIdentityVerification();
-  const { isEmailVerified, generateVerificationCode, checkEmailVerificationStatus } = useEmailVerification();
+  const { verificationStatus, isVerified, statusReady: identityReady } = useIdentityVerification();
+  const { isEmailVerified, emailStatusKnown, emailStatusReady, generateVerificationCode, checkEmailVerificationStatus } = useEmailVerification();
   const { getApplications } = useHostApplications();
   const { getMyVehicles } = useVehicles();
   const [showEmailVerification, setShowEmailVerification] = useState(false);
@@ -612,7 +612,8 @@ const ProfileScreen: React.FC = () => {
     );
   }
 
-  if (loading && !profile) {
+  // Première ouverture : attendre les statuts pour tout afficher d'un coup. Ensuite, ils sont déjà connus.
+  if ((loading && !profile) || !emailStatusReady || !identityReady) {
     return <ProfileLoadingSkeleton />;
   }
 
@@ -674,7 +675,7 @@ const ProfileScreen: React.FC = () => {
                 ) : !phoneAccount && phoneDisplay ? (
                   <Text style={styles.userEmail}>{phoneDisplay}</Text>
                 ) : null}
-                {showEmailStatus && contactEmail && (
+                {showEmailStatus && contactEmail && emailStatusKnown && (
                   <View style={styles.emailStatusContainer}>
                     <Ionicons
                       name={isEmailVerified ? 'checkmark-circle' : 'alert-circle'}

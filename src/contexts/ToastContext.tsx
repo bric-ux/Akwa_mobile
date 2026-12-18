@@ -7,7 +7,8 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { Animated, Image, StyleSheet, Text, View } from 'react-native';
+import { Animated, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../services/AuthContext';
 
@@ -65,6 +66,16 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const scale = useRef(new Animated.Value(0.92)).current;
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const hideToast = useCallback(
+    (duration = 240) => {
+      if (hideTimer.current) clearTimeout(hideTimer.current);
+      Animated.timing(opacity, { toValue: 0, duration, useNativeDriver: true }).start(({ finished }) => {
+        if (finished) setToast(null);
+      });
+    },
+    [opacity],
+  );
+
   const showToast = useCallback(
     (message: string, type: ToastType = 'info') => {
       if (hideTimer.current) clearTimeout(hideTimer.current);
@@ -82,15 +93,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             })
           : Animated.timing(scale, { toValue: 1, duration: 180, useNativeDriver: true }),
       ]).start();
-      hideTimer.current = setTimeout(() => {
-        Animated.timing(opacity, { toValue: 0, duration: 240, useNativeDriver: true }).start(
-          ({ finished }) => {
-            if (finished) setToast(null);
-          },
-        );
-      }, type === 'teddy' ? 3400 : 2800);
+      hideTimer.current = setTimeout(() => hideToast(), type === 'teddy' ? 3400 : 2800);
     },
-    [opacity, scale],
+    [opacity, scale, hideToast],
   );
 
   const value = useMemo(() => ({ showToast }), [showToast]);
@@ -110,7 +115,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       <TeddyAuthMoments />
       {toast ? (
         <Animated.View
-          pointerEvents="none"
+          pointerEvents="box-none"
           style={[
             styles.wrap,
             isTeddy && styles.wrapTeddy,
@@ -122,14 +127,18 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             },
           ]}
         >
-          {isTeddy ? (
-            <View style={styles.teddyRow}>
-              <Image source={teddyAsset} style={styles.teddyFace} />
-              <Text style={styles.teddyText}>{toast.message}</Text>
-            </View>
-          ) : (
-            <Text style={styles.text}>{toast.message}</Text>
-          )}
+          <View style={styles.row} pointerEvents="box-none">
+            {isTeddy ? <Image source={teddyAsset} style={styles.teddyFace} /> : null}
+            <Text style={isTeddy ? styles.teddyText : styles.text}>{toast.message}</Text>
+            <TouchableOpacity
+              onPress={() => hideToast(120)}
+              hitSlop={12}
+              accessibilityRole="button"
+              accessibilityLabel="Fermer"
+            >
+              <Ionicons name="close" size={20} color={isTeddy ? '#64748b' : '#fff'} />
+            </TouchableOpacity>
+          </View>
         </Animated.View>
       ) : null}
     </ToastContext.Provider>
@@ -168,13 +177,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   text: {
+    flex: 1,
     color: '#fff',
     fontSize: 15,
     lineHeight: 21,
     fontWeight: '500',
-    textAlign: 'center',
   },
-  teddyRow: {
+  row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
