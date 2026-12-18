@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { supabase } from '../services/supabase';
 import { useAuth } from '../services/AuthContext';
 import { Property } from '../types';
@@ -256,10 +256,13 @@ export const useFavorites = () => {
     }
   };
 
-  // Fonction synchrone pour vérifier les favoris (utilise le cache global)
-  const isFavoriteSync = (propertyId: string): boolean => {
-    return globalFavoritesCache.has(propertyId);
-  };
+  // Fonction synchrone pour vérifier les favoris (utilise le cache global).
+  // Son identité ne change que quand les favoris changent : les cartes s'en servent pour rafraîchir le cœur.
+  const isFavoriteSync = useCallback(
+    (propertyId: string): boolean => globalFavoritesCache.has(propertyId),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cacheVersion]
+  );
 
   return {
     loading,
