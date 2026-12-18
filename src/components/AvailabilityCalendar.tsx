@@ -172,8 +172,22 @@ const AvailabilityCalendar: React.FC<AvailabilityCalendarProps> = ({
     return normalizedDate <= normalizedCheckIn;
   };
 
+  // Une case grisée = nuit prise. On peut quand même la choisir comme jour de DÉPART
+  // si aucune nuit du séjour [arrivée, départ) n'est prise.
+  const canDepartOn = (date: Date) => {
+    const checkIn = selectedCheckIn || tempCheckIn;
+    const choosingDeparture = mode === 'checkOut' || (mode !== 'checkIn' && !!tempCheckIn && !tempCheckOut);
+    if (!choosingDeparture || !checkIn) return false;
+    const d = normalizeDate(date);
+    const ci = normalizeDate(checkIn);
+    if (d <= ci) return false;
+    return !(isDateRangeUnavailable && isDateRangeUnavailable(ci, d));
+  };
+
+  const isBlockedForTap = (date: Date) => isDateUnavailable(date) && !canDepartOn(date);
+
   const handleDatePress = (date: Date) => {
-    if (isDateUnavailable(date) || isPastDate(date) || isDateBeforeCheckIn(date)) return;
+    if (isBlockedForTap(date) || isPastDate(date) || isDateBeforeCheckIn(date)) return;
 
     // Normaliser la date sélectionnée
     const normalizedDate = normalizeDate(date);
@@ -192,6 +206,7 @@ const AvailabilityCalendar: React.FC<AvailabilityCalendarProps> = ({
       if (checkInToCompare) {
         const normalizedCheckIn = normalizeDate(checkInToCompare);
         if (normalizedDate > normalizedCheckIn) {
+          if (isDateRangeUnavailable && isDateRangeUnavailable(normalizedCheckIn, normalizedDate)) return;
           setTempCheckOut(normalizedDate);
           // Confirmer automatiquement
           onDateSelect(null, normalizedDate);
@@ -276,7 +291,7 @@ const AvailabilityCalendar: React.FC<AvailabilityCalendarProps> = ({
   };
 
   const getDayStyle = (date: Date) => {
-    if (isDateUnavailable(date) || isDateBeforeCheckIn(date)) {
+    if (isBlockedForTap(date) || isDateBeforeCheckIn(date)) {
       return [styles.day, styles.unavailableDay];
     }
     if (isDateSelected(date)) {
@@ -344,7 +359,7 @@ const AvailabilityCalendar: React.FC<AvailabilityCalendarProps> = ({
                 return <View key={index} style={styles.emptyDay} />;
               }
 
-              const isUnavailable = isDateUnavailable(day);
+              const isUnavailable = isBlockedForTap(day);
               const isPast = isPastDate(day);
               const isBeforeCheckIn = isDateBeforeCheckIn(day);
               const reason = isUnavailable

@@ -34,7 +34,7 @@ import { useGuestReviews } from '../hooks/useGuestReviews';
 import { useBookingModifications, BookingModificationRequest } from '../hooks/useBookingModifications';
 import HostModificationRequestCard from '../components/HostModificationRequestCard';
 import { getCommissionRates } from '../lib/commissions';
-import { calculateHostNetAmount as calculateHostNetAmountCentralized } from '../lib/hostNetAmount';
+import { resolveBookingAmounts } from '../lib/bookingAmounts';
 import { useCurrency } from '../hooks/useCurrency';
 import MediaThumb from '../components/MediaThumb';
 import { getPropertyCoverUrl, isVideoUrl } from '../utils/media';
@@ -478,61 +478,13 @@ const HostBookingsScreen: React.FC = () => {
     const checkOut = new Date(booking.check_out_date);
     const nights = Math.ceil((checkOut.getTime() - checkIn.getTime()) / (1000 * 60 * 60 * 24));
     
-    // Vérifier que discount_amount est bien récupéré
-    const discountAmount = booking.discount_amount !== undefined && booking.discount_amount !== null 
-      ? booking.discount_amount 
-      : 0;
-    
-    // Vérifier que toutes les données nécessaires sont présentes
-    if (discountAmount === 0 && booking.discount_applied) {
-      console.warn('⚠️ [HostBookingsScreen] ATTENTION: discount_applied=true mais discount_amount=0 pour réservation', booking.id);
-    }
-    
-    // Recalculer uniquement en fallback
-    const calculated = calculateHostNetAmountCentralized({
-      pricePerNight: booking.properties?.price_per_night || 0,
-      nights: nights,
-      discountAmount: discountAmount,
-      cleaningFee: booking.properties?.cleaning_fee || 0,
-      taxesPerNight: booking.properties?.taxes || 0,
-      freeCleaningMinDays: booking.properties?.free_cleaning_min_days || null,
-      status: booking.status || 'confirmed',
-      serviceType: 'property',
-    });
-    
-    // Log pour debug avec vérification des données
-    console.log('📊 [HostBookingsScreen] Calcul host_net_amount pour réservation', booking.id, {
-      host_net_amount_stocké: booking.host_net_amount,
-      host_net_amount_calculé: calculated.hostNetAmount,
-      différence: booking.host_net_amount ? (calculated.hostNetAmount - booking.host_net_amount) : 0,
-      données_récupérées: {
-        discount_amount: booking.discount_amount,
-        discount_applied: booking.discount_applied,
-        discount_amount_type: typeof booking.discount_amount,
-        discount_amount_is_null: booking.discount_amount === null,
-        discount_amount_is_undefined: booking.discount_amount === undefined,
-      },
-      paramètres_calcul: {
-        pricePerNight: booking.properties?.price_per_night || 0,
-        nights: nights,
-        discountAmount: discountAmount,
-        cleaningFee: booking.properties?.cleaning_fee || 0,
-        taxesPerNight: booking.properties?.taxes || 0,
-        freeCleaningMinDays: booking.properties?.free_cleaning_min_days || null,
-      },
-      détails_calcul: {
-        basePrice: calculated.basePrice,
-        priceAfterDiscount: calculated.priceAfterDiscount,
-        effectiveCleaningFee: calculated.effectiveCleaningFee,
-        effectiveTaxes: calculated.effectiveTaxes,
-        hostCommissionHT: calculated.hostCommissionHT,
-        hostCommissionVAT: calculated.hostCommissionVAT,
-        hostCommission: calculated.hostCommission,
-      }
-    });
-    
-    // Utiliser la valeur calculée uniquement en fallback (anciennes réservations sans données stockées)
-    return calculated.hostNetAmount;
+    return resolveBookingAmounts({
+      booking: booking as any,
+      nights,
+      cleaningFee: booking.properties?.cleaning_fee,
+      taxesPerNight: booking.properties?.taxes,
+      freeCleaningMinDays: booking.properties?.free_cleaning_min_days,
+    }).hostNetAmount;
   };
 
   const formatAmountForBooking = (amountXof: number, booking: HostBooking): string => {

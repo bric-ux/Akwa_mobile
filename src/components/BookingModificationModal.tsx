@@ -20,17 +20,18 @@ import { Booking } from '../hooks/useBookings';
 import { useBookingModifications, BookingModificationRequest } from '../hooks/useBookingModifications';
 import { useAuth } from '../services/AuthContext';
 import AvailabilityCalendar from './AvailabilityCalendar';
-import { getAveragePriceForPeriod } from '../utils/priceCalculator';
 import ModificationSurplusPaymentModal from './ModificationSurplusPaymentModal';
 import { calculateTotalPrice, calculateFees } from '../hooks/usePricing';
 import { supabase } from '../services/supabase';
+import { stayOverlapsBlockedNights } from '../utils/blockedNights';
 import { useCurrency } from '../contexts/CurrencyContext';
 import { useBookingCancellation } from '../hooks/useBookingCancellation';
 import {
   getCancellationPolicyText,
   hostReceivedFundsForModificationRefundProperty,
 } from '../utils/cancellationPolicy';
-import { inferOriginalSubtotal } from '../utils/amountUtils';
+import { priceModifiedStay } from '../lib/bookingAmounts';
+import { loadFrozenBooking, type FrozenBooking } from '../lib/bookingModificationAmounts';
 import { useLanguage } from '../contexts/LanguageContext';
 
 interface BookingModificationModalProps {
@@ -50,9 +51,6 @@ const BookingModificationModal: React.FC<BookingModificationModalProps> = ({
   const { t, language } = useLanguage();
   const dateLocale = language === 'en' ? 'en-US' : 'fr-FR';
   const { formatPrice, currency } = useCurrency();
-  /** Taux frais voyageur 12 % — aligné sur getCommissionRates / inferOriginalSubtotal */
-  const propertyUsesPlatformCardServiceRate =
-    booking.payment_method === 'card' || booking.payment_method === 'wave';
   const { createModificationRequest, getBookingPendingRequest, cancelModificationRequest, loading } = useBookingModifications();
   const { calculateCancellationInfo } = useBookingCancellation();
   
@@ -78,13 +76,13 @@ const BookingModificationModal: React.FC<BookingModificationModalProps> = ({
   const [hasPendingRequest, setHasPendingRequest] = useState(false);
   const [pendingRequest, setPendingRequest] = useState<BookingModificationRequest | null>(null);
   const [checkingPending, setCheckingPending] = useState(true);
-  const [effectivePrice, setEffectivePrice] = useState<number | null>(null);
-  const [loadingPrice, setLoadingPrice] = useState(false);
+  const [frozen, setFrozen] = useState<{
+    stay: FrozenBooking;
+    specialPrices: { start_date: string; end_date: string; price_per_night: number }[];
+  } | null>(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [pendingModificationData, setPendingModificationData] = useState<any>(null);
   /** Surplus affiché quand on ajoute des nuits (calculé sur les nuits ajoutées uniquement) */
-  const [extensionSurplus, setExtensionSurplus] = useState<number | null>(null);
-  const [extensionSurplusLoading, setExtensionSurplusLoading] = useState(false);
   const [finalTotalPrice, setFinalTotalPrice] = useState<number | null>(null);
   const [surplusBreakdown, setSurplusBreakdown] = useState<{
     basePriceDiff?: number;
@@ -136,36 +134,30 @@ const BookingModificationModal: React.FC<BookingModificationModalProps> = ({
     console.log('📅 État showCalendar:', showCalendar);
   }, [showCalendar]);
 
-  // Calculer les dates effectives pour le calcul du prix
-  const effectiveCheckInForPrice = checkIn || new Date(booking.check_in_date);
-  const effectiveCheckOutForPrice = checkOut || new Date(booking.check_out_date);
-
+  // Prix réellement réservé : les nuits déjà réservées ne suivent pas le prix actuel de l'annonce.
   useEffect(() => {
-    const loadEffectivePrice = async () => {
-      if (property?.id) {
-        setLoadingPrice(true);
-        try {
-          // Utiliser les dates effectives (modifiées ou originales) pour calculer le prix
-          const avgPrice = await getAveragePriceForPeriod(
-            property.id,
-            effectiveCheckInForPrice,
-            effectiveCheckOutForPrice,
-            pricePerNight
-          );
-          setEffectivePrice(avgPrice);
-        } catch (error) {
-          console.error('Error loading effective price:', error);
-          setEffectivePrice(pricePerNight);
-        } finally {
-          setLoadingPrice(false);
-        }
-      } else {
-        setEffectivePrice(null);
-      }
-    };
+    setFrozen(null);
+    if (!visible || !booking?.id) return;
+    let cancelled = false;
+    (async () => {
+      const stay = await loadFrozenBooking(booking.id);
+      const { data, error } = await supabase
+        .from('property_dynamic_pricing')
+        .select('start_date, end_date, price_per_night')
+        .eq('property_id', stay.propertyId);
+      if (error) throw error;
+      if (!cancelled) setFrozen({ stay, specialPrices: data ?? [] });
+    })().catch((error) => console.error('Chargement du prix réservé impossible:', error));
+    return () => { cancelled = true; };
+  }, [visible, booking?.id]);
 
-    loadEffectivePrice();
-  }, [effectiveCheckInForPrice, effectiveCheckOutForPrice, property?.id, pricePerNight]);
+  const priceFor = (from: Date, to: Date) =>
+    frozen
+      ? priceModifiedStay(frozen.stay, formatDateForAPI(from), formatDateForAPI(to), (night) => {
+          const special = frozen.specialPrices.find((x) => x.start_date <= night && night <= x.end_date);
+          return special?.price_per_night || frozen.stay.pricePerNight;
+        })
+      : null;
 
   const checkPendingRequest = async () => {
     setCheckingPending(true);
@@ -208,92 +200,10 @@ const BookingModificationModal: React.FC<BookingModificationModalProps> = ({
   );
   const isExtension = nights > originalNights && checkOut != null && formatDateForAPI(checkOut) > booking.check_out_date;
 
-  // Calcul du surplus quand on ajoute des nuits uniquement (pas de re-tarification des nuits déjà payées)
-  useEffect(() => {
-    if (!property?.id || !isExtension || nights <= originalNights) {
-      setExtensionSurplus(null);
-      return;
-    }
-    let cancelled = false;
-    setExtensionSurplusLoading(true);
-    setExtensionSurplus(null);
-    (async () => {
-      try {
-        const addedNights = nights - originalNights;
-        const originalSubtotal = inferOriginalSubtotal(
-          Number(booking.total_price),
-          originalNights,
-          property,
-          propertyUsesPlatformCardServiceRate
-        );
-        const addedEnd = new Date(booking.check_out_date);
-        addedEnd.setDate(addedEnd.getDate() + addedNights - 1);
-        const addedAvg = await getAveragePriceForPeriod(
-          property.id,
-          new Date(booking.check_out_date),
-          addedEnd,
-          pricePerNight
-        );
-        const discountConfig = {
-          enabled: property.discount_enabled || false,
-          minNights: property.discount_min_nights || null,
-          percentage: property.discount_percentage || null
-        };
-        const longStayConfig = property.long_stay_discount_enabled ? {
-          enabled: property.long_stay_discount_enabled || false,
-          minNights: property.long_stay_discount_min_nights || null,
-          percentage: property.long_stay_discount_percentage || null
-        } : undefined;
-        const addedPricing = calculateTotalPrice(addedAvg, addedNights, discountConfig, longStayConfig);
-        const addedSubtotalAfterDiscount = addedPricing.totalPrice;
-        const newSubtotal = originalSubtotal + addedSubtotalAfterDiscount;
-        const newFees = calculateFees(newSubtotal, nights, 'property', {
-          cleaning_fee: cleaningFee,
-          service_fee: serviceFee,
-          taxes: property.taxes || 0,
-          free_cleaning_min_days: property.free_cleaning_min_days || null
-        }, currency, propertyUsesPlatformCardServiceRate);
-        const surplus = newSubtotal + newFees.totalFees - Number(booking.total_price);
-        if (!cancelled && surplus >= 0) setExtensionSurplus(Math.round(surplus));
-      } catch (e) {
-        if (!cancelled) setExtensionSurplus(null);
-      } finally {
-        if (!cancelled) setExtensionSurplusLoading(false);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [isExtension, nights, originalNights, booking.check_out_date, booking.total_price, property, pricePerNight, cleaningFee, serviceFee, currency, propertyUsesPlatformCardServiceRate]);
-
   // Total actuel payé (référence pour surplus / remboursement)
   const originalTotal = Math.max(0, Number(booking.total_price) || 0);
 
-  // Toujours recalculer avec les règles actuelles (seuils promo, long séjour, ménage gratuit).
-  // Si le voyageur passe sous le nombre de jours requis, le nouveau total peut être supérieur au prorata
-  // → surplus à payer (différence vs l’ancien total).
-  const basePricePerNight = effectivePrice || pricePerNight;
-  const discountConfig = property ? {
-    enabled: property.discount_enabled || false,
-    minNights: property.discount_min_nights || null,
-    percentage: property.discount_percentage || null
-  } : { enabled: false, minNights: null, percentage: null };
-
-  const longStayDiscountConfig = property?.long_stay_discount_enabled ? {
-    enabled: property.long_stay_discount_enabled || false,
-    minNights: property.long_stay_discount_min_nights || null,
-    percentage: property.long_stay_discount_percentage || null
-  } : undefined;
-
-  const pricing = calculateTotalPrice(basePricePerNight, nights, discountConfig, longStayDiscountConfig);
-  const priceAfterDiscount = pricing.totalPrice;
-
-  const fees = calculateFees(priceAfterDiscount, nights, 'property', {
-    cleaning_fee: cleaningFee,
-    service_fee: serviceFee,
-    taxes: property?.taxes || 0,
-    free_cleaning_min_days: property?.free_cleaning_min_days || null
-  }, currency, propertyUsesPlatformCardServiceRate);
-
-  const newTotalPrice = priceAfterDiscount + fees.totalFees;
+  const newTotalPrice = priceFor(effectiveCheckIn, effectiveCheckOut)?.totalPaid ?? originalTotal;
 
   // Vérifier s'il y a des changements (dates ou nombre de voyageurs)
   const checkInChanged = checkIn && formatDateForAPI(checkIn) !== booking.check_in_date;
@@ -302,10 +212,7 @@ const BookingModificationModal: React.FC<BookingModificationModalProps> = ({
   
   const hasChanges = checkInChanged || checkOutChanged || guestsChanged;
 
-  const rawPriceDiff = (isExtension && extensionSurplus !== null)
-    ? extensionSurplus
-    : (newTotalPrice - originalTotal);
-  const priceDifference = rawPriceDiff;
+  const priceDifference = newTotalPrice - originalTotal;
 
   const isReduction = !isExtension && nights < originalNights;
   const amountSaved = originalTotal - newTotalPrice;
@@ -318,13 +225,7 @@ const BookingModificationModal: React.FC<BookingModificationModalProps> = ({
     }
     let cancelled = false;
     const policy = property.cancellation_policy || 'flexible';
-    const originalSubtotal = inferOriginalSubtotal(
-      originalTotal,
-      originalNights,
-      property,
-      propertyUsesPlatformCardServiceRate
-    );
-    const basePricePerNightForRefund = originalNights > 0 ? originalSubtotal / originalNights : (effectivePrice ?? pricePerNight);
+    const basePricePerNightForRefund = frozen ? frozen.stay.amounts.priceAfterDiscount / Math.max(1, originalNights) : pricePerNight;
     calculateCancellationInfo(
       booking.id,
       booking.check_in_date,
@@ -353,7 +254,7 @@ const BookingModificationModal: React.FC<BookingModificationModalProps> = ({
       setReductionRefundAmount(refund);
     });
     return () => { cancelled = true; };
-  }, [visible, property?.id, isReduction, amountSaved, originalTotal, originalNights, effectivePrice, pricePerNight, booking.id, booking.check_in_date, booking.check_out_date, booking.status, booking.payment_method, calculateCancellationInfo, propertyUsesPlatformCardServiceRate]);
+  }, [visible, property?.id, isReduction, amountSaved, originalTotal, originalNights, frozen, pricePerNight, booking.id, booking.check_in_date, booking.check_out_date, booking.status, booking.payment_method, calculateCancellationInfo]);
 
   const handleDateSelect = (selectedCheckIn: Date | null, selectedCheckOut: Date | null) => {
     if (selectedCheckIn) {
@@ -520,10 +421,12 @@ const BookingModificationModal: React.FC<BookingModificationModalProps> = ({
         const hasConflict = blockedDates.some((blocked: any) => {
           const blockedStart = new Date(blocked.start_date);
           const blockedEnd = new Date(blocked.end_date);
-          const conflict = (
-            (finalCheckIn >= blockedStart && finalCheckIn < blockedEnd) ||
-            (finalCheckOut > blockedStart && finalCheckOut <= blockedEnd) ||
-            (finalCheckIn <= blockedStart && finalCheckOut >= blockedEnd)
+          // Nuits bloquées, end_date = dernière nuit (fin inclusive).
+          const conflict = stayOverlapsBlockedNights(
+            checkIn ?? booking.check_in_date,
+            checkOut ?? booking.check_out_date,
+            blocked.start_date,
+            blocked.end_date
           );
           if (conflict) {
             console.log('⚠️ [BookingModificationModal] Conflit avec date bloquée:', {
@@ -560,121 +463,22 @@ const BookingModificationModal: React.FC<BookingModificationModalProps> = ({
       Alert.alert(t('common.error'), t('bookingMod.invalidTotal'));
       return;
     }
-    const isExtensionSubmit = finalNights > originalNightsSubmit;
-
-    let finalTotalPrice: number;
-    let finalPriceDifference: number;
-    let finalPriceAfterDiscount: number;
-    let finalFees: { cleaningFee: number; serviceFee: number; totalFees: number; serviceFeeHT: number; serviceFeeVAT: number; taxes: number };
-    let finalEffectivePrice: number;
-    let finalPricing: { discountAmount?: number };
-
-    if (isExtensionSubmit) {
-      // Surplus = uniquement les nuits ajoutées + delta des frais (pas de re-tarification des nuits déjà payées)
-      const originalSubtotal = inferOriginalSubtotal(
-        originalTotalPrice,
-        originalNightsSubmit,
-        property,
-        propertyUsesPlatformCardServiceRate
-      );
-      const addedNights = finalNights - originalNightsSubmit;
-      const addedEnd = new Date(booking.check_out_date);
-      addedEnd.setDate(addedEnd.getDate() + addedNights - 1);
-      const addedAvg = await getAveragePriceForPeriod(
-        property.id,
-        new Date(booking.check_out_date),
-        addedEnd,
-        pricePerNight
-      );
-      const finalDiscountConfig = {
-        enabled: property.discount_enabled || false,
-        minNights: property.discount_min_nights || null,
-        percentage: property.discount_percentage || null
-      };
-      const finalLongStayDiscountConfig = property.long_stay_discount_enabled ? {
-        enabled: property.long_stay_discount_enabled || false,
-        minNights: property.long_stay_discount_min_nights || null,
-        percentage: property.long_stay_discount_percentage || null
-      } : undefined;
-      const addedPricing = calculateTotalPrice(addedAvg, addedNights, finalDiscountConfig, finalLongStayDiscountConfig);
-      const addedSubtotalAfterDiscount = addedPricing.totalPrice;
-      const newSubtotal = originalSubtotal + addedSubtotalAfterDiscount;
-      finalFees = calculateFees(newSubtotal, finalNights, 'property', {
-        cleaning_fee: cleaningFee,
-        service_fee: serviceFee,
-        taxes: property.taxes || 0,
-        free_cleaning_min_days: property.free_cleaning_min_days || null
-      }, currency, propertyUsesPlatformCardServiceRate);
-      finalTotalPrice = newSubtotal + finalFees.totalFees;
-      finalPriceDifference = Math.round(finalTotalPrice - originalTotalPrice);
-      finalPriceAfterDiscount = newSubtotal;
-      finalEffectivePrice = addedAvg;
-      finalPricing = addedPricing;
-    } else {
-      // Recalcul complet (réduction de nuits ou autres changements)
-      let effPrice = effectivePrice;
-      if (!effPrice || loadingPrice) {
-        try {
-          effPrice = await getAveragePriceForPeriod(property.id, finalCheckIn, finalCheckOut, pricePerNight);
-        } catch (error) {
-          console.error('Error calculating final price:', error);
-          effPrice = pricePerNight;
-        }
-      }
-      finalEffectivePrice = effPrice;
-      const finalDiscountConfig = {
-        enabled: property.discount_enabled || false,
-        minNights: property.discount_min_nights || null,
-        percentage: property.discount_percentage || null
-      };
-      const finalLongStayDiscountConfig = property.long_stay_discount_enabled ? {
-        enabled: property.long_stay_discount_enabled || false,
-        minNights: property.long_stay_discount_min_nights || null,
-        percentage: property.long_stay_discount_percentage || null
-      } : undefined;
-      finalPricing = calculateTotalPrice(finalEffectivePrice, finalNights, finalDiscountConfig, finalLongStayDiscountConfig);
-      finalPriceAfterDiscount = finalPricing.totalPrice;
-      finalFees = calculateFees(finalPriceAfterDiscount, finalNights, 'property', {
-        cleaning_fee: cleaningFee,
-        service_fee: serviceFee,
-        taxes: property.taxes || 0,
-        free_cleaning_min_days: property.free_cleaning_min_days || null
-      }, currency, propertyUsesPlatformCardServiceRate);
-      finalTotalPrice = finalPriceAfterDiscount + finalFees.totalFees;
-      const rawPriceDifference = finalTotalPrice - originalTotalPrice;
-      finalPriceDifference = rawPriceDifference;
+    const priced = priceFor(finalCheckIn, finalCheckOut);
+    if (!frozen || !priced) {
+      Alert.alert(t('common.error'), t('bookingMod.invalidTotal'));
+      return;
     }
-
-    const originalNights = originalNightsSubmit;
-    const originalBasePrice = pricePerNight * originalNights;
-    const originalDiscountConfig = {
-      enabled: property.discount_enabled || false,
-      minNights: property.discount_min_nights || null,
-      percentage: property.discount_percentage || null
-    };
-    const originalLongStayDiscountConfig = property.long_stay_discount_enabled ? {
-      enabled: property.long_stay_discount_enabled || false,
-      minNights: property.long_stay_discount_min_nights || null,
-      percentage: property.long_stay_discount_percentage || null
-    } : undefined;
-    const originalPricing = calculateTotalPrice(pricePerNight, originalNights, originalDiscountConfig, originalLongStayDiscountConfig);
-    const originalPriceAfterDiscount = originalPricing.totalPrice;
-    const originalFees = calculateFees(originalPriceAfterDiscount, originalNights, 'property', {
-      cleaning_fee: cleaningFee,
-      service_fee: serviceFee,
-      taxes: property.taxes || 0,
-      free_cleaning_min_days: property.free_cleaning_min_days || null
-    }, currency, propertyUsesPlatformCardServiceRate);
-
-    // Calculer les différences pour le surplus (breakdown non utilisé en mode extension)
-    const calculatedSurplusBreakdown = finalPriceDifference > 0 && !isExtensionSubmit ? {
-      basePriceDiff: (finalEffectivePrice * finalNights) - originalBasePrice,
-      discountDiff: (finalPricing.discountAmount || 0) - (originalPricing.discountAmount || 0),
-      cleaningFeeDiff: finalFees.cleaningFee - originalFees.cleaningFee,
-      serviceFeeDiff: finalFees.serviceFee - originalFees.serviceFee,
-      serviceFeeHTDiff: finalFees.serviceFeeHT - originalFees.serviceFeeHT,
-      serviceFeeVATDiff: finalFees.serviceFeeVAT - originalFees.serviceFeeVAT,
-      taxesDiff: finalFees.taxes - originalFees.taxes,
+    const finalTotalPrice = priced.totalPaid;
+    const finalPriceDifference = finalTotalPrice - originalTotalPrice;
+    const before = frozen.stay.amounts;
+    const calculatedSurplusBreakdown = finalPriceDifference > 0 ? {
+      basePriceDiff: priced.basePrice - before.basePrice,
+      discountDiff: priced.discountAmount - before.discountAmount,
+      cleaningFeeDiff: priced.cleaningFee - before.cleaningFee,
+      serviceFeeDiff: priced.serviceFee - before.serviceFee,
+      serviceFeeHTDiff: priced.serviceFee - before.serviceFee,
+      serviceFeeVATDiff: 0,
+      taxesDiff: priced.taxes - before.taxes,
     } : null;
 
     // Stocker les valeurs dans le state pour qu'elles soient accessibles dans le JSX
@@ -703,7 +507,6 @@ const BookingModificationModal: React.FC<BookingModificationModalProps> = ({
       finalTotalPrice,
       originalTotalPrice,
       finalPriceDifference,
-      isExtension: isExtensionSubmit,
       modificationData: {
         bookingId: modificationData.bookingId,
         requestedCheckIn: modificationData.requestedCheckIn,

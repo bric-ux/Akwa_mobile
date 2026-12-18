@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { supabase } from '../services/supabase';
+import { stayOverlapsBlockedNights } from '../utils/blockedNights';
 import { useAuth } from '../services/AuthContext';
 import { useEmailService } from './useEmailService';
 import { useIdentityVerification } from './useIdentityVerification';
@@ -20,6 +21,8 @@ export interface BookingData {
   discountApplied?: boolean;
   discountAmount?: number;
   originalTotal?: number;
+  /** Total des nuits avant réduction et hors frais, tarifs par date inclus. */
+  nightsTotal?: number;
   voucherCode?: string;
   paymentMethod?: string;
   paymentPlan?: string;
@@ -237,18 +240,11 @@ export const useBookings = () => {
       }
 
       // Vérifier les conflits avec les dates bloquées
-      const hasBlockedConflict = blockedDates?.some(({ start_date, end_date }) => {
-        const blockedStart = new Date(start_date);
-        const blockedEnd = new Date(end_date);
-        const bookingStart = new Date(bookingData.checkInDate);
-        const bookingEnd = new Date(bookingData.checkOutDate);
-        
-        return (
-          (bookingStart >= blockedStart && bookingStart < blockedEnd) ||
-          (bookingEnd > blockedStart && bookingEnd <= blockedEnd) ||
-          (bookingStart <= blockedStart && bookingEnd >= blockedEnd)
-        );
-      });
+      // Dates bloquées = nuits bloquées, end_date = dernière nuit (fin inclusive).
+      // Ex. bloqué du 21 au 22 (stocké 21→21) : une arrivée le 22 est possible.
+      const hasBlockedConflict = blockedDates?.some(({ start_date, end_date }) =>
+        stayOverlapsBlockedNights(bookingData.checkInDate, bookingData.checkOutDate, start_date, end_date)
+      );
 
       if (hasBlockedConflict) {
         setError('Ces dates sont bloquées par le propriétaire');
@@ -281,8 +277,13 @@ export const useBookings = () => {
       // (nights est déjà calculé plus haut pour la vérification du minimum)
       const { calculateHostNetAmount } = await import('../lib/hostNetAmount');
       const bookingCurrency = (bookingData.paymentCurrency || 'XOF') as 'XOF' | 'EUR' | 'USD';
+      // Prix des nuits réellement affiché au voyageur (tarifs par date inclus), pas le seul prix de base.
+      const nightsTotal =
+        bookingData.nightsTotal && bookingData.nightsTotal > 0
+          ? bookingData.nightsTotal
+          : (propertyData.price_per_night || 0) * nights;
       const hostNetAmountParams = {
-        pricePerNight: propertyData.price_per_night || 0,
+        pricePerNight: nightsTotal / nights,
         nights: nights,
         discountAmount: bookingData.discountAmount || 0,
         cleaningFee: propertyData.cleaning_fee || 0,
@@ -433,7 +434,7 @@ export const useBookings = () => {
           // Snapshot des données utilisées pour le calcul
           calculation_snapshot: {
             serviceType: 'property',
-            pricePerNight: propertyData.price_per_night || 0,
+            pricePerNight: Math.round(nightsTotal / nights),
             nights: nights,
             discountAmount: bookingData.discountAmount || 0,
             cleaningFee: propertyData.cleaning_fee || 0,
