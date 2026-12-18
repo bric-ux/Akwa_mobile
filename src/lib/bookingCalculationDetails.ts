@@ -35,3 +35,22 @@ export async function saveBookingCalculationDetails(row: ReturnType<typeof toCal
     console.error('Enregistrement du détail de calcul impossible:', e);
   }
 }
+
+/** Détails figés de plusieurs réservations de logement, par identifiant de réservation. */
+export async function fetchBookingCalculationDetailsMap(bookingIds: string[]): Promise<Map<string, StoredCalculationDetails>> {
+  const out = new Map<string, StoredCalculationDetails>();
+  for (let i = 0; i < bookingIds.length; i += 100) {
+    const { data, error } = await supabase
+      .from('booking_calculation_details')
+      .select('booking_id, base_price, price_after_discount, discount_amount, service_fee, host_commission, effective_cleaning_fee, effective_taxes, total_price, host_net_amount')
+      .in('booking_id', bookingIds.slice(i, i + 100))
+      .eq('booking_type', 'property')
+      .order('created_at', { ascending: true });
+    if (error) {
+      console.warn('Détails de calcul illisibles:', error.message);
+      continue;
+    }
+    for (const row of data ?? []) out.set(row.booking_id, row as StoredCalculationDetails);
+  }
+  return out;
+}

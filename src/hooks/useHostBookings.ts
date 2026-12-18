@@ -4,7 +4,7 @@ import { useAuth } from '../services/AuthContext';
 import { useEmailService } from './useEmailService';
 import { sendPushToUser } from '../services/pushNotificationService';
 import { PUSH_TYPE_PROPERTY_BOOKING } from '../services/pushNavigation';
-import { calculateHostNetAmount } from '../lib/hostNetAmount';
+import { nightsBetween, resolveBookingAmounts } from '../lib/bookingAmounts';
 import { notifyAdminsBookingChange } from '../services/notifyAdminsBookingPush';
 
 export interface HostBooking {
@@ -58,6 +58,16 @@ export interface HostBooking {
     phone?: string;
   };
 }
+
+/** Net hôte d'après les montants enregistrés, jamais d'après le prix actuel de l'annonce. */
+const recordedHostNet = (booking: any): number =>
+  resolveBookingAmounts({
+    booking,
+    nights: nightsBetween(booking.check_in_date, booking.check_out_date),
+    cleaningFee: booking.properties?.cleaning_fee,
+    taxesPerNight: booking.properties?.taxes,
+    freeCleaningMinDays: booking.properties?.free_cleaning_min_days,
+  }).hostNetAmount;
 
 export const useHostBookings = () => {
   const [loading, setLoading] = useState(false);
@@ -714,19 +724,7 @@ export const useHostBookings = () => {
           if (booking.host_net_amount != null && booking.host_net_amount > 0) {
             hostNetAmount = booking.host_net_amount;
           } else {
-            const checkIn = new Date(booking.check_in_date);
-            const checkOut = new Date(booking.check_out_date);
-            const nights = Math.ceil((checkOut.getTime() - checkIn.getTime()) / (1000 * 60 * 60 * 24)) || 1;
-            hostNetAmount = calculateHostNetAmount({
-              pricePerNight: booking.properties?.price_per_night || 0,
-              nights,
-              discountAmount: booking.discount_amount ?? 0,
-              cleaningFee: booking.properties?.cleaning_fee || 0,
-              taxesPerNight: booking.properties?.taxes || 0,
-              freeCleaningMinDays: booking.properties?.free_cleaning_min_days ?? null,
-              status: booking.status || 'confirmed',
-              serviceType: 'property',
-            }).hostNetAmount;
+            hostNetAmount = recordedHostNet(booking);
           }
         } else {
           hostNetAmount = booking.total_price ?? 0;
@@ -734,19 +732,7 @@ export const useHostBookings = () => {
       } else if (booking.host_net_amount != null) {
         hostNetAmount = booking.host_net_amount;
       } else {
-        const checkIn = new Date(booking.check_in_date);
-        const checkOut = new Date(booking.check_out_date);
-        const nights = Math.ceil((checkOut.getTime() - checkIn.getTime()) / (1000 * 60 * 60 * 24)) || 1;
-        hostNetAmount = calculateHostNetAmount({
-          pricePerNight: booking.properties?.price_per_night || 0,
-          nights,
-          discountAmount: booking.discount_amount ?? 0,
-          cleaningFee: booking.properties?.cleaning_fee || 0,
-          taxesPerNight: booking.properties?.taxes || 0,
-          freeCleaningMinDays: booking.properties?.free_cleaning_min_days ?? null,
-          status: booking.status || 'confirmed',
-          serviceType: 'property',
-        }).hostNetAmount;
+        hostNetAmount = recordedHostNet(booking);
       }
 
       // Calculer la pénalité basée sur le montant NET (pas le brut). Séjour en cours : 40% des nuitées non consommées (portion nette).

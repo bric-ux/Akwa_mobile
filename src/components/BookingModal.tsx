@@ -28,7 +28,7 @@ import { createWaveCheckoutSession, openWavePayment } from '../services/wavePaym
 import { getCommissionRates } from '../lib/commissions';
 import CardPaymentSuccessView from './CardPaymentSuccessView';
 import AvailabilityCalendar from './AvailabilityCalendar';
-import { getAveragePriceForPeriod } from '../utils/priceCalculator';
+import { getAveragePriceForPeriod, getPriceForDate } from '../utils/priceCalculator';
 import { useLanguage } from '../contexts/LanguageContext';
 import { promoErrorMessage, quotePromo, reservePromo } from '../services/promoCodes';
 import { useSearchDatesContext } from '../contexts/SearchDatesContext';
@@ -114,7 +114,9 @@ const BookingModal: React.FC<BookingModalProps> = ({
   const navigation = useNavigation<any>();
   const { flags: featureFlags } = useFeatureFlags();
   const [effectivePrice, setEffectivePrice] = useState<number | null>(null);
-  const [loadingPrice, setLoadingPrice] = useState(false);
+  const [priceFailed, setPriceFailed] = useState(false);
+  const [priceAttempt, setPriceAttempt] = useState(0);
+  const [todayPrice, setTodayPrice] = useState<number | null>(null);
   const [voucherCode, setVoucherCode] = useState('');
   const [voucherDiscount, setVoucherDiscount] = useState<{
     valid: boolean;
@@ -170,7 +172,8 @@ const BookingModal: React.FC<BookingModalProps> = ({
   const calculateNights = () => {
     if (!checkIn || !checkOut) return 0;
     const diffTime = checkOut.getTime() - checkIn.getTime();
-    return Math.max(1, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
+    // Arrondi : un changement d'heure ne doit pas ajouter une nuit.
+    return Math.max(1, Math.round(diffTime / (1000 * 60 * 60 * 24)));
   };
 
   // Initialiser les valeurs depuis les props OU le context quand le modal s'ouvre
@@ -322,32 +325,37 @@ const BookingModal: React.FC<BookingModalProps> = ({
     }
   }, [adults, children, infants, saveSearchDates, onDatesChange]);
 
-  // Charger le prix effectif quand les dates changent
+  // Prix réel des nuits choisies. Tant qu'il n'est pas connu, la réservation reste bloquée :
+  // ne jamais vendre au prix de base une nuit à prix spécial.
   useEffect(() => {
-    const loadEffectivePrice = async () => {
-      if (checkIn && checkOut && property.id) {
-        setLoadingPrice(true);
-        try {
-          const avgPrice = await getAveragePriceForPeriod(
-            property.id,
-            checkIn,
-            checkOut,
-            property.price_per_night || 0
-          );
-          setEffectivePrice(avgPrice);
-        } catch (error) {
-          console.error('Error loading effective price:', error);
-          setEffectivePrice(property.price_per_night || 0);
-        } finally {
-          setLoadingPrice(false);
-        }
-      } else {
-        setEffectivePrice(null);
-      }
+    setEffectivePrice(null);
+    setPriceFailed(false);
+    if (!checkIn || !checkOut || !property.id) return;
+    let cancelled = false;
+    getAveragePriceForPeriod(property.id, checkIn, checkOut, property.price_per_night || 0, true)
+      .then((price) => {
+        if (!cancelled) setEffectivePrice(price);
+      })
+      .catch((error) => {
+        console.error('Error loading effective price:', error);
+        if (!cancelled) setPriceFailed(true);
+      });
+    return () => {
+      cancelled = true;
     };
+  }, [checkIn, checkOut, property.id, property.price_per_night, priceAttempt]);
 
-    loadEffectivePrice();
-  }, [checkIn, checkOut, property.id, property.price_per_night]);
+  // En-tête : prix du jour tant que les dates ne sont pas choisies.
+  useEffect(() => {
+    let cancelled = false;
+    setTodayPrice(null);
+    void getPriceForDate(property.id, new Date(), property.price_per_night || 0).then((price) => {
+      if (!cancelled) setTodayPrice(price);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [property.id, property.price_per_night]);
 
   // Sauvegarder les dates et voyageurs quand ils changent
   // Utiliser un ref pour éviter les sauvegardes multiples
@@ -613,6 +621,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
       return;
     }
 
+    if (effectivePrice === null) return;
     const pricing = calculateTotal();
 
     /**
@@ -1043,7 +1052,9 @@ const BookingModal: React.FC<BookingModalProps> = ({
 
   const formatPrice = (price: number, showOriginal?: boolean) =>
     formatPriceCurrency(price, showOriginal ?? false);
-  const formatPayment = (price: number) => formatPriceForPayment(price);
+  /** « … » tant que le prix des dates choisies n'est pas connu : jamais de total au prix de base. */
+  const formatPayment = (price: number) =>
+    checkIn && checkOut && effectivePrice === null ? '…' : formatPriceForPayment(price);
 
   const [lastPaymentStatus, setLastPaymentStatus] = useState<{ payment_status: string; booking_status: string } | null>(null);
 
@@ -1339,6 +1350,12 @@ const BookingModal: React.FC<BookingModalProps> = ({
   };
 
   const { nights, pricing, fees, finalTotal, amountBeforeCodes } = calculateTotal();
+  const priceReady = effectivePrice !== null;
+  const waitingForPrice = !!checkIn && !!checkOut && !priceReady && !priceFailed;
+  const bookDisabled =
+    waitingForPrice ||
+    (!priceFailed && (loading || openingStripe || isPendingStripe || identityLoading || !hasUploadedIdentity || (!isVerified && verificationStatus !== 'pending')));
+  const headerPrice = checkIn && checkOut ? effectivePrice : todayPrice;
 
   // La remise d'un code de campagne dépend du montant : on la redemande au serveur quand les
   // dates ou les voyageurs changent (et on retente un code refusé faute de dates).
@@ -1511,7 +1528,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
                 : (property as any).locations?.name || t('bookings.locationUnknown')}
             </Text>
             <Text style={styles.propertyPrice}>
-              {formatPrice(property.price_per_night || 0)}/{t('common.perNight')}
+              {headerPrice !== null ? formatPrice(headerPrice) : '…'}/{t('common.perNight')}
             </Text>
           </View>
 
@@ -1950,14 +1967,14 @@ const BookingModal: React.FC<BookingModalProps> = ({
           )}
 
           {/* Résumé des prix */}
-          {checkIn && checkOut && nights > 0 && (
+          {checkIn && checkOut && nights > 0 && priceReady && (
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>{t('booking.priceSummary')}</Text>
                 <View style={styles.priceBreakdown}>
                 <View style={styles.priceRow}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.priceLabel}>
-                      {formatPayment(effectivePrice !== null ? effectivePrice : (property.price_per_night || 0))}{' '}
+                      {formatPayment(effectivePrice ?? 0)}{' '}
                       {t(nights > 1 ? 'booking.nightsTimes_other' : 'booking.nightsTimes', { count: String(nights) })}
                     </Text>
                   </View>
@@ -2068,13 +2085,17 @@ const BookingModal: React.FC<BookingModalProps> = ({
           <TouchableOpacity
             style={[
               styles.bookButton, 
-              (loading || openingStripe || isPendingStripe || identityLoading || !hasUploadedIdentity || (!isVerified && verificationStatus !== 'pending')) && styles.bookButtonDisabled
+              bookDisabled && styles.bookButtonDisabled
             ]}
-            onPress={handleSubmit}
-            disabled={loading || openingStripe || isPendingStripe || identityLoading || !hasUploadedIdentity || (!isVerified && verificationStatus !== 'pending')}
+            onPress={priceFailed ? () => setPriceAttempt((n) => n + 1) : handleSubmit}
+            disabled={bookDisabled}
           >
-            {loading || openingStripe || checkingStripeStatus || identityLoading ? (
+            {loading || openingStripe || checkingStripeStatus || identityLoading || waitingForPrice ? (
               <ActivityIndicator color="#fff" size="small" />
+            ) : priceFailed ? (
+              <Text style={styles.bookButtonText}>
+                {language === 'en' ? 'Price unavailable, try again' : 'Prix indisponible, réessayer'}
+              </Text>
             ) : (
               <Text style={styles.bookButtonText}>
                 {!hasUploadedIdentity

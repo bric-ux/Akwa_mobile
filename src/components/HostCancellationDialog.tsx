@@ -22,7 +22,7 @@ import { useCurrency } from '../hooks/useCurrency';
 import { getAmountInXOF } from '../utils/amountUtils';
 import { createCheckoutSession, checkPaymentStatus } from '../services/cardPaymentService';
 import { createWaveCheckoutSession, openWavePayment } from '../services/wavePaymentService';
-import { calculateHostNetAmount } from '../lib/hostNetAmount';
+import { nightsBetween, resolveBookingAmounts } from '../lib/bookingAmounts';
 import { hostHasReceivedGuestCashProperty } from '../utils/cancellationPolicy';
 import { useLanguage } from '../contexts/LanguageContext';
 
@@ -215,38 +215,22 @@ const HostCancellationDialog: React.FC<HostCancellationDialogProps> = ({
   /** Montant net perçu par l'hôte = base pour pénalité et remboursement. CB/Wave: host_net_amount. Espèces: si commission payée → host_net_amount, sinon total. */
   const hostNetAmount = (() => {
     if (!booking) return 0;
+    // Montants enregistrés à la réservation, jamais le prix actuel de l'annonce.
+    const recordedHostNet = resolveBookingAmounts({
+      booking: booking as any,
+      nights: nightsBetween(booking.check_in_date, booking.check_out_date),
+      cleaningFee: booking.properties?.cleaning_fee,
+      taxesPerNight: booking.properties?.taxes,
+      freeCleaningMinDays: booking.properties?.free_cleaning_min_days,
+    }).hostNetAmount;
     if (guestPaidViaPlatform) {
       if (booking.host_net_amount != null) return booking.host_net_amount;
-      const checkIn = new Date(booking.check_in_date);
-      const checkOut = new Date(booking.check_out_date);
-      const nights = Math.ceil((checkOut.getTime() - checkIn.getTime()) / (1000 * 60 * 60 * 24)) || 1;
-      return calculateHostNetAmount({
-        pricePerNight: booking.properties?.price_per_night || 0,
-        nights,
-        discountAmount: booking.discount_amount ?? 0,
-        cleaningFee: booking.properties?.cleaning_fee || 0,
-        taxesPerNight: booking.properties?.taxes || 0,
-        freeCleaningMinDays: booking.properties?.free_cleaning_min_days ?? null,
-        status: booking.status || 'confirmed',
-        serviceType: 'property',
-      }).hostNetAmount;
+      return recordedHostNet;
     }
     // Espèces/virement : si l'hôte a payé la commission → utiliser le net (host_net_amount)
     if (commissionPaidForCashBooking === true) {
       if (booking.host_net_amount != null && booking.host_net_amount > 0) return booking.host_net_amount;
-      const checkIn = new Date(booking.check_in_date);
-      const checkOut = new Date(booking.check_out_date);
-      const nights = Math.ceil((checkOut.getTime() - checkIn.getTime()) / (1000 * 60 * 60 * 24)) || 1;
-      return calculateHostNetAmount({
-        pricePerNight: booking.properties?.price_per_night || 0,
-        nights,
-        discountAmount: booking.discount_amount ?? 0,
-        cleaningFee: booking.properties?.cleaning_fee || 0,
-        taxesPerNight: booking.properties?.taxes || 0,
-        freeCleaningMinDays: booking.properties?.free_cleaning_min_days ?? null,
-        status: booking.status || 'confirmed',
-        serviceType: 'property',
-      }).hostNetAmount;
+      return recordedHostNet;
     }
     // Commission non payée ou inconnu → total
     return booking.total_price ?? 0;

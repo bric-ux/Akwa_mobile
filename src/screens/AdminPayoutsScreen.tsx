@@ -18,6 +18,8 @@ import { supabase } from '../services/supabase';
 import { useAuth } from '../services/AuthContext';
 import { formatPrice } from '../utils/priceCalculator';
 import { calculateHostNetAmount } from '../lib/hostNetAmount';
+import { resolveBookingAmounts, type StoredCalculationDetails } from '../lib/bookingAmounts';
+import { fetchBookingCalculationDetails } from '../lib/bookingCalculationDetails';
 
 interface PropertyPayout {
   id: string;
@@ -206,6 +208,18 @@ const AdminPayoutsScreen: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'paid'>('all');
   const [typeFilter, setTypeFilter] = useState<'all' | 'property' | 'vehicle' | 'hotel'>('all');
   const [selectedPayout, setSelectedPayout] = useState<PayoutItem | null>(null);
+  const [frozenDetails, setFrozenDetails] = useState<{ bookingId: string; details: StoredCalculationDetails | null } | null>(null);
+  const propertyBookingId = selectedPayout?.type === 'property' ? selectedPayout.booking?.id : undefined;
+  useEffect(() => {
+    if (!propertyBookingId) return;
+    let cancelled = false;
+    void fetchBookingCalculationDetails(propertyBookingId).then((details) => {
+      if (!cancelled) setFrozenDetails({ bookingId: propertyBookingId, details });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [propertyBookingId]);
   const [detailsModalVisible, setDetailsModalVisible] = useState(false);
   const [processingPayment, setProcessingPayment] = useState(false);
   const [showMarkAsPaidStep, setShowMarkAsPaidStep] = useState(false);
@@ -306,6 +320,8 @@ const AdminPayoutsScreen: React.FC = () => {
                   check_out_date,
                   total_price,
                   discount_amount,
+                  original_total,
+                  created_at,
                   status,
                   host_net_amount,
                   guest_id,
@@ -1242,16 +1258,18 @@ const AdminPayoutsScreen: React.FC = () => {
                         const checkIn = new Date(selectedPayout.booking.check_in_date);
                         const checkOut = new Date(selectedPayout.booking.check_out_date);
                         const nights = Math.ceil((checkOut.getTime() - checkIn.getTime()) / (1000 * 60 * 60 * 24));
-                        const pricePerNight = selectedPayout.booking.properties?.price_per_night || 0;
-                        const basePrice = pricePerNight * nights;
-                        const discountAmount = selectedPayout.booking.discount_amount || 0;
-                        const priceAfterDiscount = basePrice - discountAmount;
-                        const cleaningFee = selectedPayout.booking.properties?.cleaning_fee || 0;
-                        const freeCleaningMinDays = selectedPayout.booking.properties?.free_cleaning_min_days;
-                        const effectiveCleaningFee = (freeCleaningMinDays && nights >= freeCleaningMinDays) ? 0 : cleaningFee;
-                        const taxesPerNight = selectedPayout.booking.properties?.taxes || 0;
-                        const effectiveTaxes = taxesPerNight * nights;
-                        const serviceFee = selectedPayout.booking.total_price - priceAfterDiscount - effectiveCleaningFee - effectiveTaxes;
+                        const a = resolveBookingAmounts({
+                          booking: selectedPayout.booking,
+                          details: frozenDetails?.bookingId === selectedPayout.booking.id ? frozenDetails.details : null,
+                          nights,
+                          cleaningFee: selectedPayout.booking.properties?.cleaning_fee,
+                          taxesPerNight: selectedPayout.booking.properties?.taxes,
+                          freeCleaningMinDays: selectedPayout.booking.properties?.free_cleaning_min_days,
+                        });
+                        const { basePrice, discountAmount, priceAfterDiscount, serviceFee } = a;
+                        const pricePerNight = Math.round(basePrice / Math.max(1, nights));
+                        const effectiveCleaningFee = a.cleaningFee;
+                        const effectiveTaxes = a.taxes;
                         const totalPaid = selectedPayout.booking.total_price;
 
                         return (
