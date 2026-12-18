@@ -22,7 +22,7 @@ type ToastContextValue = {
   showToast: (message: string, type?: ToastType) => void;
 };
 
-const teddyAsset = require('../../assets/teddy.png');
+const teddyAsset = require('../../assets/teddy/teddy-avatar.png');
 
 const ToastContext = createContext<ToastContextValue | null>(null);
 
