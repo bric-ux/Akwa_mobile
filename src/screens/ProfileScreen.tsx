@@ -32,6 +32,7 @@ import {
 } from '../utils/monthlyCandidatureAlerts';
 import { runAfterInteractions } from '../utils/runAfterInteractions';
 import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
+import { onTabScroll } from '../navigation/tabBarScroll';
 import { fetchHasCohostAccess } from '../hooks/useCohosts';
 
 const ProfileScreen: React.FC = () => {
@@ -622,6 +623,8 @@ const ProfileScreen: React.FC = () => {
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <ScrollView 
         contentContainerStyle={[[styles.scrollContainer, { paddingBottom: 80 }], TAB_BAR_SPACE_STYLE]}
+        onScroll={onTabScroll}
+        scrollEventThrottle={16}
       >
         {/* Header */}
         <View style={styles.header}>

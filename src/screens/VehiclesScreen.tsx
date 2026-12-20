@@ -47,6 +47,7 @@ import CurrencyBadge from '../components/CurrencyBadge';
 import { VehicleType } from '../types';
 import { resolvePreciseLocationFromDevice } from '../lib/geolocation';
 import { TAB_BAR_SPACE, TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
+import { onTabScroll } from '../navigation/tabBarScroll';
 
 const { width, height } = Dimensions.get('window');
 
@@ -1640,6 +1641,8 @@ const VehiclesScreen: React.FC = () => {
                 keyExtractor={(item) => item.id}
                 style={styles.locationResultsList}
                 contentContainerStyle={[styles.locationResultsContent, TAB_BAR_SPACE_STYLE]}
+                onScroll={onTabScroll}
+                scrollEventThrottle={16}
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
                 ListEmptyComponent={
@@ -1988,6 +1991,8 @@ const VehiclesScreen: React.FC = () => {
                   </TouchableOpacity>
                 )}
                 contentContainerStyle={[styles.alternativeVehiclesList, TAB_BAR_SPACE_STYLE]}
+                onScroll={onTabScroll}
+                scrollEventThrottle={16}
                 ListEmptyComponent={
                   <View style={styles.alternativeVehiclesEmpty}>
                     <Text style={styles.alternativeVehiclesEmptyText}>

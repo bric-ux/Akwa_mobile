@@ -16,6 +16,7 @@ import type { MonthlyRentalCandidature } from '../types';
 import { MONTHLY_RENTAL_COLORS } from '../constants/colors';
 import { useLanguage } from '../contexts/LanguageContext';
 import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
+import { onTabScroll } from '../navigation/tabBarScroll';
 
 type CandidatureWithListing = MonthlyRentalCandidature & { listing_title?: string };
 
@@ -111,6 +112,8 @@ const MonthlyRentalOwnerCandidaturesScreen: React.FC = () => {
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
           contentContainerStyle={[candidatures.length === 0 ? styles.emptyList : styles.list, TAB_BAR_SPACE_STYLE]}
+          onScroll={onTabScroll}
+          scrollEventThrottle={16}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}

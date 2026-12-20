@@ -40,6 +40,7 @@ import { HOTEL_COLORS } from '../constants/colors';
 import { useLanguage } from '../contexts/LanguageContext';
 import { listMyOpenGroupPayments } from '../services/groupPaymentService';
 import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
+import { onTabScroll } from '../navigation/tabBarScroll';
 
 type HotelBookingListItem = {
   id: string;
@@ -959,6 +960,8 @@ const MyBookingsScreen: React.FC = () => {
           }
           keyExtractor={(item) => item.id}
           contentContainerStyle={[styles.listContainer, TAB_BAR_SPACE_STYLE]}
+          onScroll={onTabScroll}
+          scrollEventThrottle={16}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}

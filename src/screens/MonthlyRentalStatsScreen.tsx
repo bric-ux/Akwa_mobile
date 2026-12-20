@@ -16,6 +16,7 @@ import { useMonthlyRentalCandidatures } from '../hooks/useMonthlyRentalCandidatu
 import { MONTHLY_RENTAL_COLORS } from '../constants/colors';
 import { useLanguage } from '../contexts/LanguageContext';
 import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
+import { onTabScroll } from '../navigation/tabBarScroll';
 
 const MonthlyRentalStatsScreen: React.FC = () => {
   const { user } = useAuth();
@@ -104,6 +105,8 @@ const MonthlyRentalStatsScreen: React.FC = () => {
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[styles.scrollContent, TAB_BAR_SPACE_STYLE]}
+        onScroll={onTabScroll}
+        scrollEventThrottle={16}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}

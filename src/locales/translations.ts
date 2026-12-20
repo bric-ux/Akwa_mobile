@@ -16,6 +16,14 @@ export const translations: Record<string, Record<string, string>> = {
     'nav.establishments': 'Établissements',
     'nav.myListings': 'Mes logements',
     'nav.applications': 'Candidatures',
+    // Libellés courts du menu du bas (pilule) : jamais tronqués
+    'tab.trips': 'Voyages',
+    'tab.calendar': 'Agenda',
+    'tab.profile': 'Profil',
+    'tab.stats': 'Stats',
+    'tab.hotels': 'Hôtels',
+    'tab.requests': 'Demandes',
+    'tab.listings': 'Logements',
     'nav.backToSearch': 'Retour à la recherche',
     'nav.backToSearchDesc': 'Voulez-vous vraiment retourner sur la recherche de résidences meublées ?',
     
@@ -2560,6 +2568,14 @@ export const translations: Record<string, Record<string, string>> = {
     'nav.establishments': 'Establishments',
     'nav.myListings': 'My listings',
     'nav.applications': 'Applications',
+    // Short bottom-menu labels (pill): never truncated
+    'tab.trips': 'Trips',
+    'tab.calendar': 'Calendar',
+    'tab.profile': 'Profile',
+    'tab.stats': 'Stats',
+    'tab.hotels': 'Hotels',
+    'tab.requests': 'Requests',
+    'tab.listings': 'Listings',
     'nav.backToSearch': 'Back to search',
     'nav.backToSearchDesc': 'Do you really want to go back to furnished residence search?',
     

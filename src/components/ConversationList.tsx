@@ -20,6 +20,7 @@ import {
 } from '../constants/supportMessaging';
 import { useLanguage } from '../contexts/LanguageContext';
 import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
+import { onTabScroll } from '../navigation/tabBarScroll';
 
 interface ConversationListProps {
   conversations: Conversation[];
@@ -247,6 +248,8 @@ const ConversationList: React.FC<ConversationListProps> = ({
       ListEmptyComponent={renderEmptyState}
       showsVerticalScrollIndicator={false}
       contentContainerStyle={[styles.listContainer, TAB_BAR_SPACE_STYLE]}
+      onScroll={onTabScroll}
+      scrollEventThrottle={16}
       refreshControl={
         onRefresh ? (
           <RefreshControl

@@ -20,6 +20,7 @@ import { MONTHLY_RENTAL_COLORS } from '../constants/colors';
 import { useToast } from '../contexts/ToastContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
+import { onTabScroll } from '../navigation/tabBarScroll';
 
 const MyMonthlyRentalListingsScreen: React.FC = () => {
   const navigation = useNavigation();
@@ -294,6 +295,8 @@ const MyMonthlyRentalListingsScreen: React.FC = () => {
         keyExtractor={(item) => item.id}
         renderItem={renderItem}
         contentContainerStyle={[listings.length === 0 ? styles.emptyList : styles.list, TAB_BAR_SPACE_STYLE]}
+        onScroll={onTabScroll}
+        scrollEventThrottle={16}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={['#2E7D32']} />
         }

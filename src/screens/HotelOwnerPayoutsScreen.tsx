@@ -15,6 +15,7 @@ import { useCurrency } from '../hooks/useCurrency';
 import { HOTEL_COLORS } from '../constants/colors';
 import { useLanguage } from '../contexts/LanguageContext';
 import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
+import { onTabScroll } from '../navigation/tabBarScroll';
 
 interface PayoutRow {
   id: string;
@@ -162,6 +163,8 @@ const HotelOwnerPayoutsScreen: React.FC = () => {
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[styles.scrollContent, TAB_BAR_SPACE_STYLE]}
+        onScroll={onTabScroll}
+        scrollEventThrottle={16}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[HOTEL_COLORS.primary]} />
         }

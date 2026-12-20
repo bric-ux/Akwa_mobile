@@ -26,6 +26,7 @@ import { getPropertyPublicWebUrl, shareListingLink } from '../utils/shareListing
 import { useTabNotificationBadges } from '../contexts/TabNotificationBadgesContext';
 import { getPropertyCardLocationLabel } from '../utils/locationLabel';
 import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
+import { onTabScroll } from '../navigation/tabBarScroll';
 
 type TabType = 'applications' | 'properties';
 
@@ -439,7 +440,7 @@ const MyPropertiesScreen: React.FC = () => {
             <Text style={styles.loadingText}>{t('host.loadingProperties')}</Text>
           </View>
         ) : properties.length === 0 ? (
-          <ScrollView contentContainerStyle={[styles.listContainer, TAB_BAR_SPACE_STYLE]}>
+          <ScrollView contentContainerStyle={[styles.listContainer, TAB_BAR_SPACE_STYLE]} onScroll={onTabScroll} scrollEventThrottle={16}>
             <CohostInbox />
             {renderEmptyState()}
           </ScrollView>
@@ -450,6 +451,8 @@ const MyPropertiesScreen: React.FC = () => {
             renderItem={renderPropertyItem}
             ListHeaderComponent={<CohostInbox />}
             contentContainerStyle={[styles.listContainer, TAB_BAR_SPACE_STYLE]}
+            onScroll={onTabScroll}
+            scrollEventThrottle={16}
             showsVerticalScrollIndicator={false}
             refreshControl={
               <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={['#2E7D32']} />
@@ -470,6 +473,8 @@ const MyPropertiesScreen: React.FC = () => {
             keyExtractor={(item) => item.id}
             renderItem={({ item }) => renderApplication(item)}
             contentContainerStyle={[styles.listContainer, TAB_BAR_SPACE_STYLE]}
+            onScroll={onTabScroll}
+            scrollEventThrottle={16}
             showsVerticalScrollIndicator={false}
             refreshControl={
               <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={['#2E7D32']} />

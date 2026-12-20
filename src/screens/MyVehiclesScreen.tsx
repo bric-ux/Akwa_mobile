@@ -27,6 +27,7 @@ import MediaThumb from '../components/MediaThumb';
 import { getVehicleCoverUrl, isVideoUrl } from '../utils/media';
 import { useTabNotificationBadges } from '../contexts/TabNotificationBadgesContext';
 import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
+import { onTabScroll } from '../navigation/tabBarScroll';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -319,6 +320,8 @@ const MyVehiclesScreen: React.FC = () => {
           renderItem={renderVehicle}
           keyExtractor={(item) => item.id}
           contentContainerStyle={[currentVehicles.length === 0 ? styles.emptyContainer : styles.listContainer, TAB_BAR_SPACE_STYLE]}
+          onScroll={onTabScroll}
+          scrollEventThrottle={16}
           ListEmptyComponent={renderEmptyState}
           refreshControl={
             <RefreshControl

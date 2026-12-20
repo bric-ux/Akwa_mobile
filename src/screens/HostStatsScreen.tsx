@@ -21,6 +21,7 @@ import { calculateHostCommission } from '../hooks/usePricing';
 import { resolveBookingAmounts } from '../lib/bookingAmounts';
 import { useCurrency } from '../hooks/useCurrency';
 import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
+import { onTabScroll } from '../navigation/tabBarScroll';
 
 interface DetailedStats {
   totalProperties: number;
@@ -363,7 +364,7 @@ const HostStatsScreen: React.FC = () => {
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={TAB_BAR_SPACE_STYLE} style={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={TAB_BAR_SPACE_STYLE} style={styles.content} showsVerticalScrollIndicator={false} onScroll={onTabScroll} scrollEventThrottle={16}>
         {/* Sélecteur de propriété */}
         {properties.length > 1 && (
           <View style={styles.filterContainer}>

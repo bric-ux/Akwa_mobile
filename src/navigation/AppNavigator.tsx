@@ -145,6 +145,7 @@ import {
 import { TabBarBadgeIcon } from '../components/TabBarBadgeIcon';
 import { TabBarAvatarIcon } from '../components/TabBarAvatarIcon';
 import { FLOATING_TAB_BAR_OPTIONS } from './floatingTabBar';
+import { TAB_SCREEN_LISTENERS } from './tabBarScroll';
 
 // Types
 import { RootStackParamList, TabParamList, HostTabParamList, VehicleTabParamList, VehicleOwnerTabParamList, MonthlyRentalTabParamList, HotelOwnerTabParamList } from '../types';
@@ -167,6 +168,7 @@ const TabNavigator = () => {
 
   return (
     <Tab.Navigator
+      screenListeners={TAB_SCREEN_LISTENERS}
       screenOptions={({ route }) => ({
         tabBarIcon: ({ focused, color, size }) => {
           if (route.name.endsWith('ProfileTab')) {
@@ -220,7 +222,7 @@ const TabNavigator = () => {
       <Tab.Screen
         name="BookingsTab"
         component={MyBookingsScreen}
-        options={{ tabBarLabel: t('nav.bookings') }}
+        options={{ tabBarLabel: t('tab.trips') }}
       />
       <Tab.Screen 
         name="FavoritesTab" 
@@ -230,7 +232,7 @@ const TabNavigator = () => {
       <Tab.Screen 
         name="ProfileTab" 
         component={ProfileScreen}
-        options={{ tabBarLabel: t('nav.myAccount') }}
+        options={{ tabBarLabel: t('tab.profile') }}
       />
     </Tab.Navigator>
   );
@@ -243,6 +245,7 @@ const HostTabNavigator = () => {
 
   return (
     <HostTab.Navigator
+      screenListeners={TAB_SCREEN_LISTENERS}
       initialRouteName="HostPropertiesTab"
       screenOptions={({ route }) => ({
         tabBarIcon: ({ focused, color, size }) => {
@@ -295,7 +298,7 @@ const HostTabNavigator = () => {
       <HostTab.Screen
         name="HostBookingsTab"
         component={HostBookingsScreen}
-        options={{ tabBarLabel: t('nav.bookings') }}
+        options={{ tabBarLabel: t('tab.calendar') }}
       />
       <HostTab.Screen 
         name="HostMessagingTab" 
@@ -305,7 +308,7 @@ const HostTabNavigator = () => {
       <HostTab.Screen 
         name="HostStatsTab" 
         component={HostStatsScreen}
-        options={{ tabBarLabel: t('nav.stats') }}
+        options={{ tabBarLabel: t('tab.stats') }}
       />
       <HostTab.Screen 
         name="HostPayoutsTab" 
@@ -315,7 +318,7 @@ const HostTabNavigator = () => {
       <HostTab.Screen 
         name="HostProfileTab" 
         component={ProfileScreen}
-        options={{ tabBarLabel: t('nav.myAccount') }}
+        options={{ tabBarLabel: t('tab.profile') }}
       />
     </HostTab.Navigator>
   );
@@ -328,6 +331,7 @@ const VehicleOwnerTabNavigator = () => {
 
   return (
     <VehicleOwnerTab.Navigator
+      screenListeners={TAB_SCREEN_LISTENERS}
       initialRouteName="VehicleOwnerVehiclesTab"
       screenOptions={({ route }) => ({
         tabBarIcon: ({ focused, color, size }) => {
@@ -380,7 +384,7 @@ const VehicleOwnerTabNavigator = () => {
       <VehicleOwnerTab.Screen
         name="VehicleOwnerBookingsTab"
         component={HostVehicleBookingsScreen}
-        options={{ tabBarLabel: t('nav.bookings') }}
+        options={{ tabBarLabel: t('tab.calendar') }}
       />
       <VehicleOwnerTab.Screen 
         name="VehicleOwnerMessagingTab" 
@@ -390,7 +394,7 @@ const VehicleOwnerTabNavigator = () => {
       <VehicleOwnerTab.Screen 
         name="VehicleOwnerStatsTab" 
         component={VehicleOwnerStatsScreen}
-        options={{ tabBarLabel: t('nav.stats') }}
+        options={{ tabBarLabel: t('tab.stats') }}
       />
       <VehicleOwnerTab.Screen 
         name="VehicleOwnerPayoutsTab" 
@@ -400,7 +404,7 @@ const VehicleOwnerTabNavigator = () => {
       <VehicleOwnerTab.Screen 
         name="VehicleOwnerProfileTab" 
         component={ProfileScreen}
-        options={{ tabBarLabel: t('nav.myAccount') }}
+        options={{ tabBarLabel: t('tab.profile') }}
       />
     </VehicleOwnerTab.Navigator>
   );
@@ -413,6 +417,7 @@ const VehicleTabNavigator = () => {
 
   return (
     <VehicleTab.Navigator
+      screenListeners={TAB_SCREEN_LISTENERS}
       initialRouteName="VehiclesTab"
       screenOptions={({ route }) => ({
         tabBarIcon: ({ focused, color, size }) => {
@@ -462,7 +467,7 @@ const VehicleTabNavigator = () => {
       <VehicleTab.Screen 
         name="VehicleBookingsTab" 
         component={MyVehicleBookingsScreen}
-        options={{ tabBarLabel: t('nav.bookings') }}
+        options={{ tabBarLabel: t('tab.calendar') }}
       />
       <VehicleTab.Screen 
         name="VehicleMessagingTab" 
@@ -477,7 +482,7 @@ const VehicleTabNavigator = () => {
       <VehicleTab.Screen 
         name="VehicleProfileTab" 
         component={ProfileScreen}
-        options={{ tabBarLabel: t('nav.myAccount') }}
+        options={{ tabBarLabel: t('tab.profile') }}
       />
     </VehicleTab.Navigator>
   );
@@ -490,6 +495,7 @@ const MonthlyRentalOwnerTabNavigator = () => {
 
   return (
     <MonthlyRentalTab.Navigator
+      screenListeners={TAB_SCREEN_LISTENERS}
       initialRouteName="MonthlyRentalListingsTab"
       screenOptions={({ route }) => ({
         tabBarIcon: ({ focused, color, size }) => {
@@ -531,12 +537,12 @@ const MonthlyRentalOwnerTabNavigator = () => {
       <MonthlyRentalTab.Screen
         name="MonthlyRentalListingsTab"
         component={MyMonthlyRentalListingsScreen}
-        options={{ tabBarLabel: t('nav.myListings') }}
+        options={{ tabBarLabel: t('tab.listings') }}
       />
       <MonthlyRentalTab.Screen
         name="MonthlyRentalCandidaturesTab"
         component={MonthlyRentalOwnerCandidaturesScreen}
-        options={{ tabBarLabel: t('nav.applications') }}
+        options={{ tabBarLabel: t('tab.requests') }}
       />
       <MonthlyRentalTab.Screen
         name="MonthlyRentalMessagesTab"
@@ -546,12 +552,12 @@ const MonthlyRentalOwnerTabNavigator = () => {
       <MonthlyRentalTab.Screen
         name="MonthlyRentalStatsTab"
         component={MonthlyRentalStatsScreen}
-        options={{ tabBarLabel: t('nav.stats') }}
+        options={{ tabBarLabel: t('tab.stats') }}
       />
       <MonthlyRentalTab.Screen
         name="MonthlyRentalProfileTab"
         component={ProfileScreen}
-        options={{ tabBarLabel: t('nav.myAccount') }}
+        options={{ tabBarLabel: t('tab.profile') }}
       />
     </MonthlyRentalTab.Navigator>
   );
@@ -564,6 +570,7 @@ const HotelOwnerTabNavigator = () => {
 
   return (
     <HotelOwnerTab.Navigator
+      screenListeners={TAB_SCREEN_LISTENERS}
       initialRouteName="HotelEstablishmentsTab"
       screenOptions={({ route }) => ({
         tabBarIcon: ({ focused, color, size }) => {
@@ -603,12 +610,12 @@ const HotelOwnerTabNavigator = () => {
       <HotelOwnerTab.Screen
         name="HotelEstablishmentsTab"
         component={MyHotelEstablishmentsScreen}
-        options={{ tabBarLabel: t('nav.establishments') }}
+        options={{ tabBarLabel: t('tab.hotels') }}
       />
       <HotelOwnerTab.Screen
         name="HotelBookingsTab"
         component={HotelOwnerBookingsScreen}
-        options={{ tabBarLabel: t('nav.bookings') }}
+        options={{ tabBarLabel: t('tab.calendar') }}
       />
       <HotelOwnerTab.Screen
         name="HotelPayoutsTab"
@@ -623,7 +630,7 @@ const HotelOwnerTabNavigator = () => {
       <HotelOwnerTab.Screen
         name="HotelProfileTab"
         component={ProfileScreen}
-        options={{ tabBarLabel: t('nav.myAccount') }}
+        options={{ tabBarLabel: t('tab.profile') }}
       />
     </HotelOwnerTab.Navigator>
   );

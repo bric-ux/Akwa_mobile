@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, ActivityIndicator, Image, StyleSheet, Platform } from 'react-native';
+import { View, StyleSheet, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,6 +16,7 @@ import OfflineBanner from './src/components/OfflineBanner';
 import AppNavigator from './src/navigation/AppNavigator';
 import CurrencyDefaultFromCountry from './src/components/CurrencyDefaultFromCountry';
 import ForceUpdateOverlay from './src/components/ForceUpdateOverlay';
+import AnimatedSplash from './src/components/AnimatedSplash';
 
 const queryClient = new QueryClient();
 /** Délai minimum d’affichage du splash (évite un flash à peine visible). Réduit pour accélérer l’accès à l’app. */
@@ -28,14 +29,7 @@ export default function App() {
 
   if (!fontsLoaded) {
     return (
-      <View style={styles.splashContainer}>
-        <Image
-          source={require('./assets/icon.png')}
-          style={styles.splashLogo}
-          resizeMode="contain"
-        />
-        <ActivityIndicator size="large" color="#e67e22" style={styles.splashSpinner} />
-      </View>
+      <AnimatedSplash />
     );
   }
 
@@ -80,14 +74,7 @@ const AuthGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const showSplash = loading || !minSplashElapsed;
   if (showSplash) {
     return (
-      <View style={styles.splashContainer}>
-        <Image
-          source={require('./assets/icon.png')}
-          style={styles.splashLogo}
-          resizeMode="contain"
-        />
-        <ActivityIndicator size="large" color="#e67e22" style={styles.splashSpinner} />
-      </View>
+      <AnimatedSplash />
     );
   }
   return (
@@ -120,19 +107,5 @@ const styles = StyleSheet.create({
   gestureRoot: {
     flex: 1,
     backgroundColor: '#ffffff',
-  },
-  splashContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#ffffff',
-  },
-  splashLogo: {
-    width: 220,
-    height: 120,
-    marginBottom: 24,
-  },
-  splashSpinner: {
-    marginTop: 8,
   },
 });

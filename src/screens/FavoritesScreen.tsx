@@ -27,6 +27,7 @@ import MonthlyRentalListingCard from '../components/MonthlyRentalListingCard';
 import BottomNavigationBar from '../components/BottomNavigationBar';
 import GuestModePlaceholder from '../components/GuestModePlaceholder';
 import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
+import { onTabScroll } from '../navigation/tabBarScroll';
 
 type FavTab = 'properties' | 'vehicles' | 'hotels' | 'monthly';
 
@@ -188,6 +189,8 @@ const FavoritesScreen: React.FC = () => {
           )}
           keyExtractor={(item) => item.id}
           contentContainerStyle={[[styles.listContainer, { paddingBottom: 80 }], TAB_BAR_SPACE_STYLE]}
+          onScroll={onTabScroll}
+          scrollEventThrottle={16}
           showsVerticalScrollIndicator={false}
         />
       )}
@@ -203,6 +206,8 @@ const FavoritesScreen: React.FC = () => {
           )}
           keyExtractor={(item) => item.id}
           contentContainerStyle={[[styles.listContainer, { paddingBottom: 80 }], TAB_BAR_SPACE_STYLE]}
+          onScroll={onTabScroll}
+          scrollEventThrottle={16}
           showsVerticalScrollIndicator={false}
         />
       )}
@@ -218,6 +223,8 @@ const FavoritesScreen: React.FC = () => {
           )}
           keyExtractor={(item) => item.id}
           contentContainerStyle={[[styles.listContainer, { paddingBottom: 80 }], TAB_BAR_SPACE_STYLE]}
+          onScroll={onTabScroll}
+          scrollEventThrottle={16}
           showsVerticalScrollIndicator={false}
         />
       )}
@@ -229,6 +236,8 @@ const FavoritesScreen: React.FC = () => {
           )}
           keyExtractor={(item) => item.id}
           contentContainerStyle={[[styles.listContainer, { paddingBottom: 80 }], TAB_BAR_SPACE_STYLE]}
+          onScroll={onTabScroll}
+          scrollEventThrottle={16}
           showsVerticalScrollIndicator={false}
         />
       )}

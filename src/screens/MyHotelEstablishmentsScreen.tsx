@@ -17,6 +17,7 @@ import { HOTEL_COLORS } from '../constants/colors';
 import MediaThumb from '../components/MediaThumb';
 import { useLanguage } from '../contexts/LanguageContext';
 import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
+import { onTabScroll } from '../navigation/tabBarScroll';
 
 type HotelRow = {
   id: string;
@@ -110,6 +111,8 @@ export default function MyHotelEstablishmentsScreen() {
           data={rows}
           keyExtractor={(item) => item.id}
           contentContainerStyle={[rows.length === 0 ? styles.emptyWrap : styles.list, TAB_BAR_SPACE_STYLE]}
+          onScroll={onTabScroll}
+          scrollEventThrottle={16}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}

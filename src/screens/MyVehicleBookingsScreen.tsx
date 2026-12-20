@@ -37,6 +37,7 @@ import MediaThumb from '../components/MediaThumb';
 import { getVehicleCoverUrl, isVideoUrl } from '../utils/media';
 import { useTabNotificationBadges } from '../contexts/TabNotificationBadgesContext';
 import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
+import { onTabScroll } from '../navigation/tabBarScroll';
 
 const MyVehicleBookingsScreen: React.FC = () => {
   const { t } = useLanguage();
@@ -720,6 +721,8 @@ const MyVehicleBookingsScreen: React.FC = () => {
           renderItem={activeTab === 'properties' ? renderPropertyBookingItem : renderBookingItem}
           keyExtractor={(item) => item.id}
           contentContainerStyle={[styles.listContainer, TAB_BAR_SPACE_STYLE]}
+          onScroll={onTabScroll}
+          scrollEventThrottle={16}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}

@@ -40,6 +40,7 @@ import MediaThumb from '../components/MediaThumb';
 import { getPropertyCoverUrl, isVideoUrl } from '../utils/media';
 import { useTabNotificationBadges } from '../contexts/TabNotificationBadgesContext';
 import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
+import { onTabScroll } from '../navigation/tabBarScroll';
 
 const HostBookingsScreen: React.FC = () => {
   const navigation = useNavigation();
@@ -985,6 +986,8 @@ const HostBookingsScreen: React.FC = () => {
                 />
               }
               contentContainerStyle={[styles.listContainer, TAB_BAR_SPACE_STYLE]}
+              onScroll={onTabScroll}
+              scrollEventThrottle={16}
             />
           )}
         </>
@@ -1112,6 +1115,8 @@ const HostBookingsScreen: React.FC = () => {
                 );
               }}
               contentContainerStyle={[styles.listContainer, TAB_BAR_SPACE_STYLE]}
+              onScroll={onTabScroll}
+              scrollEventThrottle={16}
             />
           )}
         </>

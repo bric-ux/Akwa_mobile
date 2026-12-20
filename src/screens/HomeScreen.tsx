@@ -28,6 +28,7 @@ import { EXPLORE_SHELF_CARD_WIDTH } from '../constants/exploreShelfCard';
 import { VEHICLE_COLORS } from '../constants/colors';
 import { runAfterInteractions } from '../utils/runAfterInteractions';
 import { TAB_BAR_SPACE, TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
+import { onTabScroll } from '../navigation/tabBarScroll';
 
 /** Titres explore + première carte : alignés sur le carrousel « trésors CI » */
 const EXPLORE_GUTTER = HOME_EXPLORE_HORIZONTAL_GUTTER;
@@ -115,6 +116,7 @@ const HomeScreen: React.FC = () => {
       setCarouselBannerVisibleIfNeeded(true);
     }
     lastScrollY.current = y;
+    onTabScroll(e);
   }, [setFabVisibleIfNeeded, setCarouselBannerVisibleIfNeeded]);
 
   const onRefresh = useCallback(async () => {
@@ -487,7 +489,7 @@ const HomeScreen: React.FC = () => {
             />
           }
           onScroll={onExploreScroll}
-          scrollEventThrottle={32}
+          scrollEventThrottle={16}
           removeClippedSubviews={false}
           maxToRenderPerBatch={6}
           windowSize={9}

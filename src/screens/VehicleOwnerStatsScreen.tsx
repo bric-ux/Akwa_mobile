@@ -22,6 +22,7 @@ import { getCommissionRates } from '../lib/commissions';
 import { calculateHostNetAmount } from '../lib/hostNetAmount';
 import { useCurrency } from '../hooks/useCurrency';
 import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
+import { onTabScroll } from '../navigation/tabBarScroll';
 
 interface DetailedStats {
   totalVehicles: number;
@@ -221,7 +222,7 @@ const VehicleOwnerStatsScreen: React.FC = () => {
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={TAB_BAR_SPACE_STYLE} style={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={TAB_BAR_SPACE_STYLE} style={styles.content} showsVerticalScrollIndicator={false} onScroll={onTabScroll} scrollEventThrottle={16}>
         {/* Sélecteur de véhicule */}
         {vehicles.length > 1 && (
           <View style={styles.filterContainer}>

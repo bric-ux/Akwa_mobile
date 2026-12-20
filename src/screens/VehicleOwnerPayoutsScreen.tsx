@@ -14,6 +14,7 @@ import { supabase } from '../services/supabase';
 import { useCurrency } from '../hooks/useCurrency';
 import { VEHICLE_COLORS } from '../constants/colors';
 import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
+import { onTabScroll } from '../navigation/tabBarScroll';
 
 interface PayoutRow {
   id: string;
@@ -109,6 +110,8 @@ const VehicleOwnerPayoutsScreen: React.FC = () => {
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[styles.scrollContent, TAB_BAR_SPACE_STYLE]}
+        onScroll={onTabScroll}
+        scrollEventThrottle={16}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[VEHICLE_COLORS.primary]} />
         }

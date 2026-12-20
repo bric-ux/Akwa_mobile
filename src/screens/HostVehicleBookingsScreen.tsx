@@ -41,6 +41,7 @@ import {
 } from '../components/HostBookingFinancialAlerts';
 import { useTabNotificationBadges } from '../contexts/TabNotificationBadgesContext';
 import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
+import { onTabScroll } from '../navigation/tabBarScroll';
 
 type HostVehicleBookingsRouteParams = {
   vehicleId?: string;
@@ -835,6 +836,8 @@ const HostVehicleBookingsScreen: React.FC = () => {
                 );
               }}
               contentContainerStyle={[styles.listContainer, TAB_BAR_SPACE_STYLE]}
+              onScroll={onTabScroll}
+              scrollEventThrottle={16}
               refreshControl={
                 <RefreshControl
                   refreshing={refreshing}
@@ -938,6 +941,8 @@ const HostVehicleBookingsScreen: React.FC = () => {
               renderItem={renderBooking}
               keyExtractor={(item) => item.id}
               contentContainerStyle={[filteredBookings.length === 0 ? styles.emptyContainer : styles.listContainer, TAB_BAR_SPACE_STYLE]}
+              onScroll={onTabScroll}
+              scrollEventThrottle={16}
               ListEmptyComponent={renderEmptyState}
               refreshControl={
                 <RefreshControl
