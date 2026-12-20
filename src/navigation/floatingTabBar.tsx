@@ -36,6 +36,11 @@ export const FLOATING_TAB_BAR_OPTIONS: BottomTabNavigationOptions = {
   tabBarBackground: () => <TabBarGlass />,
   tabBarStyle: {
     position: 'absolute',
+    // start/end : sur téléphone, la barre de React Navigation est posée avec start: 0 et
+    // end: 0, qui l'emportent sur left/right (elle prenait toute la largeur). left/right
+    // restent pour le web.
+    start: SIDE,
+    end: SIDE,
     left: SIDE,
     right: SIDE,
     bottom: BAR_BOTTOM,
