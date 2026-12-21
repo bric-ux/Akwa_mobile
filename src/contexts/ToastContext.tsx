@@ -8,6 +8,7 @@ import React, {
   useState,
 } from 'react';
 import { Animated, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { runAfterInteractions } from '../utils/runAfterInteractions';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../services/AuthContext';
@@ -33,6 +34,7 @@ function TeddyAuthMoments() {
   const primed = useRef(false);
   const prevUserId = useRef<string | null>(null);
 
+  const welcomeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (loading) return;
 
@@ -48,7 +50,12 @@ function TeddyAuthMoments() {
     if (prevId === nextId) return;
 
     if (!prevId && nextId) {
-      showToast('Bonne arrivée !', 'teddy');
+      // Attendre que l'écran de connexion soit fermé : le bandeau s'affiche sur l'app, pas avant.
+      // Pas d'annulation au rendu suivant : le profil qui se recharge ne doit pas faire sauter le bandeau.
+      runAfterInteractions(() => {
+        if (welcomeTimer.current) clearTimeout(welcomeTimer.current);
+        welcomeTimer.current = setTimeout(() => showToast('Bonne arrivée !', 'teddy'), 1200);
+      });
       return;
     }
     if (prevId && !nextId) {

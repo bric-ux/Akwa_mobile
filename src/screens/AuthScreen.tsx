@@ -488,13 +488,11 @@ const AuthScreen: React.FC = () => {
           return;
         }
         await supabase.auth.signInWithPassword({ email: (data as any).email, password });
-        showToast('Bonne arrivée !', 'teddy');
         await navigateAfterLogin();
         return;
       }
 
       await signUp(email, password, { first_name: fn, last_name: ln });
-      showToast('Bonne arrivée !', 'teddy');
       const {
         data: { user },
       } = await supabase.auth.getUser();
