@@ -49,6 +49,15 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const RESEND_SECONDS = 45;
 
 type Method = 'phone' | 'email';
+
+/** +2250708123456 → +225 07 08 12 34 56 (autres pays : tel quel). */
+const formatPhone = (e164: string) => {
+  const m = /^\+225(\d{10})$/.exec(e164);
+  return m ? `+225 ${m[1].replace(/(\d{2})(?=\d)/g, '$1 ')}` : e164;
+};
+
+/** Pas de contour orange du navigateur (aperçu web) : le cadre suffit. */
+const NO_WEB_OUTLINE = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null;
 /** start : une seule question. password : compte existant. code : SMS. details : nouveau compte. */
 type Step = 'start' | 'password' | 'code' | 'details';
 type CodePurpose = 'signup' | 'login' | 'reset';
@@ -538,7 +547,7 @@ const AuthScreen: React.FC = () => {
   const passwordField = (opts: { autoFocus?: boolean; isNew?: boolean; onSubmit?: () => void }) => (
     <View style={styles.pwFrame}>
       <TextInput
-        style={[styles.pwInput, authFormInputTextStyle]}
+        style={[styles.pwInput, authFormInputTextStyle, NO_WEB_OUTLINE]}
         value={password}
         onChangeText={setPassword}
         secureTextEntry={!showPassword}
@@ -566,7 +575,7 @@ const AuthScreen: React.FC = () => {
   const identityChip = (
     <View style={styles.chip}>
       <Text style={styles.chipText} numberOfLines={1}>
-        {method === 'phone' ? phoneE164 : email}
+        {method === 'phone' ? formatPhone(phoneE164) : email}
       </Text>
       <Text style={styles.chipDot}>·</Text>
       <TouchableOpacity onPress={() => { setPassword(''); setCode(''); goTo('start'); }} hitSlop={8}>
@@ -615,7 +624,7 @@ const AuthScreen: React.FC = () => {
           />
         ) : (
           <TextInput
-            style={[styles.frameInput, authFormInputTextStyle]}
+            style={[styles.frameInput, authFormInputTextStyle, NO_WEB_OUTLINE]}
             value={email}
             onChangeText={setEmail}
             keyboardType="email-address"
@@ -668,7 +677,7 @@ const AuthScreen: React.FC = () => {
     body = (
       <>
         <Text style={[styles.title, styles.titleTop]}>{t('flow.codeTitle')}</Text>
-        <Text style={styles.subtitle}>{t('flow.codeSentTo', { phone: phoneE164 })}</Text>
+        <Text style={styles.subtitle}>{t('flow.codeSentTo', { phone: formatPhone(phoneE164) })}</Text>
         <Pressable style={styles.otpRow} onPress={() => codeInputRef.current?.focus()} accessibilityLabel={t('flow.codeTitle')}>
           {digits.map((d, i) => (
             <View key={i} style={[styles.otpBox, i === Math.min(code.length, 5) && styles.otpBoxActive]}>
@@ -719,7 +728,7 @@ const AuthScreen: React.FC = () => {
           <View style={styles.nameCol}>
             <Text style={[styles.label, styles.labelFirst]}>{t('flow.firstName')}</Text>
             <TextInput
-              style={[styles.frameInput, styles.frameInputSoft, authFormInputTextStyle]}
+              style={[styles.frameInput, styles.frameInputSoft, authFormInputTextStyle, NO_WEB_OUTLINE]}
               value={firstName}
               onChangeText={setFirstName}
               autoCapitalize="words"
@@ -731,7 +740,7 @@ const AuthScreen: React.FC = () => {
           <View style={styles.nameCol}>
             <Text style={[styles.label, styles.labelFirst]}>{t('flow.lastName')}</Text>
             <TextInput
-              style={[styles.frameInput, styles.frameInputSoft, authFormInputTextStyle]}
+              style={[styles.frameInput, styles.frameInputSoft, authFormInputTextStyle, NO_WEB_OUTLINE]}
               value={lastName}
               onChangeText={setLastName}
               autoCapitalize="words"

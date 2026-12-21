@@ -1,5 +1,5 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, TextInput, TouchableOpacity, Modal, FlatList, StyleSheet, Pressable } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, Modal, FlatList, StyleSheet, Pressable, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { PHONE_AUTH_COUNTRIES, type CountryDial } from '../lib/phoneAuth';
 import {
@@ -59,7 +59,7 @@ const PhoneNumberField: React.FC<Props> = ({
         <Ionicons name="chevron-down" size={framed ? 14 : 16} color={framed ? '#94a3b8' : '#666'} />
       </TouchableOpacity>
       <TextInput
-        style={[framed ? styles.frameInput : styles.localInput, authFormInputTextStyle, disabled && styles.inputDisabled]}
+        style={[framed ? styles.frameInput : styles.localInput, authFormInputTextStyle, disabled && styles.inputDisabled, framed && Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null]}
         autoFocus={autoFocus}
         onSubmitEditing={onSubmitEditing}
         returnKeyType={onSubmitEditing ? 'next' : undefined}
