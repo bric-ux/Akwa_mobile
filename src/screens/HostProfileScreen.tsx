@@ -17,12 +17,12 @@ import { useHostProfile } from '../hooks/useHostProfile';
 import { useHostReviews } from '../hooks/useHostReviews';
 import { getOwnerPublicWebUrl, shareProfileLink } from '../utils/shareListingLink';
 import { handleHostProfileBack } from '../utils/profileNavigation';
-import PublicHostPropertiesList from '../components/PublicHostPropertiesList';
-import PublicOwnerVehiclesList, { type PublicOwnerVehicle } from '../components/PublicOwnerVehiclesList';
+import { getPropertyCardLocationLabel } from '../utils/locationLabel';
+import type { PublicOwnerVehicle } from '../components/PublicOwnerVehiclesList';
 import ContactHostButton from '../components/ContactHostButton';
 import ContactOwnerButton from '../components/ContactOwnerButton';
 import { supabase } from '../services/supabase';
-import { HOST_COLORS, VEHICLE_COLORS } from '../constants/colors';
+
 import { useLanguage } from '../contexts/LanguageContext';
 import type { RootStackParamList, Property, Vehicle } from '../types';
 
@@ -77,7 +77,6 @@ const HostProfileScreen: React.FC = () => {
   const hasRating = (hostProfile?.average_rating ?? 0) > 0;
   const hasAnyStat = hasListings || hasReviews || hasRating;
 
-  const accent = isVehicleContext ? VEHICLE_COLORS : HOST_COLORS;
   const roleLabel = isVehicleContext ? t('hostProfile.owner') : t('hostProfile.host');
   const contactTitle = isVehicleContext ? t('hostProfile.contactOwner') : t('hostProfile.contactHost');
   const screenTitle = isVehicleContext ? t('hostProfile.ownerTitle') : t('hostProfile.hostTitle');
@@ -227,19 +226,70 @@ const HostProfileScreen: React.FC = () => {
     );
   }
 
+  const firstName = hostProfile.first_name || roleLabel;
+  const sinceLabel = hostProfile.created_at
+    ? t('hostProfile.since', { date: formatDate(hostProfile.created_at) })
+    : null;
+  const roleTitle = roleLabel.charAt(0).toUpperCase() + roleLabel.slice(1);
+  const placeLabel = [hostProfile.city, hostProfile.country].filter(Boolean).join(', ');
+  const ratingLabel = hasRating
+    ? Number(hostProfile.average_rating).toFixed(1).replace('.', ',')
+    : null;
+
+  const ListingCard = ({
+    cover,
+    title,
+    meta,
+    price,
+    onPress,
+    icon,
+  }: {
+    cover?: string | null;
+    title: string;
+    meta?: string | null;
+    price?: string | null;
+    onPress: () => void;
+    icon: React.ComponentProps<typeof Ionicons>['name'];
+  }) => (
+    <TouchableOpacity style={styles.listingCard} onPress={onPress} activeOpacity={0.85}>
+      {cover ? (
+        <Image source={{ uri: cover }} style={styles.listingPhoto} resizeMode="cover" />
+      ) : (
+        <View style={[styles.listingPhoto, styles.listingPhotoEmpty]}>
+          <Ionicons name={icon} size={26} color="#94a3b8" />
+        </View>
+      )}
+      <Text style={styles.listingTitle} numberOfLines={1}>{title}</Text>
+      {meta ? <Text style={styles.listingMeta} numberOfLines={1}>{meta}</Text> : null}
+      {price ? <Text style={styles.listingPrice} numberOfLines={1}>{price}</Text> : null}
+    </TouchableOpacity>
+  );
+
+  const Shelf = ({ title, children }: { title: string; children: React.ReactNode }) => (
+    <View style={styles.shelf}>
+      <Text style={[styles.sectionTitle, styles.shelfTitle]}>{title}</Text>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.shelfRow}
+      >
+        {children}
+      </ScrollView>
+    </View>
+  );
+
+  const fcfa = (n?: number | null) => (n && n > 0 ? `${n.toLocaleString('fr-FR')} FCFA` : null);
+
   return (
     <SafeAreaView style={styles.container}>
-      <View style={[styles.hero, { backgroundColor: accent.primary }]}>
-        <View style={[styles.heroGlow, { backgroundColor: accent.secondary }]} pointerEvents="none" />
-        <View style={styles.header}>
-          <TouchableOpacity style={styles.headerIconBtn} onPress={handleBack}>
-            <Ionicons name="arrow-back" size={22} color="#fff" />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>{screenTitle}</Text>
-          <TouchableOpacity style={styles.headerIconBtn} onPress={handleShareProfile}>
-            <Ionicons name="share-outline" size={22} color="#fff" />
-          </TouchableOpacity>
-        </View>
+      <View style={styles.header}>
+        <TouchableOpacity style={styles.headerIconBtn} onPress={handleBack} accessibilityLabel={t('common.back')}>
+          <Ionicons name="arrow-back" size={22} color="#0f172a" />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle} numberOfLines={1}>{screenTitle}</Text>
+        <TouchableOpacity style={styles.headerIconBtn} onPress={handleShareProfile} accessibilityLabel="Partager">
+          <Ionicons name="share-outline" size={21} color="#0f172a" />
+        </TouchableOpacity>
       </View>
 
       <ScrollView
@@ -248,282 +298,191 @@ const HostProfileScreen: React.FC = () => {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.profileCard}>
-          <View style={styles.avatarContainer}>
-            {hostProfile.avatar_url ? (
-              <Image
-                source={{ uri: hostProfile.avatar_url }}
-                style={[styles.avatar, { borderColor: accent.primary }]}
-                resizeMode="cover"
-              />
-            ) : (
-              <View style={[styles.avatarPlaceholder, { borderColor: accent.primary, backgroundColor: accent.light }]}>
-                <Text style={[styles.avatarInitials, { color: accent.primary }]}>
-                  {(hostProfile.first_name?.[0] || 'A').toUpperCase()}
-                  {(hostProfile.last_name?.[0] || '').toUpperCase()}
-                </Text>
+        {/* Identité */}
+        <View style={styles.identity}>
+          {hostProfile.avatar_url ? (
+            <Image source={{ uri: hostProfile.avatar_url }} style={styles.avatar} resizeMode="cover" />
+          ) : (
+            <View style={[styles.avatar, styles.avatarPlaceholder]}>
+              <Text style={styles.avatarInitials}>
+                {(hostProfile.first_name?.[0] || 'A').toUpperCase()}
+                {(hostProfile.last_name?.[0] || '').toUpperCase()}
+              </Text>
+            </View>
+          )}
+          <View style={styles.identityText}>
+            <Text style={styles.hostName} numberOfLines={2}>{hostDisplayName}</Text>
+            <Text style={styles.identityMeta} numberOfLines={2}>
+              {[roleTitle, sinceLabel].filter(Boolean).join(' ')}
+            </Text>
+            {placeLabel ? <Text style={styles.identityMeta} numberOfLines={1}>{placeLabel}</Text> : null}
+          </View>
+        </View>
+
+        {hostProfile.identity_verified ? (
+          <View style={styles.verifiedRow}>
+            <Ionicons name="shield-checkmark-outline" size={16} color="#2E7D32" />
+            <Text style={styles.verifiedText}>{t('profile.identityVerified')}</Text>
+          </View>
+        ) : null}
+
+        {/* Chiffres clés, sur une ligne */}
+        {hasAnyStat ? (
+          <View style={styles.facts}>
+            {hasListings ? (
+              <TouchableOpacity style={styles.fact} onPress={scrollToListings} activeOpacity={0.7}>
+                <Text style={styles.factValue}>{vehiclesLoading ? '–' : listingsCount}</Text>
+                <Text style={styles.factLabel}>{t('hostProfile.listings')}</Text>
+              </TouchableOpacity>
+            ) : null}
+            {ratingLabel ? (
+              <View style={[styles.fact, styles.factDivider]}>
+                <View style={styles.factValueRow}>
+                  <Text style={styles.factValue}>{ratingLabel}</Text>
+                  <Ionicons name="star" size={13} color="#0f172a" style={{ marginLeft: 3 }} />
+                </View>
+                <Text style={styles.factLabel}>{t('hostProfile.ratingOutOf5')}</Text>
               </View>
-            )}
-            {hostProfile.identity_verified ? (
-              <View style={[styles.verifiedBadge, { backgroundColor: accent.primary }]}>
-                <Ionicons name="shield-checkmark" size={14} color="#fff" />
+            ) : null}
+            {hasReviews ? (
+              <View style={[styles.fact, styles.factDivider]}>
+                <Text style={styles.factValue}>{hostProfile.total_reviews}</Text>
+                <Text style={styles.factLabel}>{t('hostProfile.reviews')}</Text>
               </View>
             ) : null}
           </View>
-
-          <Text style={styles.hostName}>{hostDisplayName}</Text>
-          <View style={[styles.rolePill, { backgroundColor: accent.light }]}>
-            <Ionicons
-              name={isVehicleContext ? 'car-outline' : 'home-outline'}
-              size={14}
-              color={accent.primary}
-            />
-            <Text style={[styles.rolePillText, { color: accent.primary }]}>
-              {isVehicleContext ? t('hostProfile.ownerOnAkwaHome') : t('hostProfile.hostOnAkwaHome')}
-            </Text>
-          </View>
-          {hostProfile.created_at ? (
-            <Text style={styles.memberSince}>
-              {t('hostProfile.memberSince', { date: formatDate(hostProfile.created_at) })}
-            </Text>
-          ) : null}
-          {(hostProfile.city || hostProfile.country) ? (
-            <View style={styles.locationRow}>
-              <Ionicons name="location-outline" size={14} color="#64748b" />
-              <Text style={styles.locationText}>
-                {[hostProfile.city, hostProfile.country].filter(Boolean).join(', ')}
-              </Text>
-            </View>
-          ) : null}
-        </View>
+        ) : null}
 
         {hostProfile.bio ? (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>{t('hostProfile.about')}</Text>
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>{t('hostProfile.about')}</Text>
             <Text style={styles.bioText}>{hostProfile.bio}</Text>
           </View>
         ) : null}
 
-        {hasAnyStat ? (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>{t('hostProfile.stats')}</Text>
-            <View style={[styles.statsContainer, { borderColor: accent.light, backgroundColor: accent.light }]}>
-              {hasListings ? (
-                <TouchableOpacity
-                  style={[styles.statItem, styles.listingsStatItem, { borderColor: accent.primary, backgroundColor: '#fff' }]}
-                  onPress={scrollToListings}
-                  activeOpacity={0.75}
-                >
-                  <Text style={[styles.statNumber, { color: accent.primary }]}>
-                    {vehiclesLoading ? '…' : listingsCount}
-                  </Text>
-                  <Text style={styles.statLabel} numberOfLines={1}>{t('hostProfile.listings')}</Text>
-                  <View style={[styles.listingsCta, { borderColor: accent.primary }]}>
-                    <Text
-                      style={[styles.listingsCtaText, { color: accent.primary }]}
-                      numberOfLines={1}
-                    >
-                      {t('hostProfile.seeList')}
-                    </Text>
-                    <Ionicons name="chevron-forward" size={10} color={accent.primary} />
-                  </View>
-                </TouchableOpacity>
-              ) : null}
-              {hasReviews ? (
-                <View style={styles.statItem}>
-                  <Ionicons name="chatbubbles-outline" size={20} color={accent.primary} style={{ marginBottom: 4 }} />
-                  <Text style={[styles.statNumber, { color: accent.primary }]}>{hostProfile.total_reviews}</Text>
-                  <Text style={styles.statLabel}>{t('hostProfile.reviews')}</Text>
-                </View>
-              ) : null}
-              {hasRating ? (
-                <View style={styles.statItem}>
-                  <Ionicons name="star" size={20} color="#f59e0b" style={{ marginBottom: 4 }} />
-                  <Text style={[styles.statNumber, { color: accent.primary }]}>{hostProfile.average_rating}</Text>
-                  <Text style={styles.statLabel}>{t('hostProfile.ratingOutOf5')}</Text>
-                </View>
-              ) : null}
-            </View>
-          </View>
-        ) : null}
-
+        {/* Annonces : cartes photo défilantes, comme l'accueil */}
         {hasListings ? (
           <View
-            style={styles.card}
             onLayout={(e) => {
               listingsSectionY.current = e.nativeEvent.layout.y;
             }}
           >
-            {vehiclesLoading ? (
-              <ActivityIndicator size="small" color="#2E7D32" style={{ marginVertical: 16 }} />
+            {properties.length > 0 ? (
+              <Shelf title={t('hostProfile.furnishedResidences')}>
+                {properties.map((p: any) => (
+                  <ListingCard
+                    key={p.id}
+                    icon="home-outline"
+                    cover={
+                      (p.property_photos?.find((x: any) => x.is_main) ?? p.property_photos?.[0])?.url ??
+                      p.images?.[0]
+                    }
+                    title={p.title}
+                    meta={getPropertyCardLocationLabel(p)}
+                    price={fcfa(p.price_per_night) ? `${fcfa(p.price_per_night)} / nuit` : null}
+                    onPress={() => navigation.navigate('PropertyDetails', { propertyId: p.id })}
+                  />
+                ))}
+              </Shelf>
+            ) : null}
+
+            {ownerVehicles.length > 0 ? (
+              <Shelf title={t('hostProfile.vehicles')}>
+                {ownerVehicles.map((v) => (
+                  <ListingCard
+                    key={v.id}
+                    icon="car-outline"
+                    cover={v.images?.[0]}
+                    title={v.title || [v.brand, v.model].filter(Boolean).join(' ')}
+                    meta={[v.brand, v.model].filter(Boolean).join(' ') || null}
+                    price={fcfa(v.price_per_day) ? `${fcfa(v.price_per_day)} / jour` : null}
+                    onPress={() => navigation.navigate('VehicleDetails', { vehicleId: v.id })}
+                  />
+                ))}
+              </Shelf>
+            ) : null}
+
+            {monthlyListings.length > 0 ? (
+              <Shelf title={t('hostProfile.monthly')}>
+                {monthlyListings.map((l) => (
+                  <ListingCard
+                    key={l.id}
+                    icon="key-outline"
+                    cover={l.images?.[0]}
+                    title={l.title}
+                    meta={l.location}
+                    price={fcfa(l.monthly_rent_price) ? `${fcfa(l.monthly_rent_price)} / mois` : null}
+                    onPress={() => navigation.navigate('MonthlyRentalListingDetail', { listingId: l.id })}
+                  />
+                ))}
+              </Shelf>
+            ) : null}
+
+            {hotels.length > 0 ? (
+              <Shelf title={t('hostProfile.hotels')}>
+                {hotels.map((h) => (
+                  <ListingCard
+                    key={h.id}
+                    icon="business-outline"
+                    cover={h.images?.[0]}
+                    title={h.title}
+                    meta={[h.address, h.star_rating ? `${h.star_rating}★` : null].filter(Boolean).join(' · ') || null}
+                    onPress={() => navigation.navigate('HotelEstablishmentDetail', { establishmentId: h.id })}
+                  />
+                ))}
+              </Shelf>
+            ) : null}
+          </View>
+        ) : null}
+
+        {reviews.length > 0 ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>
+              {t('hostProfile.reviewsReceived', { count: String(reviews.length) })}
+            </Text>
+            {reviewsLoading ? (
+              <ActivityIndicator size="small" color="#94a3b8" style={{ marginVertical: 12 }} />
             ) : (
               <>
-                {properties.length > 0 ? (
-                  <View style={{ marginBottom: 16 }}>
-                    <Text style={styles.cardTitle}>{t('hostProfile.furnishedResidences')}</Text>
-                    <PublicHostPropertiesList
-                      properties={properties}
-                      onSelect={(propertyId) =>
-                        navigation.navigate('PropertyDetails', { propertyId })
-                      }
-                    />
+                {reviews.slice(0, 3).map((review, i) => (
+                  <View key={review.id} style={[styles.review, i > 0 && styles.reviewSeparated]}>
+                    <View style={styles.reviewHeader}>
+                      <View style={styles.reviewerAvatar}>
+                        <Text style={styles.reviewerInitial}>
+                          {(review.reviewer_name?.charAt(0) || 'U').toUpperCase()}
+                        </Text>
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.reviewerName}>{review.reviewer_name || t('hostProfile.anonymous')}</Text>
+                        <Text style={styles.reviewDate}>{formatDate(review.created_at)}</Text>
+                      </View>
+                      <View style={styles.reviewStars}>
+                        <Ionicons name="star" size={12} color="#0f172a" />
+                        <Text style={styles.reviewRating}>{review.rating}</Text>
+                      </View>
+                    </View>
+                    {review.comment ? <Text style={styles.reviewComment}>{review.comment}</Text> : null}
+                    <Text style={styles.reviewProperty} numberOfLines={1}>
+                      {review.property_title || t('reviews.property')}
+                    </Text>
                   </View>
-                ) : null}
-
-                {ownerVehicles.length > 0 ? (
-                  <View style={{ marginBottom: 16 }}>
-                    <Text style={styles.cardTitle}>{t('hostProfile.vehicles')}</Text>
-                    <PublicOwnerVehiclesList
-                      vehicles={ownerVehicles}
-                      onSelect={(vehicleId) =>
-                        navigation.navigate('VehicleDetails', { vehicleId })
-                      }
-                    />
-                  </View>
-                ) : null}
-
-                {monthlyListings.length > 0 ? (
-                  <View style={{ marginBottom: 16 }}>
-                    <Text style={styles.cardTitle}>{t('hostProfile.monthly')}</Text>
-                    {monthlyListings.map((listing) => (
-                      <TouchableOpacity
-                        key={listing.id}
-                        style={styles.extraListingRow}
-                        onPress={() =>
-                          navigation.navigate('MonthlyRentalListingDetail', {
-                            listingId: listing.id,
-                          })
-                        }
-                        activeOpacity={0.8}
-                      >
-                        {listing.images?.[0] ? (
-                          <Image
-                            source={{ uri: listing.images[0] }}
-                            style={styles.extraListingThumb}
-                          />
-                        ) : (
-                          <View style={[styles.extraListingThumb, styles.extraListingThumbEmpty]} />
-                        )}
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.extraListingTitle} numberOfLines={1}>
-                            {listing.title}
-                          </Text>
-                          <Text style={styles.extraListingMeta} numberOfLines={1}>
-                            {listing.location || t('hostProfile.monthly')}
-                          </Text>
-                        </View>
-                        <Ionicons name="chevron-forward" size={16} color="#94a3b8" />
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                ) : null}
-
-                {hotels.length > 0 ? (
-                  <View>
-                    <Text style={styles.cardTitle}>{t('hostProfile.hotels')}</Text>
-                    {hotels.map((hotel) => (
-                      <TouchableOpacity
-                        key={hotel.id}
-                        style={styles.extraListingRow}
-                        onPress={() =>
-                          navigation.navigate('HotelEstablishmentDetail', {
-                            establishmentId: hotel.id,
-                          })
-                        }
-                        activeOpacity={0.8}
-                      >
-                        {hotel.images?.[0] ? (
-                          <Image
-                            source={{ uri: hotel.images[0] }}
-                            style={styles.extraListingThumb}
-                          />
-                        ) : (
-                          <View style={[styles.extraListingThumb, styles.extraListingThumbEmpty]} />
-                        )}
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.extraListingTitle} numberOfLines={1}>
-                            {hotel.title}
-                          </Text>
-                          <Text style={styles.extraListingMeta} numberOfLines={1}>
-                            {hotel.address || t('hostProfile.hotel')}
-                            {hotel.star_rating ? ` · ${hotel.star_rating}★` : ''}
-                          </Text>
-                        </View>
-                        <Ionicons name="chevron-forward" size={16} color="#94a3b8" />
-                      </TouchableOpacity>
-                    ))}
-                  </View>
+                ))}
+                {reviews.length > 3 ? (
+                  <Text style={styles.moreReviews}>
+                    {t('hostProfile.moreReviews', { count: String(reviews.length - 3) })}
+                  </Text>
                 ) : null}
               </>
             )}
           </View>
         ) : null}
 
-        {reviews.length > 0 ? (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>
-              {t('hostProfile.reviewsReceived', { count: String(reviews.length) })}
-            </Text>
-            {reviewsLoading ? (
-              <View style={styles.loadingReviewsContainer}>
-                <ActivityIndicator size="small" color="#2E7D32" />
-                <Text style={styles.loadingReviewsText}>{t('hostProfile.loadingReviews')}</Text>
-              </View>
-            ) : (
-              <View style={styles.reviewsContainer}>
-                {reviews.slice(0, 3).map((review) => (
-                <View key={review.id} style={[styles.reviewCard, { borderLeftColor: accent.primary }]}>
-                  <View style={styles.reviewHeader}>
-                    <View style={styles.reviewerInfo}>
-                      <View style={[styles.reviewerAvatar, { backgroundColor: accent.primary }]}>
-                        <Text style={styles.reviewerInitial}>
-                          {review.reviewer_name?.charAt(0) || 'U'}
-                        </Text>
-                      </View>
-                      <View>
-                        <Text style={styles.reviewerName}>{review.reviewer_name || t('hostProfile.anonymous')}</Text>
-                        <Text style={styles.reviewDate}>
-                          {formatDate(review.created_at)}
-                        </Text>
-                      </View>
-                    </View>
-                    <View style={styles.ratingContainer}>
-                      {[1, 2, 3, 4, 5].map((star) => (
-                        <Ionicons
-                          key={star}
-                          name={star <= review.rating ? "star" : "star-outline"}
-                          size={16}
-                          color="#FFD700"
-                        />
-                      ))}
-                    </View>
-                  </View>
-                  {review.comment ? (
-                    <Text style={styles.reviewComment}>{review.comment}</Text>
-                  ) : null}
-                  <Text style={[styles.propertyTitle, { color: accent.primary }]}>
-                    {t('hostProfile.propertyLabel', {
-                      title: review.property_title || t('reviews.property'),
-                    })}
-                  </Text>
-                </View>
-              ))}
-              {reviews.length > 3 ? (
-                <Text style={styles.moreReviews}>
-                  {t('hostProfile.moreReviews', { count: String(reviews.length - 3) })}
-                </Text>
-              ) : null}
-              </View>
-            )}
-          </View>
-        ) : null}
-
-        <View style={[styles.card, styles.contactCard, { borderColor: accent.light }]}>
-          <Text style={styles.cardTitle}>{contactTitle}</Text>
+        {/* Contact */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>{contactTitle}</Text>
           <Text style={styles.contactHint}>
-            {t('hostProfile.contactHint', { name: hostProfile.first_name || roleLabel })}
+            {t('hostProfile.contactHint', { name: firstName })}
           </Text>
-
           {isVehicleContext && contactVehicle ? (
             <ContactOwnerButton
               vehicle={contactVehicle}
@@ -542,450 +501,123 @@ const HostProfileScreen: React.FC = () => {
               openInStack
             />
           ) : null}
-
-          <View style={styles.contactActions}>
-            {hostProfile.email ? (
-              <TouchableOpacity
-                style={styles.contactActionBtn}
-                onPress={() => Linking.openURL(`mailto:${hostProfile.email}`)}
-              >
-                <Ionicons name="mail-outline" size={18} color={accent.primary} />
-                <Text style={styles.contactActionText}>{t('hostProfile.email')}</Text>
-              </TouchableOpacity>
-            ) : null}
-            {hostProfile.phone ? (
-              <TouchableOpacity
-                style={styles.contactActionBtn}
-                onPress={() => Linking.openURL(`tel:${hostProfile.phone}`)}
-              >
-                <Ionicons name="call-outline" size={18} color={accent.primary} />
-                <Text style={styles.contactActionText}>{t('hostProfile.phone')}</Text>
-              </TouchableOpacity>
-            ) : null}
-          </View>
-        </View>
-
-        <View style={[styles.welcomeSection, { backgroundColor: accent.light }]}>
-          <Ionicons name={isVehicleContext ? 'car-outline' : 'home-outline'} size={28} color={accent.primary} />
-          <Text style={styles.welcomeTitle}>
-            {isVehicleContext
-              ? t('hostProfile.rentWith', {
-                  name: hostProfile.first_name || t('hostProfile.thisOwner'),
-                })
-              : t('hostProfile.welcomeAt', {
-                  name: hostProfile.first_name || t('hostProfile.yourHost'),
-                })}
-          </Text>
-          <Text style={styles.welcomeMessage}>
-            {isVehicleContext
-              ? t('hostProfile.ownerWelcomeMsg')
-              : t('hostProfile.hostWelcomeMsg')}
-          </Text>
+          {hostProfile.email || hostProfile.phone ? (
+            <View style={styles.contactLinks}>
+              {hostProfile.email ? (
+                <TouchableOpacity style={styles.contactLink} onPress={() => Linking.openURL(`mailto:${hostProfile.email}`)}>
+                  <Ionicons name="mail-outline" size={17} color="#0f172a" />
+                  <Text style={styles.contactLinkText}>{t('hostProfile.email')}</Text>
+                </TouchableOpacity>
+              ) : null}
+              {hostProfile.phone ? (
+                <TouchableOpacity style={styles.contactLink} onPress={() => Linking.openURL(`tel:${hostProfile.phone}`)}>
+                  <Ionicons name="call-outline" size={17} color="#0f172a" />
+                  <Text style={styles.contactLinkText}>{t('hostProfile.phone')}</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          ) : null}
         </View>
       </ScrollView>
     </SafeAreaView>
   );
 };
 
+const ACCENT = '#2E7D32';
+const INK = '#0f172a';
+const MUTED = '#64748b';
+const LINE = '#e5e7eb';
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f1f5f9',
-  },
-  centerContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-  },
-  loadingText: {
-    marginTop: 10,
-    fontSize: 16,
-    color: '#64748b',
-  },
-  errorTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#1e293b',
-    marginTop: 16,
-    marginBottom: 8,
-  },
-  errorMessage: {
-    fontSize: 16,
-    color: '#64748b',
-    textAlign: 'center',
-    marginBottom: 24,
-  },
-  backButton: {
-    padding: 8,
-  },
-  backButtonText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: HOST_COLORS.primary,
-  },
-  hero: {
-    paddingBottom: 28,
-    overflow: 'hidden',
-  },
-  heroGlow: {
-    position: 'absolute',
-    width: 180,
-    height: 180,
-    borderRadius: 90,
-    opacity: 0.35,
-    top: -40,
-    left: -30,
-  },
+  container: { flex: 1, backgroundColor: '#fff' },
+  centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 20 },
+  loadingText: { marginTop: 12, fontSize: 15, color: MUTED },
+  errorTitle: { fontSize: 18, fontWeight: '700', color: INK, marginTop: 16, marginBottom: 8 },
+  errorMessage: { fontSize: 15, color: MUTED, textAlign: 'center', marginBottom: 20 },
+  backButton: { backgroundColor: ACCENT, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 10 },
+  backButtonText: { color: '#fff', fontSize: 15, fontWeight: '600' },
+
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 12,
-    paddingTop: 8,
-    paddingBottom: 4,
-  },
-  headerIconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTitle: {
-    flex: 1,
-    fontSize: 17,
-    fontWeight: '700',
-    color: '#fff',
-    textAlign: 'center',
-    marginHorizontal: 8,
-  },
-  scrollView: {
-    flex: 1,
-    marginTop: -20,
-  },
-  scrollContent: {
-    paddingHorizontal: 16,
-    paddingBottom: 28,
-  },
-  profileCard: {
-    backgroundColor: '#fff',
-    borderRadius: 20,
-    paddingVertical: 24,
-    paddingHorizontal: 20,
-    alignItems: 'center',
-    marginBottom: 12,
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.08,
-    shadowRadius: 16,
-    elevation: 4,
-  },
-  avatarContainer: {
-    marginBottom: 12,
-    position: 'relative',
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    overflow: 'hidden',
-  },
-  avatar: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    borderWidth: 3,
-  },
-  avatarPlaceholder: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 3,
-  },
-  avatarInitials: {
-    fontSize: 32,
-    fontWeight: '700',
-  },
-  verifiedBadge: {
-    position: 'absolute',
-    bottom: 0,
-    right: -4,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: '#fff',
-  },
-  hostName: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#0f172a',
-    marginBottom: 8,
-    textAlign: 'center',
-  },
-  rolePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-    marginBottom: 6,
-  },
-  rolePillText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  memberSince: {
-    fontSize: 13,
-    color: '#64748b',
-    marginTop: 4,
-  },
-  locationRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginTop: 8,
-  },
-  locationText: {
-    fontSize: 13,
-    color: '#64748b',
-  },
-  card: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    paddingHorizontal: 18,
-    paddingVertical: 18,
-    marginBottom: 12,
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
-    elevation: 2,
-  },
-  cardTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: '#0f172a',
-    marginBottom: 12,
-  },
-  extraListingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#e2e8f0',
-  },
-  extraListingThumb: {
-    width: 52,
-    height: 52,
-    borderRadius: 10,
-    backgroundColor: '#e2e8f0',
-  },
-  extraListingThumbEmpty: {
-    backgroundColor: '#f1f5f9',
-  },
-  extraListingTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#0f172a',
-  },
-  extraListingMeta: {
-    marginTop: 2,
-    fontSize: 12,
-    color: '#64748b',
-  },
-  bioText: {
-    fontSize: 15,
-    color: '#475569',
-    lineHeight: 22,
-  },
-  statsContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingVertical: 16,
-    paddingHorizontal: 8,
-    borderRadius: 14,
-    borderWidth: 1,
-  },
-  statItem: {
-    alignItems: 'center',
-    flex: 1,
-    minWidth: 0,
-    paddingHorizontal: 2,
-  },
-  statNumber: {
-    fontSize: 22,
-    fontWeight: '800',
-    marginBottom: 2,
-  },
-  statLabel: {
-    fontSize: 12,
-    color: '#64748b',
-    textAlign: 'center',
-    fontWeight: '500',
-  },
-  listingsStatItem: {
-    marginHorizontal: 2,
     paddingVertical: 8,
-    paddingHorizontal: 4,
-    borderRadius: 12,
-    borderWidth: 2,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: LINE,
   },
-  listingsCta: {
+  headerIconBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  headerTitle: { flex: 1, textAlign: 'center', fontSize: 16, fontWeight: '600', color: INK },
+
+  scrollView: { flex: 1 },
+  scrollContent: { paddingBottom: 40 },
+
+  identity: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 24 },
+  avatar: { width: 76, height: 76, borderRadius: 38, backgroundColor: '#f1f5f9' },
+  avatarPlaceholder: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#e8f2ea' },
+  avatarInitials: { fontSize: 26, fontWeight: '700', color: ACCENT },
+  identityText: { flex: 1, marginLeft: 16 },
+  hostName: { fontSize: 24, fontWeight: '700', color: INK, letterSpacing: -0.3 },
+  identityMeta: { fontSize: 14, color: MUTED, marginTop: 3 },
+
+  verifiedRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, marginTop: 16, gap: 8 },
+  verifiedText: { fontSize: 14, color: INK },
+
+  facts: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
-    marginTop: 4,
-    paddingHorizontal: 6,
-    paddingVertical: 3,
-    borderRadius: 999,
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    maxWidth: '100%',
-    alignSelf: 'center',
+    marginHorizontal: 20,
+    marginTop: 20,
+    paddingVertical: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: LINE,
   },
-  listingsCtaText: {
-    fontSize: 9,
-    fontWeight: '700',
-    flexShrink: 1,
-  },
-  reviewsContainer: {
-    marginTop: 4,
-  },
-  reviewCard: {
-    backgroundColor: '#f8fafc',
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 10,
-    borderLeftWidth: 4,
-  },
-  reviewHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 8,
-  },
-  reviewerInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-  },
+  fact: { flex: 1, alignItems: 'flex-start', paddingHorizontal: 12 },
+  factDivider: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: LINE },
+  factValueRow: { flexDirection: 'row', alignItems: 'center' },
+  factValue: { fontSize: 18, fontWeight: '700', color: INK },
+  factLabel: { fontSize: 12, color: MUTED, marginTop: 2 },
+
+  section: { paddingHorizontal: 20, paddingTop: 28 },
+  sectionTitle: { fontSize: 18, fontWeight: '700', color: INK, marginBottom: 10 },
+  bioText: { fontSize: 15, lineHeight: 22, color: '#334155' },
+
+  shelf: { paddingTop: 28 },
+  shelfTitle: { paddingHorizontal: 20 },
+  shelfRow: { paddingHorizontal: 20, gap: 14 },
+  listingCard: { width: 210 },
+  listingPhoto: { width: 210, height: 150, borderRadius: 12, backgroundColor: '#f1f5f9' },
+  listingPhotoEmpty: { alignItems: 'center', justifyContent: 'center' },
+  listingTitle: { fontSize: 15, fontWeight: '600', color: INK, marginTop: 8 },
+  listingMeta: { fontSize: 13, color: MUTED, marginTop: 2 },
+  listingPrice: { fontSize: 14, fontWeight: '600', color: INK, marginTop: 4 },
+
+  review: { paddingVertical: 14 },
+  reviewSeparated: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: LINE },
+  reviewHeader: { flexDirection: 'row', alignItems: 'center' },
   reviewerAvatar: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    justifyContent: 'center',
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#f1f5f9',
     alignItems: 'center',
+    justifyContent: 'center',
     marginRight: 10,
   },
-  reviewerInitial: {
-    color: '#fff',
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  reviewerName: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#1e293b',
-  },
-  reviewDate: {
-    fontSize: 12,
-    color: '#64748b',
-    marginTop: 2,
-  },
-  ratingContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  reviewComment: {
-    fontSize: 14,
-    color: '#475569',
-    lineHeight: 20,
-    marginTop: 6,
-    fontStyle: 'italic',
-  },
-  propertyTitle: {
-    fontSize: 12,
-    fontWeight: '600',
-    marginTop: 8,
-  },
-  moreReviews: {
-    fontSize: 13,
-    color: '#64748b',
-    textAlign: 'center',
-    marginTop: 6,
-    fontWeight: '500',
-  },
-  loadingReviewsContainer: {
-    alignItems: 'center',
-    paddingVertical: 16,
-  },
-  loadingReviewsText: {
-    marginTop: 8,
-    fontSize: 14,
-    color: '#64748b',
-  },
-  contactCard: {
-    borderWidth: 1,
-  },
-  contactHint: {
-    fontSize: 14,
-    color: '#64748b',
-    lineHeight: 20,
-    marginBottom: 14,
-  },
-  contactCta: {
-    marginBottom: 12,
-  },
-  contactActions: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  contactActionBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 12,
-    borderRadius: 12,
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  contactActionText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#334155',
-  },
-  welcomeSection: {
-    borderRadius: 16,
-    paddingHorizontal: 20,
-    paddingVertical: 22,
-    marginBottom: 8,
-    alignItems: 'center',
-  },
-  welcomeTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#0f172a',
-    marginTop: 10,
-    marginBottom: 6,
-    textAlign: 'center',
-  },
-  welcomeMessage: {
-    fontSize: 14,
-    color: '#475569',
-    textAlign: 'center',
-    lineHeight: 21,
-  },
+  reviewerInitial: { fontSize: 15, fontWeight: '700', color: '#475569' },
+  reviewerName: { fontSize: 15, fontWeight: '600', color: INK },
+  reviewDate: { fontSize: 12, color: MUTED, marginTop: 1 },
+  reviewStars: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  reviewRating: { fontSize: 13, fontWeight: '600', color: INK },
+  reviewComment: { fontSize: 15, lineHeight: 22, color: '#334155', marginTop: 10 },
+  reviewProperty: { fontSize: 13, color: MUTED, marginTop: 6 },
+  moreReviews: { fontSize: 14, color: MUTED, marginTop: 4 },
+
+  contactHint: { fontSize: 15, color: MUTED, lineHeight: 21, marginBottom: 14 },
+  contactCta: { backgroundColor: ACCENT, borderRadius: 10, width: '100%' },
+  contactLinks: { flexDirection: 'row', gap: 24, marginTop: 16 },
+  contactLink: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4 },
+  contactLinkText: { fontSize: 15, color: INK, textDecorationLine: 'underline' },
 });
 
 export default HostProfileScreen;
