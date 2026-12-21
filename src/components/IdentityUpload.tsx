@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   View,
   Text,
@@ -30,6 +30,8 @@ export const IdentityUpload: React.FC<IdentityUploadProps> = ({
   onUploadSuccess 
 }) => {
   const [uploading, setUploading] = useState(false);
+  // Verrou immédiat contre le double appui (l'état « uploading » arrive un rendu plus tard).
+  const uploadLock = useRef(false);
   const [documentType, setDocumentType] = useState('cni');
   const [selectedFile, setSelectedFile] = useState<{
     uri: string;
@@ -133,6 +135,8 @@ export const IdentityUpload: React.FC<IdentityUploadProps> = ({
       return;
     }
 
+    if (uploadLock.current) return;
+    uploadLock.current = true;
     setUploading(true);
 
     try {
@@ -146,26 +150,23 @@ export const IdentityUpload: React.FC<IdentityUploadProps> = ({
 
       // Utiliser la fonction du hook qui gère tout automatiquement
       await uploadIdentityDocument(file, documentType);
-      
+
+      // Envoi réussi : on vide le formulaire tout de suite, même si l'alerte est fermée sans
+      // toucher « OK » (retour Android, tap à côté). Sinon le bouton restait actif avec le
+      // même fichier et un second appui envoyait la pièce en double.
+      setSelectedFile(null);
+      checkIdentityStatus(true);
+      onUploadSuccess?.();
+
       Alert.alert(
         'Succès',
         'Votre pièce d\'identité a été envoyée avec succès. Elle sera vérifiée par notre équipe.',
-        [
-          {
-            text: 'OK',
-            onPress: () => {
-              setSelectedFile(null);
-              // Mettre à jour le statut de vérification
-              checkIdentityStatus(true);
-              onUploadSuccess?.();
-            }
-          }
-        ]
       );
     } catch (error: any) {
       console.error('Erreur upload:', error);
       Alert.alert('Erreur', error.message || 'Impossible d\'envoyer le document');
     } finally {
+      uploadLock.current = false;
       setUploading(false);
     }
   };
