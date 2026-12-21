@@ -12,6 +12,8 @@ export type GuestBottomNavScreen = 'explorer' | 'recherche' | 'messages' | 'favo
 
 interface GuestModePlaceholderProps {
   icon: keyof typeof Ionicons.glyphMap;
+  /** Titre propre à l'onglet (ex. guest.favoritesTitle) */
+  titleKey?: string;
   /** Clé i18n pour le texte sous le titre (ex. guest.messagesSubtitle) */
   subtitleKey: string;
   isInTabNavigator: boolean;
@@ -24,6 +26,7 @@ interface GuestModePlaceholderProps {
  */
 const GuestModePlaceholder: React.FC<GuestModePlaceholderProps> = ({
   icon,
+  titleKey = 'profile.guestTitle',
   subtitleKey,
   isInTabNavigator,
   bottomNavScreen = 'explorer',
@@ -32,8 +35,8 @@ const GuestModePlaceholder: React.FC<GuestModePlaceholderProps> = ({
   const { t } = useLanguage();
   const { loading: authLoading } = useAuth();
 
-  const goToAuthScreen = (mode: 'login' | 'signup') => {
-    navigation.navigate('Auth' as never, { mode } as never);
+  const goToAuthScreen = () => {
+    navigation.navigate('Auth' as never);
   };
 
   if (authLoading) {
@@ -49,14 +52,11 @@ const GuestModePlaceholder: React.FC<GuestModePlaceholderProps> = ({
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <View style={[styles.centerContainer, styles.content]}>
-        <Ionicons name={icon} size={80} color="#bbb" />
-        <Text style={styles.title}>{t('profile.guestTitle')}</Text>
+        <Ionicons name={icon} size={48} color="#94a3b8" />
+        <Text style={styles.title}>{t(titleKey)}</Text>
         <Text style={styles.subtitle}>{t(subtitleKey)}</Text>
-        <TouchableOpacity style={styles.primaryButton} onPress={() => goToAuthScreen('login')}>
-          <Text style={styles.primaryButtonText}>{t('auth.signIn')}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.secondaryButton} onPress={() => goToAuthScreen('signup')}>
-          <Text style={styles.secondaryButtonText}>{t('auth.signUp')}</Text>
+        <TouchableOpacity style={styles.primaryButton} onPress={goToAuthScreen} accessibilityRole="button">
+          <Text style={styles.primaryButtonText}>{t('guest.cta')}</Text>
         </TouchableOpacity>
       </View>
       {!isInTabNavigator && <BottomNavigationBar activeScreen={bottomNavScreen} />}
@@ -67,7 +67,7 @@ const GuestModePlaceholder: React.FC<GuestModePlaceholderProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: '#fff',
   },
   centerContainer: {
     flex: 1,
@@ -84,25 +84,27 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 22,
     fontWeight: '700',
-    color: '#333',
+    color: '#0f172a',
     marginTop: 16,
     textAlign: 'center',
   },
   subtitle: {
     fontSize: 15,
-    color: '#666',
+    color: '#64748b',
     textAlign: 'center',
-    marginTop: 10,
+    marginTop: 8,
     lineHeight: 22,
+    maxWidth: 300,
   },
   primaryButton: {
-    marginTop: 28,
-    backgroundColor: TRAVELER_COLORS.primary,
-    paddingVertical: 14,
-    paddingHorizontal: 32,
-    borderRadius: 12,
-    minWidth: 220,
+    marginTop: 24,
+    backgroundColor: '#2E7D32',
+    height: 52,
+    paddingHorizontal: 28,
+    borderRadius: 14,
+    minWidth: 240,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   primaryButtonText: {
     color: '#fff',

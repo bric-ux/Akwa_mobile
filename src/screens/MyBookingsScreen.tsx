@@ -866,6 +866,7 @@ const MyBookingsScreen: React.FC = () => {
     return (
       <GuestModePlaceholder
         icon="calendar-outline"
+        titleKey="guest.bookingsTitle"
         subtitleKey="guest.bookingsSubtitle"
         isInTabNavigator={isInTabNavigator}
         bottomNavScreen="explorer"

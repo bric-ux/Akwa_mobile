@@ -487,6 +487,7 @@ const MessagingScreen: React.FC = () => {
     return (
       <GuestModePlaceholder
         icon="chatbubbles-outline"
+        titleKey="guest.messagesTitle"
         subtitleKey="guest.messagesSubtitle"
         isInTabNavigator={isInTabNavigator}
         bottomNavScreen="messages"

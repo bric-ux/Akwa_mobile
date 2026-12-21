@@ -640,18 +640,15 @@ const ProfileScreen: React.FC = () => {
       <Animated.View style={{ flex: 1, opacity: contentOpacity }}>
       <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
         <View style={[styles.centerContainer, styles.guestContent]}>
-          <Ionicons name="person-circle-outline" size={80} color="#bbb" />
-          <Text style={styles.guestTitle}>{t('profile.guestTitle')}</Text>
+          <Ionicons name="person-circle-outline" size={48} color="#94a3b8" />
+          <Text style={styles.guestTitle}>{t('guest.accountTitle')}</Text>
           <Text style={styles.guestSubtitle}>
             {sessionExpired
               ? t('profile.sessionExpiredGuest')
               : t('profile.guestSubtitle')}
           </Text>
-          <TouchableOpacity style={styles.guestPrimaryButton} onPress={() => goToAuthScreen('login')}>
-            <Text style={styles.guestPrimaryButtonText}>{t('auth.signIn')}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.guestSecondaryButton} onPress={() => goToAuthScreen('signup')}>
-            <Text style={styles.guestSecondaryButtonText}>{t('auth.signUp')}</Text>
+          <TouchableOpacity style={styles.guestPrimaryButton} onPress={() => goToAuthScreen('login')} accessibilityRole="button">
+            <Text style={styles.guestPrimaryButtonText}>{t('guest.cta')}</Text>
           </TouchableOpacity>
         </View>
         {!isInTabNavigator && <BottomNavigationBar activeScreen="compte" />}
@@ -1058,25 +1055,27 @@ const styles = StyleSheet.create({
   guestTitle: {
     fontSize: 22,
     fontWeight: '700',
-    color: '#333',
+    color: '#0f172a',
     marginTop: 16,
     textAlign: 'center',
   },
   guestSubtitle: {
     fontSize: 15,
-    color: '#666',
+    color: '#64748b',
     textAlign: 'center',
-    marginTop: 10,
+    marginTop: 8,
     lineHeight: 22,
+    maxWidth: 300,
   },
   guestPrimaryButton: {
-    marginTop: 28,
-    backgroundColor: TRAVELER_COLORS.primary,
-    paddingVertical: 14,
-    paddingHorizontal: 32,
-    borderRadius: 12,
-    minWidth: 220,
+    marginTop: 24,
+    backgroundColor: '#2E7D32',
+    height: 52,
+    paddingHorizontal: 28,
+    borderRadius: 14,
+    minWidth: 240,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   guestPrimaryButtonText: {
     color: '#fff',

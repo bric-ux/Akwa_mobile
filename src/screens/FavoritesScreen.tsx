@@ -106,6 +106,7 @@ const FavoritesScreen: React.FC = () => {
     return (
       <GuestModePlaceholder
         icon="heart-outline"
+        titleKey="guest.favoritesTitle"
         subtitleKey="guest.favoritesSubtitle"
         isInTabNavigator={isInTabNavigator}
         bottomNavScreen="favoris"
