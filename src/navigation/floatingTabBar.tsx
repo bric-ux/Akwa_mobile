@@ -11,15 +11,15 @@ import { tabBarCollapse } from './tabBarScroll';
  * (voir tabBarScroll.ts). Posée par-dessus l'écran : les listes des écrans d'onglets
  * ajoutent TAB_BAR_SPACE_STYLE en bas pour que leur dernier élément passe au-dessus.
  */
-const BAR_HEIGHT = 64;
+const BAR_HEIGHT = 60;
 const RADIUS = BAR_HEIGHT / 2;
 const bottomInset = initialWindowMetrics?.insets.bottom ?? 0;
 // Au-dessus de la barre d'accueil de l'iPhone, sans trop monter.
 const BAR_BOTTOM = Math.max(Math.round(bottomInset * 0.7), 12);
 // Pilule compacte et centrée : jamais toute la largeur, même sur les grands téléphones.
-const BAR_MAX_WIDTH = 300;
+const BAR_MAX_WIDTH = 360;
 const screenWidth = Dimensions.get('window').width;
-const SIDE = Math.max(32, Math.round((screenWidth - BAR_MAX_WIDTH) / 2));
+const SIDE = Math.max(18, Math.round((screenWidth - BAR_MAX_WIDTH) / 2));
 
 function TabBarGlass() {
   return (
@@ -45,8 +45,8 @@ export const FLOATING_TAB_BAR_OPTIONS: BottomTabNavigationOptions = {
     right: SIDE,
     bottom: BAR_BOTTOM,
     height: BAR_HEIGHT,
-    paddingTop: 7,
-    paddingBottom: 7,
+    paddingTop: 5,
+    paddingBottom: 5,
     paddingHorizontal: 2,
     borderRadius: RADIUS,
     borderTopWidth: 0,
@@ -62,7 +62,7 @@ export const FLOATING_TAB_BAR_OPTIONS: BottomTabNavigationOptions = {
     ],
   } as any,
   tabBarItemStyle: { paddingHorizontal: 0 },
-  tabBarLabelStyle: { fontSize: 10, marginTop: 1, letterSpacing: -0.1 },
+  tabBarLabelStyle: { fontSize: 11, marginTop: 2, letterSpacing: -0.1 },
 };
 
 /** Espace à laisser en bas d'une liste d'écran d'onglet pour passer au-dessus de la barre. */
