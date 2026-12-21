@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert, Image, Animated, ActivityIndicator } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
+import { getOptimizedSupabaseImageUrl } from '../utils/media';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect, useRoute, CommonActions } from '@react-navigation/native';
@@ -673,20 +675,24 @@ const ProfileScreen: React.FC = () => {
         {/* Header */}
         <View style={styles.header}>
           <View style={styles.avatarContainer}>
-            <Image
-              source={{ 
-                uri: profile?.avatar_url || 
-                     `https://ui-avatars.com/api/?name=${encodeURIComponent(
-                       (profile?.first_name || 'U') + 
-                       (profile?.last_name ? ' ' + profile.last_name : '')
-                     )}&background=2E7D32&color=FFFFFF&size=100`
-              }}
-              style={styles.avatar}
-              onError={() => {
-                // En cas d'erreur, utiliser l'avatar par défaut
-                console.log('Erreur de chargement de l\'avatar');
-              }}
-            />
+            {/* Initiales tout de suite ; la photo (réduite, en cache) se pose dessus dès qu'elle arrive. */}
+            <View style={[styles.avatar, styles.avatarFallback]}>
+              <Text style={styles.avatarInitials}>
+                {((profile?.first_name || '').charAt(0) + (profile?.last_name || '').charAt(0)).toUpperCase() || 'A'}
+              </Text>
+              {profile?.avatar_url ? (
+                <ExpoImage
+                  source={{
+                    uri: getOptimizedSupabaseImageUrl(profile.avatar_url, { width: 240, height: 240, quality: 80 }),
+                  }}
+                  style={StyleSheet.absoluteFill}
+                  contentFit="cover"
+                  cachePolicy="memory-disk"
+                  transition={120}
+                  recyclingKey={profile.avatar_url}
+                />
+              ) : null}
+            </View>
             {/* Badge de vérification d'identité */}
             {verificationStatus === 'verified' && (
               <View style={styles.verifiedBadge}>
@@ -1114,6 +1120,13 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: '#2E7D32',
   },
+  avatarFallback: {
+    overflow: 'hidden',
+    backgroundColor: '#e8f2ea',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarInitials: { fontSize: 32, fontWeight: '700', color: '#2E7D32' },
   userName: {
     fontSize: 24,
     fontWeight: 'bold',

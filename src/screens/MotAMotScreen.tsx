@@ -13,7 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import GameRulesButton from '../components/game/GameRulesButton';
-import { checkStep, WORD_LENGTH } from '../games/mot/wordLadder';
+import { checkStep, nextStepHint, WORD_LENGTH } from '../games/mot/wordLadder';
 import { useAuth } from '../services/AuthContext';
 import {
   formatGameTime,
@@ -28,6 +28,7 @@ import {
 
 type Phase = 'loading' | 'intro' | 'playing' | 'done' | 'error';
 const ROWS = ['azertyuiop', 'qsdfghjklm', 'wxcvbn'];
+const ordinal = (i: number) => (i === 0 ? '1re' : `${i + 1}e`);
 
 function Tiles({
   word,
@@ -89,6 +90,9 @@ const MotAMotScreen: React.FC = () => {
   const [elapsed, setElapsed] = useState(0);
   const [result, setResult] = useState<GameFinishResult | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Indice : 0 = rien, 1 = lettre à changer montrée, 2 = nouvelle lettre montrée. */
+  const [hintLevel, setHintLevel] = useState(0);
+  const [hint, setHint] = useState<string | null>(null);
   const startRef = useRef(0);
   const [shake] = useState(() => new Animated.Value(0));
 
@@ -179,6 +183,8 @@ const MotAMotScreen: React.FC = () => {
       return;
     }
     setMessage(null);
+    setHint(null);
+    setHintLevel(0);
     const nextLadder = [...ladder, next];
     setLadder(nextLadder);
     if (next === game.end_word) void finish(nextLadder);
@@ -188,6 +194,30 @@ const MotAMotScreen: React.FC = () => {
     if (ladder.length <= 1) return;
     setLadder((l) => l.slice(0, -1));
     setMessage(null);
+    setHint(null);
+    setHintLevel(0);
+  };
+
+  /** 1er appui : quelle lettre changer ; 2e appui : par quelle lettre. */
+  const showHint = () => {
+    if (!game?.end_word) return;
+    const current = ladder[ladder.length - 1];
+    const next = nextStepHint(current, game.end_word, ladder);
+    setMessage(null);
+    if (!next) {
+      setHint('Plus de chemin depuis ce mot : annulez le dernier mot.');
+      return;
+    }
+    let pos = 0;
+    while (pos < WORD_LENGTH && next[pos] === current[pos]) pos += 1;
+    setSelected(pos);
+    if (hintLevel === 0) {
+      setHint(`Indice : changez la ${ordinal(pos)} lettre.`);
+      setHintLevel(1);
+    } else {
+      setHint(`Indice : mettez « ${next[pos].toUpperCase()} » à la ${ordinal(pos)} lettre.`);
+      setHintLevel(2);
+    }
   };
 
   const share = () => {
@@ -244,7 +274,10 @@ const MotAMotScreen: React.FC = () => {
           </View>
           <Tiles word="????" goal />
           <Text style={styles.introTitle}>Une lettre à la fois</Text>
-          <Text style={styles.introSub}>Que des vrais mots. Le plus vite possible.</Text>
+          <Text style={styles.introSub}>
+            Passez du mot de départ au mot orange en changeant une seule lettre à chaque coup. Chaque étape doit
+            être un vrai mot. Bloqué ? Touchez « Indice ».
+          </Text>
           {message ? <Text style={styles.error}>{message}</Text> : null}
           <TouchableOpacity
             style={[styles.playBtn, (busy || phase === 'error') && { opacity: 0.5 }]}
@@ -269,7 +302,21 @@ const MotAMotScreen: React.FC = () => {
           <Animated.View style={{ transform: [{ translateX: shake }], marginTop: 8 }}>
             <Tiles word={ladder[ladder.length - 1]} target={game.end_word} selected={selected} onSelect={setSelected} />
           </Animated.View>
-          <Text style={styles.error}>{message ?? ' '}</Text>
+          {message ? (
+            <Text style={styles.error}>{message}</Text>
+          ) : (
+            <Text style={styles.hintText}>{hint ?? 'Touchez une lettre, puis choisissez la nouvelle.'}</Text>
+          )}
+          <TouchableOpacity
+            style={styles.hintBtn}
+            onPress={showHint}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel="Indice"
+          >
+            <Ionicons name="bulb-outline" size={15} color="#9a3412" />
+            <Text style={styles.hintBtnText}>{hintLevel === 1 ? 'Encore un indice' : 'Indice'}</Text>
+          </TouchableOpacity>
 
           <View style={[styles.dots, { marginVertical: 4 }]}>
             <View style={[styles.dot, { width: 6, height: 6 }]} />
@@ -399,7 +446,20 @@ const styles = StyleSheet.create({
   dots: { alignItems: 'center', gap: 4, marginVertical: 12 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#f97316' },
   introTitle: { fontSize: 24, fontWeight: '900', color: '#0f172a', marginTop: 24 },
-  introSub: { fontSize: 14, color: '#64748b', marginTop: 4 },
+  introSub: { fontSize: 15, color: '#475569', marginTop: 8, textAlign: 'center', lineHeight: 22, maxWidth: 320 },
+  hintText: { textAlign: 'center', color: '#475569', fontSize: 13, marginTop: 6, minHeight: 18 },
+  hintBtn: {
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 6,
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    backgroundColor: '#ffedd5',
+  },
+  hintBtnText: { fontSize: 13, fontWeight: '700', color: '#9a3412' },
   playBtn: {
     marginTop: 32,
     flexDirection: 'row',
