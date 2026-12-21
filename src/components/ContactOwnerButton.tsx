@@ -20,6 +20,9 @@ interface ContactOwnerButtonProps {
   size?: 'small' | 'medium' | 'large';
   showIcon?: boolean;
   style?: any;
+  /** Style du texte, ajouté après celui de la variante. */
+  textStyle?: any;
+  label?: string;
   /** Ouvre la messagerie sur la pile (retour = écran précédent, ex. vitrine profil) */
   openInStack?: boolean;
 }
@@ -30,6 +33,8 @@ const ContactOwnerButton: React.FC<ContactOwnerButtonProps> = ({
   size = 'medium',
   showIcon = true,
   style,
+  textStyle,
+  label = 'Contacter',
   openInStack = false,
 }) => {
   const navigation = useNavigation();
@@ -203,6 +208,9 @@ const ContactOwnerButton: React.FC<ContactOwnerButtonProps> = ({
         break;
     }
     
+    if (textStyle) {
+      baseStyle.push(textStyle);
+    }
     return baseStyle;
   };
 
@@ -237,7 +245,7 @@ const ContactOwnerButton: React.FC<ContactOwnerButtonProps> = ({
         />
       )}
       <Text style={getTextStyle()} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
-        Contacter
+        {label}
       </Text>
     </>
   );

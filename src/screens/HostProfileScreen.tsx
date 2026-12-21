@@ -507,18 +507,24 @@ const HostProfileScreen: React.FC = () => {
           {isVehicleContext && contactVehicle ? (
             <ContactOwnerButton
               vehicle={contactVehicle}
-              variant="primary"
+              variant="outline"
+              showIcon={false}
+              label={t('hostProfile.contactOwnerLabel')}
               size="large"
               style={styles.contactCta}
+              textStyle={styles.contactCtaText}
               openInStack
             />
           ) : null}
           {!isVehicleContext && contactProperty ? (
             <ContactHostButton
               property={contactProperty}
-              variant="primary"
+              variant="outline"
+              showIcon={false}
+              label={t('hostProfile.contactName', { name: firstName })}
               size="large"
               style={styles.contactCta}
+              textStyle={styles.contactCtaText}
               openInStack
             />
           ) : null}
@@ -649,7 +655,8 @@ const styles = StyleSheet.create({
   moreReviews: { fontSize: 14, color: MUTED, marginTop: 4 },
 
   contactHint: { fontSize: 15, color: MUTED, lineHeight: 21, marginBottom: 14 },
-  contactCta: { backgroundColor: ACCENT, borderRadius: 10, width: '100%' },
+  contactCta: { backgroundColor: '#fff', borderColor: INK, borderWidth: 1, borderRadius: 10, width: '100%' },
+  contactCtaText: { color: INK, fontWeight: '600' },
   contactLinks: { flexDirection: 'row', gap: 24, marginTop: 16 },
   contactLink: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4 },
   contactLinkText: { fontSize: 15, color: INK, textDecorationLine: 'underline' },

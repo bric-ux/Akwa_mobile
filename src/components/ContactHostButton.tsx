@@ -20,6 +20,8 @@ interface ContactHostButtonProps {
   label?: string;
   accentColor?: string;
   style?: any;
+  /** Style du texte, ajouté après celui de la variante. */
+  textStyle?: any;
   /** Ouvre la messagerie sur la pile (retour = fiche propriété). false = onglet Messages de l'accueil */
   openInStack?: boolean;
 }
@@ -32,6 +34,7 @@ const ContactHostButton: React.FC<ContactHostButtonProps> = ({
   label = "Contacter l'hôte",
   accentColor,
   style,
+  textStyle,
   openInStack = true,
 }) => {
   const navigation = useNavigation();
@@ -180,6 +183,9 @@ const ContactHostButton: React.FC<ContactHostButtonProps> = ({
         break;
     }
     
+    if (textStyle) {
+      baseStyle.push(textStyle);
+    }
     return baseStyle;
   };
 
