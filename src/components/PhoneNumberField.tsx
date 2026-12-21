@@ -16,6 +16,10 @@ type Props = {
   onLocalChange: (local: string) => void;
   countries?: CountryDial[];
   disabled?: boolean;
+  /** Un seul cadre : indicatif à gauche, séparé par un trait (écran de connexion). */
+  framed?: boolean;
+  autoFocus?: boolean;
+  onSubmitEditing?: () => void;
 };
 
 const PhoneNumberField: React.FC<Props> = ({
@@ -25,6 +29,9 @@ const PhoneNumberField: React.FC<Props> = ({
   onLocalChange,
   countries = PHONE_AUTH_COUNTRIES,
   disabled = false,
+  framed = false,
+  autoFocus,
+  onSubmitEditing,
 }) => {
   const [pickerOpen, setPickerOpen] = useState(false);
   const selected = countries.find((c) => c.dial === dial) ?? countries.find((c) => c.code === 'CI')!;
@@ -37,9 +44,9 @@ const PhoneNumberField: React.FC<Props> = ({
   }, [disabled]);
 
   return (
-    <View style={styles.row}>
+    <View style={framed ? styles.frame : styles.row}>
       <TouchableOpacity
-        style={[styles.dialButton, disabled && styles.dialButtonDisabled]}
+        style={[framed ? styles.frameDial : styles.dialButton, disabled && styles.dialButtonDisabled]}
         onPress={openPicker}
         disabled={disabled}
         activeOpacity={0.7}
@@ -49,10 +56,13 @@ const PhoneNumberField: React.FC<Props> = ({
       >
         <Text style={styles.dialFlag}>{selected.flag}</Text>
         <Text style={styles.dialText}>{selected.dial}</Text>
-        <Ionicons name="chevron-down" size={16} color="#666" />
+        <Ionicons name="chevron-down" size={framed ? 14 : 16} color={framed ? '#94a3b8' : '#666'} />
       </TouchableOpacity>
       <TextInput
-        style={[styles.localInput, authFormInputTextStyle, disabled && styles.inputDisabled]}
+        style={[framed ? styles.frameInput : styles.localInput, authFormInputTextStyle, disabled && styles.inputDisabled]}
+        autoFocus={autoFocus}
+        onSubmitEditing={onSubmitEditing}
+        returnKeyType={onSubmitEditing ? 'next' : undefined}
         value={local}
         onChangeText={onLocalChange}
         placeholder="07 00 00 00 00"
@@ -112,6 +122,27 @@ const PhoneNumberField: React.FC<Props> = ({
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 8 },
+  frame: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 56,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: '#0f172a',
+    paddingHorizontal: 14,
+    backgroundColor: '#fff',
+  },
+  frameDial: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 28,
+    paddingRight: 12,
+    marginRight: 12,
+    borderRightWidth: 1.5,
+    borderRightColor: '#e5e7eb',
+  },
+  frameInput: { flex: 1, fontSize: 17, height: '100%', paddingVertical: 0 },
   dialButton: {
     flexDirection: 'row',
     alignItems: 'center',
