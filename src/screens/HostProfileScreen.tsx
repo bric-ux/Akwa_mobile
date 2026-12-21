@@ -227,9 +227,15 @@ const HostProfileScreen: React.FC = () => {
   }
 
   const firstName = hostProfile.first_name || roleLabel;
-  const sinceLabel = hostProfile.created_at
-    ? t('hostProfile.since', { date: formatDate(hostProfile.created_at) })
-    : null;
+  const tenure = (() => {
+    if (!hostProfile.created_at) return null;
+    const start = new Date(hostProfile.created_at);
+    const now = new Date();
+    const months = Math.max(1, (now.getFullYear() - start.getFullYear()) * 12 + now.getMonth() - start.getMonth());
+    if (months < 12) return { value: String(months), label: t('hostProfile.monthsOn') };
+    const years = Math.floor(months / 12);
+    return { value: String(years), label: t(years > 1 ? 'hostProfile.yearsOn' : 'hostProfile.yearOn') };
+  })();
   const roleTitle = roleLabel.charAt(0).toUpperCase() + roleLabel.slice(1);
   const placeLabel = [hostProfile.city, hostProfile.country].filter(Boolean).join(', ');
   const ratingLabel = hasRating
@@ -298,56 +304,71 @@ const HostProfileScreen: React.FC = () => {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Identité */}
-        <View style={styles.identity}>
-          {hostProfile.avatar_url ? (
-            <Image source={{ uri: hostProfile.avatar_url }} style={styles.avatar} resizeMode="cover" />
-          ) : (
-            <View style={[styles.avatar, styles.avatarPlaceholder]}>
-              <Text style={styles.avatarInitials}>
-                {(hostProfile.first_name?.[0] || 'A').toUpperCase()}
-                {(hostProfile.last_name?.[0] || '').toUpperCase()}
-              </Text>
+        {/* Carte de profil */}
+        <View style={styles.card}>
+          <View style={styles.cardLeft}>
+            <View>
+              {hostProfile.avatar_url ? (
+                <Image source={{ uri: hostProfile.avatar_url }} style={styles.avatar} resizeMode="cover" />
+              ) : (
+                <View style={[styles.avatar, styles.avatarPlaceholder]}>
+                  <Text style={styles.avatarInitials}>
+                    {(hostProfile.first_name?.[0] || 'A').toUpperCase()}
+                    {(hostProfile.last_name?.[0] || '').toUpperCase()}
+                  </Text>
+                </View>
+              )}
+              {hostProfile.identity_verified ? (
+                <View style={styles.verifiedBadge}>
+                  <Ionicons name="shield-checkmark" size={14} color="#fff" />
+                </View>
+              ) : null}
             </View>
-          )}
-          <View style={styles.identityText}>
             <Text style={styles.hostName} numberOfLines={2}>{hostDisplayName}</Text>
-            <Text style={styles.identityMeta} numberOfLines={2}>
-              {[roleTitle, sinceLabel].filter(Boolean).join(' ')}
-            </Text>
-            {placeLabel ? <Text style={styles.identityMeta} numberOfLines={1}>{placeLabel}</Text> : null}
+            <Text style={styles.cardRole} numberOfLines={1}>{roleTitle}</Text>
           </View>
-        </View>
-
-        {hostProfile.identity_verified ? (
-          <View style={styles.verifiedRow}>
-            <Ionicons name="shield-checkmark-outline" size={16} color="#2E7D32" />
-            <Text style={styles.verifiedText}>{t('profile.identityVerified')}</Text>
-          </View>
-        ) : null}
-
-        {/* Chiffres clés, sur une ligne */}
-        {hasAnyStat ? (
-          <View style={styles.facts}>
+          <View style={styles.cardStats}>
             {hasListings ? (
-              <TouchableOpacity style={styles.fact} onPress={scrollToListings} activeOpacity={0.7}>
-                <Text style={styles.factValue}>{vehiclesLoading ? '–' : listingsCount}</Text>
-                <Text style={styles.factLabel}>{t('hostProfile.listings')}</Text>
+              <TouchableOpacity onPress={scrollToListings} activeOpacity={0.7}>
+                <Text style={styles.statValue}>{vehiclesLoading ? '–' : listingsCount}</Text>
+                <Text style={styles.statLabel}>{t('hostProfile.listings')}</Text>
               </TouchableOpacity>
             ) : null}
             {ratingLabel ? (
-              <View style={[styles.fact, styles.factDivider]}>
+              <View>
                 <View style={styles.factValueRow}>
-                  <Text style={styles.factValue}>{ratingLabel}</Text>
-                  <Ionicons name="star" size={13} color="#0f172a" style={{ marginLeft: 3 }} />
+                  <Text style={styles.statValue}>{ratingLabel}</Text>
+                  <Ionicons name="star" size={14} color={INK} style={{ marginLeft: 3 }} />
                 </View>
-                <Text style={styles.factLabel}>{t('hostProfile.ratingOutOf5')}</Text>
+                <Text style={styles.statLabel}>{t('hostProfile.ratingOutOf5')}</Text>
+              </View>
+            ) : hasReviews ? (
+              <View>
+                <Text style={styles.statValue}>{hostProfile.total_reviews}</Text>
+                <Text style={styles.statLabel}>{t('hostProfile.reviews')}</Text>
               </View>
             ) : null}
-            {hasReviews ? (
-              <View style={[styles.fact, styles.factDivider]}>
-                <Text style={styles.factValue}>{hostProfile.total_reviews}</Text>
-                <Text style={styles.factLabel}>{t('hostProfile.reviews')}</Text>
+            {tenure ? (
+              <View>
+                <Text style={styles.statValue}>{tenure.value}</Text>
+                <Text style={styles.statLabel}>{tenure.label}</Text>
+              </View>
+            ) : null}
+          </View>
+        </View>
+
+        {hostProfile.identity_verified || placeLabel ? (
+          <View style={styles.infoList}>
+            {hostProfile.identity_verified ? (
+              <View style={styles.infoRow}>
+                <Ionicons name="shield-checkmark-outline" size={18} color={INK} />
+                <Text style={styles.infoText}>{t('profile.identityVerified')}</Text>
+              </View>
+            ) : null}
+            {placeLabel ? (
+              <View style={styles.infoRow}>
+                <Ionicons name="location-outline" size={18} color={INK} />
+                <Text style={styles.infoText}>{placeLabel}</Text>
               </View>
             ) : null}
           </View>
@@ -543,8 +564,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: LINE,
   },
   headerIconBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   headerTitle: { flex: 1, textAlign: 'center', fontSize: 16, fontWeight: '600', color: INK },
@@ -552,31 +571,47 @@ const styles = StyleSheet.create({
   scrollView: { flex: 1 },
   scrollContent: { paddingBottom: 40 },
 
-  identity: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 24 },
-  avatar: { width: 76, height: 76, borderRadius: 38, backgroundColor: '#f1f5f9' },
-  avatarPlaceholder: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#e8f2ea' },
-  avatarInitials: { fontSize: 26, fontWeight: '700', color: ACCENT },
-  identityText: { flex: 1, marginLeft: 16 },
-  hostName: { fontSize: 24, fontWeight: '700', color: INK, letterSpacing: -0.3 },
-  identityMeta: { fontSize: 14, color: MUTED, marginTop: 3 },
-
-  verifiedRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, marginTop: 16, gap: 8 },
-  verifiedText: { fontSize: 14, color: INK },
-
-  facts: {
+  card: {
     flexDirection: 'row',
     marginHorizontal: 20,
     marginTop: 20,
-    paddingVertical: 14,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: LINE,
+    paddingVertical: 24,
+    paddingHorizontal: 20,
+    backgroundColor: '#fff',
+    borderRadius: 24,
+    shadowColor: '#0f172a',
+    shadowOpacity: 0.12,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
   },
-  fact: { flex: 1, alignItems: 'flex-start', paddingHorizontal: 12 },
-  factDivider: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: LINE },
+  cardLeft: { flex: 1.3, alignItems: 'center', justifyContent: 'center', paddingRight: 12 },
+  avatar: { width: 96, height: 96, borderRadius: 48, backgroundColor: '#f1f5f9' },
+  avatarPlaceholder: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#e8f2ea' },
+  avatarInitials: { fontSize: 32, fontWeight: '700', color: ACCENT },
+  verifiedBadge: {
+    position: 'absolute',
+    right: 0,
+    bottom: 2,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: ACCENT,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: '#fff',
+  },
+  hostName: { fontSize: 24, fontWeight: '700', color: INK, letterSpacing: -0.3, marginTop: 12, textAlign: 'center' },
+  cardRole: { fontSize: 13, fontWeight: '600', color: MUTED, marginTop: 2 },
+  cardStats: { flex: 1, justifyContent: 'center', gap: 16, paddingLeft: 8 },
+  statValue: { fontSize: 22, fontWeight: '700', color: INK },
+  statLabel: { fontSize: 11, fontWeight: '600', color: MUTED, marginTop: 1 },
   factValueRow: { flexDirection: 'row', alignItems: 'center' },
-  factValue: { fontSize: 18, fontWeight: '700', color: INK },
-  factLabel: { fontSize: 12, color: MUTED, marginTop: 2 },
+
+  infoList: { paddingHorizontal: 20, paddingTop: 24, gap: 12 },
+  infoRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  infoText: { fontSize: 15, color: INK },
 
   section: { paddingHorizontal: 20, paddingTop: 28 },
   sectionTitle: { fontSize: 18, fontWeight: '700', color: INK, marginBottom: 10 },
@@ -592,8 +627,8 @@ const styles = StyleSheet.create({
   listingMeta: { fontSize: 13, color: MUTED, marginTop: 2 },
   listingPrice: { fontSize: 14, fontWeight: '600', color: INK, marginTop: 4 },
 
-  review: { paddingVertical: 14 },
-  reviewSeparated: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: LINE },
+  review: { paddingVertical: 12 },
+  reviewSeparated: { marginTop: 8 },
   reviewHeader: { flexDirection: 'row', alignItems: 'center' },
   reviewerAvatar: {
     width: 36,
