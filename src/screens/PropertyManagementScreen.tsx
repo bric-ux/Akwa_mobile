@@ -354,7 +354,7 @@ const PropertyManagementScreen: React.FC = () => {
 
         {/* Co-hôtes : visible uniquement par l'hôte principal */}
         {user && isOwner && (
-          <PropertyCohostsSection propertyId={propertyId} hostId={user.id} />
+          <PropertyCohostsSection propertyId={propertyId} propertyTitle={property.title} hostId={user.id} />
         )}
 
         {/* Option Supprimer (hôte principal uniquement) */}

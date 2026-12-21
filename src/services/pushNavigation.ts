@@ -165,6 +165,12 @@ export function navigateFromPushData(
     return true;
   }
 
+  // Transfert d'un logement à un co-hôte : la proposition s'affiche en haut de « Mes propriétés ».
+  if (data.transfer_id) {
+    navigationRef.navigate('MyProperties');
+    return true;
+  }
+
   if (type === PUSH_TYPE_ZIP_DAILY || data.screen === 'ZipGame') {
     navigationRef.navigate('ZipGame');
     return true;

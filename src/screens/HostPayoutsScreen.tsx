@@ -36,6 +36,8 @@ interface PayoutRow {
   payment: { status: string; paid_at: string | null } | null;
   /** Co-hôtes : « to_cohost » = versement destiné au co-hôte ; « as_cohost » = je suis le co-hôte payé. */
   cohostRole?: 'to_cohost' | 'as_cohost' | null;
+  /** Logement transféré depuis : je ne lis plus la réservation, mais ce versement m'est dû. */
+  transferred?: boolean;
 }
 
 const formatDate = (iso: string) => {
@@ -113,10 +115,21 @@ const HostPayoutsScreen: React.FC = () => {
         propertiesMap = new Map((props ?? []).map((p: { id: string; title: string }) => [p.id, { title: p.title }]));
       }
 
+      // Après un transfert, l'ancien hôte ne lit plus la réservation : dates et titre viennent d'ici.
+      type Stay = { booking_id: string; check_in_date: string; check_out_date: string; property_title: string };
+      const missing = rows.some((r) => !bookingsMap.has(r.booking_id));
+      const { data: stays } = missing ? await (supabase as any).rpc('my_payout_stays') : { data: [] };
+      const staysMap = new Map<string, Stay>(((stays ?? []) as Stay[]).map((s) => [s.booking_id, s]));
+
       const payoutsWithDetails: PayoutRow[] = rows.map((r) => {
-        const booking = bookingsMap.get(r.booking_id);
+        const stay = staysMap.get(r.booking_id);
+        const booking = bookingsMap.get(r.booking_id) ?? (stay ? { ...stay, property_id: null } : undefined);
         const payment = paymentsMap.get(r.payment_id);
-        const prop = booking?.property_id ? propertiesMap.get(booking.property_id) : null;
+        const prop = booking?.property_id
+          ? propertiesMap.get(booking.property_id)
+          : stay
+            ? { title: stay.property_title }
+            : null;
         return {
           id: r.id,
           host_amount: r.host_amount,
@@ -132,6 +145,7 @@ const HostPayoutsScreen: React.FC = () => {
               }
             : null,
           payment: payment ? { status: payment.status, paid_at: payment.paid_at } : null,
+          transferred: !bookingsMap.has(r.booking_id) && !!stay,
           cohostRole:
             r.host_id !== user.id
               ? 'as_cohost'
@@ -221,7 +235,7 @@ const HostPayoutsScreen: React.FC = () => {
             const title = p.booking?.properties?.title ?? 'Résidence';
             // Un versement n'existe qu'après le paiement du voyageur (le co-hôte ne lit pas les paiements).
             const guestPaid =
-              p.payment?.status === 'completed' || !!p.payment?.paid_at || p.cohostRole === 'as_cohost';
+              p.payment?.status === 'completed' || !!p.payment?.paid_at || p.cohostRole === 'as_cohost' || p.transferred;
             const adminPaid = p.admin_payment_status === 'paid';
             const dates =
               p.booking?.check_in_date && p.booking?.check_out_date
