@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import GameRulesButton from '../components/game/GameRulesButton';
@@ -93,6 +94,8 @@ const MotAMotScreen: React.FC = () => {
   /** Indice : 0 = rien, 1 = lettre à changer montrée, 2 = nouvelle lettre montrée. */
   const [hintLevel, setHintLevel] = useState(0);
   const [hint, setHint] = useState<string | null>(null);
+  /** Indices vus pendant la partie : 15 s de pénalité chacun (comptés par le serveur). */
+  const [hintsUsed, setHintsUsed] = useState(0);
   const startRef = useRef(0);
   const [shake] = useState(() => new Animated.Value(0));
 
@@ -113,6 +116,9 @@ const MotAMotScreen: React.FC = () => {
       return;
     }
     setLadder([g.start_word ?? '']);
+    AsyncStorage.getItem(`mot_hints_${g.session_id}`)
+      .then((v) => setHintsUsed(Number(v) || 0))
+      .catch(() => {});
     startRef.current = Date.now() - (g.elapsed_ms ?? 0);
     setPhase('playing');
   }, []);
@@ -154,7 +160,7 @@ const MotAMotScreen: React.FC = () => {
     if (!game) return;
     setBusy(true);
     try {
-      setResult(await gameFinish({ sessionId: game.session_id, path }));
+      setResult(await gameFinish({ sessionId: game.session_id, path, hints: hintsUsed }));
       setPhase('done');
     } catch (err) {
       setMessage(serverErrorMessage(err));
@@ -211,6 +217,11 @@ const MotAMotScreen: React.FC = () => {
     let pos = 0;
     while (pos < WORD_LENGTH && next[pos] === current[pos]) pos += 1;
     setSelected(pos);
+    if (hintLevel < 2) {
+      const used = hintsUsed + 1;
+      setHintsUsed(used);
+      if (game.session_id) AsyncStorage.setItem(`mot_hints_${game.session_id}`, String(used)).catch(() => {});
+    }
     if (hintLevel === 0) {
       setHint(`Indice : changez la ${ordinal(pos)} lettre.`);
       setHintLevel(1);
@@ -276,7 +287,7 @@ const MotAMotScreen: React.FC = () => {
           <Text style={styles.introTitle}>Une lettre à la fois</Text>
           <Text style={styles.introSub}>
             Passez du mot de départ au mot orange en changeant une seule lettre à chaque coup. Chaque étape doit
-            être un vrai mot. Bloqué ? Touchez « Indice ».
+            être un vrai mot. Bloqué ? « Indice » vous aide, contre 15 secondes.
           </Text>
           {message ? <Text style={styles.error}>{message}</Text> : null}
           <TouchableOpacity
@@ -315,7 +326,10 @@ const MotAMotScreen: React.FC = () => {
             accessibilityLabel="Indice"
           >
             <Ionicons name="bulb-outline" size={15} color="#9a3412" />
-            <Text style={styles.hintBtnText}>{hintLevel === 1 ? 'Encore un indice' : 'Indice'}</Text>
+            <Text style={styles.hintBtnText}>
+              {hintLevel === 1 ? 'Encore un indice' : 'Indice'}
+              {hintLevel < 2 ? ' · +15 s' : ''}
+            </Text>
           </TouchableOpacity>
 
           <View style={[styles.dots, { marginVertical: 4 }]}>
@@ -355,6 +369,11 @@ const MotAMotScreen: React.FC = () => {
             <Ionicons name="trophy" size={40} color="#fff" />
           </View>
           <Text style={styles.doneTime}>{formatGameTime(result.time_ms)}</Text>
+          {hintsUsed > 0 && result.status === 'saved' ? (
+            <Text style={styles.hintText}>
+              dont {hintsUsed * 15} s d'indice{hintsUsed > 1 ? 's' : ''}
+            </Text>
+          ) : null}
           <View style={styles.pills}>
             <View style={[styles.pill, { backgroundColor: '#f1f5f9' }]}>
               <Text style={[styles.pillText, { color: '#334155' }]}>{result.steps} étapes</Text>
