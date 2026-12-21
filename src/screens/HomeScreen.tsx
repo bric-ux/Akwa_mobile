@@ -14,7 +14,7 @@ import DraftResumeBubble from '../components/DraftResumeBubble';
 import ImageCarousel from '../components/ImageCarousel';
 import HomeCategoryPills from '../components/home/HomeCategoryPills';
 import HomeStayTypeShelves from '../components/home/HomeStayTypeShelves';
-import ZipDailyCard from '../components/zip/ZipDailyCard';
+import HomeGameCard from '../components/game/HomeGameCard';
 import HomeGroupPlanBanner from '../components/home/HomeGroupPlanBanner';
 import { useFeatureFlags } from '../contexts/FeatureFlagsContext';
 import MatchPredictionBanner from '../components/MatchPredictionBanner';
@@ -300,13 +300,15 @@ const HomeScreen: React.FC = () => {
   const listFooter = useMemo(
     () => (
       <>
+        {/* AkwaHome Game : défis du jour, une nuit offerte chaque mois */}
+        <HomeGameCard />
+
         {/* Payer à plusieurs / Le Plan : la fonctionnalité qui nous distingue */}
         {groupPaymentEnabled ? <HomeGroupPlanBanner onPress={() => (navigation as any).navigate('PlanBuilder')} /> : null}
 
         {showDeferredHeaderContent ? (
           <>
             <MatchPredictionBanner />
-            <ZipDailyCard />
           </>
         ) : null}
 

@@ -42,6 +42,9 @@ import SettingsScreen from '../screens/SettingsScreen';
 import HelpAssistantScreen from '../screens/HelpAssistantScreen';
 import ZipGameScreen from '../screens/ZipGameScreen';
 import ZipLeaderboardScreen from '../screens/ZipLeaderboardScreen';
+import GameHubScreen from '../screens/GameHubScreen';
+import MotAMotScreen from '../screens/MotAMotScreen';
+import GameLeaderboardScreen from '../screens/GameLeaderboardScreen';
 import MatchPredictionScreen from '../screens/MatchPredictionScreen';
 import FavoritesScreen from '../screens/FavoritesScreen';
 import SupabaseTestScreen from '../screens/SupabaseTestScreen';
@@ -941,6 +944,17 @@ const AppNavigator = () => {
             title: 'Classement Zip',
             headerShown: false,
           }}
+        />
+        <Stack.Screen name="GameHub" component={GameHubScreen} options={{ title: 'AkwaHome Game', headerShown: false }} />
+        <Stack.Screen
+          name="MotAMot"
+          component={MotAMotScreen}
+          options={{ title: 'Mot à Mot', headerShown: false, gestureEnabled: false }}
+        />
+        <Stack.Screen
+          name="GameLeaderboard"
+          component={GameLeaderboardScreen}
+          options={{ title: 'Classement', headerShown: false }}
         />
         <Stack.Screen
           name="MatchPrediction"
