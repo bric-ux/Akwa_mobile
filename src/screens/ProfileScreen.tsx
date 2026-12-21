@@ -35,6 +35,22 @@ import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
 import { onTabScroll } from '../navigation/tabBarScroll';
 import { fetchHasCohostAccess } from '../hooks/useCohosts';
 
+/**
+ * Derniers espaces connus (hôte, véhicules, bail, hôtels…) par compte : la zone s'affiche
+ * tout de suite à l'ouverture du profil, puis se revérifie en arrière-plan. Gardés aussi sur
+ * le téléphone pour le prochain lancement. Jamais repris pour un autre compte.
+ */
+type KnownSpaces = {
+  pending: boolean;
+  cohost: boolean;
+  vehicles: boolean;
+  monthly: boolean;
+  hotels: boolean;
+  candidatureAlerts: number;
+};
+const SPACES_STORAGE_PREFIX = 'profile_spaces_v1:';
+const knownSpaces = new Map<string, KnownSpaces>();
+
 const ProfileScreen: React.FC = () => {
   const navigation = useNavigation();
   const route = useRoute();
@@ -51,14 +67,15 @@ const ProfileScreen: React.FC = () => {
   const { getApplications } = useHostApplications();
   const { getMyVehicles } = useVehicles();
   const [showEmailVerification, setShowEmailVerification] = useState(false);
-  const [hasPendingApplications, setHasPendingApplications] = useState(false);
-  const [hasCohostAccess, setHasCohostAccess] = useState(false);
-  const [hasVehicles, setHasVehicles] = useState(false);
-  const [hasMonthlyListings, setHasMonthlyListings] = useState(false);
-  const [hasHotels, setHasHotels] = useState(false);
-  const [monthlyCandidatureAlertCount, setMonthlyCandidatureAlertCount] = useState(0);
+  const initialSpaces = user?.id ? knownSpaces.get(user.id) : undefined;
+  const [hasPendingApplications, setHasPendingApplications] = useState(initialSpaces?.pending ?? false);
+  const [hasCohostAccess, setHasCohostAccess] = useState(initialSpaces?.cohost ?? false);
+  const [hasVehicles, setHasVehicles] = useState(initialSpaces?.vehicles ?? false);
+  const [hasMonthlyListings, setHasMonthlyListings] = useState(initialSpaces?.monthly ?? false);
+  const [hasHotels, setHasHotels] = useState(initialSpaces?.hotels ?? false);
+  const [monthlyCandidatureAlertCount, setMonthlyCandidatureAlertCount] = useState(initialSpaces?.candidatureAlerts ?? 0);
   /** Évite d’afficher les boutons Espace… à vide puis de les faire apparaître après coup. */
-  const [spacesReady, setSpacesReady] = useState(false);
+  const [spacesReady, setSpacesReady] = useState(() => !!(user?.id && knownSpaces.has(user.id)));
   const contentOpacity = useRef(new Animated.Value(1)).current;
   const isLoggingOutRef = useRef(false);
   const sessionKey = user?.id ?? 'guest';
@@ -180,6 +197,9 @@ const ProfileScreen: React.FC = () => {
       setHasMonthlyListings(monthly);
       setHasHotels(hotels);
       setMonthlyCandidatureAlertCount(candidatureAlerts);
+      const snapshot: KnownSpaces = { pending, cohost, vehicles, monthly, hotels, candidatureAlerts };
+      knownSpaces.set(user.id, snapshot);
+      AsyncStorage.setItem(SPACES_STORAGE_PREFIX + user.id, JSON.stringify(snapshot)).catch(() => {});
     } finally {
       setSpacesReady(true);
     }
@@ -188,7 +208,34 @@ const ProfileScreen: React.FC = () => {
 
   // Reset au changement d’utilisateur (sinon anciennes lignes visibles un instant)
   useEffect(() => {
-    setSpacesReady(false);
+    const uid = user?.id;
+    const applySpaces = (k: KnownSpaces) => {
+      setHasPendingApplications(k.pending);
+      setHasCohostAccess(k.cohost);
+      setHasVehicles(k.vehicles);
+      setHasMonthlyListings(k.monthly);
+      setHasHotels(k.hotels);
+      setMonthlyCandidatureAlertCount(k.candidatureAlerts);
+      setSpacesReady(true);
+    };
+    const mem = uid ? knownSpaces.get(uid) : undefined;
+    if (mem) {
+      applySpaces(mem);
+    } else {
+      setSpacesReady(false);
+      if (uid) {
+        // Lancement de l'app : reprendre les espaces gardés sur le téléphone (bien plus rapide
+        // que les requêtes), sauf si la vérification en ligne a déjà répondu.
+        AsyncStorage.getItem(SPACES_STORAGE_PREFIX + uid)
+          .then((raw) => {
+            if (!raw || knownSpaces.has(uid)) return;
+            const k = JSON.parse(raw) as KnownSpaces;
+            knownSpaces.set(uid, k);
+            applySpaces(k);
+          })
+          .catch(() => {});
+      }
+    }
     if (!user) {
       setHasPendingApplications(false);
       setHasVehicles(false);
@@ -741,8 +788,9 @@ const ProfileScreen: React.FC = () => {
 
         {/* Espaces : afficher d’un coup (flags + checks) pour éviter les lignes qui apparaissent en retard */}
         {!spacesUiReady ? (
+          // Toute première ouverture (rien de gardé) : un emplacement discret, pas de roue.
           <View style={styles.spacesLoadingContainer}>
-            <ActivityIndicator size="small" color="#999" />
+            <View style={styles.spacePlaceholder} />
           </View>
         ) : (
           <>
@@ -1137,9 +1185,14 @@ const styles = StyleSheet.create({
     marginTop: 20,
   },
   spacesLoadingContainer: {
-    paddingVertical: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
+    marginHorizontal: 20,
+    marginTop: 20,
+    marginBottom: 10,
+  },
+  spacePlaceholder: {
+    height: 64,
+    borderRadius: 12,
+    backgroundColor: '#eef1f4',
   },
   menuContainer: {
     backgroundColor: '#fff',

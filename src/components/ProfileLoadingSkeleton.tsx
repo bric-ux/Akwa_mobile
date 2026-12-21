@@ -1,7 +1,6 @@
 import React from 'react';
-import { View, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { TRAVELER_COLORS } from '../constants/colors';
 
 /** Placeholder pendant le chargement du profil après connexion (évite le flash invité → texte). */
 const ProfileLoadingSkeleton: React.FC = () => (
@@ -16,7 +15,6 @@ const ProfileLoadingSkeleton: React.FC = () => (
         <View key={i} style={styles.menuRow} />
       ))}
     </View>
-    <ActivityIndicator size="small" color={TRAVELER_COLORS.primary} style={styles.spinner} />
   </SafeAreaView>
 );
 
