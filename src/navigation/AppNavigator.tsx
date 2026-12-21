@@ -148,6 +148,7 @@ import {
 import { TabBarBadgeIcon } from '../components/TabBarBadgeIcon';
 import { TabBarAvatarIcon } from '../components/TabBarAvatarIcon';
 import { FLOATING_TAB_BAR_OPTIONS } from './floatingTabBar';
+import { tabLabel } from './tabLabel';
 import { TAB_SCREEN_LISTENERS } from './tabBarScroll';
 
 // Types
@@ -215,27 +216,27 @@ const TabNavigator = () => {
       <Tab.Screen 
         name="HomeTab" 
         component={HomeScreen}
-        options={{ tabBarLabel: t('nav.explore') }}
+        options={{ tabBarLabel: tabLabel(t('nav.explore')) }}
       />
       <Tab.Screen 
         name="MessagingTab" 
         component={MessagingScreen}
-        options={{ tabBarLabel: t('nav.messages') }}
+        options={{ tabBarLabel: tabLabel(t('nav.messages')) }}
       />
       <Tab.Screen
         name="BookingsTab"
         component={MyBookingsScreen}
-        options={{ tabBarLabel: t('tab.trips') }}
+        options={{ tabBarLabel: tabLabel(t('tab.trips')) }}
       />
       <Tab.Screen 
         name="FavoritesTab" 
         component={FavoritesScreen}
-        options={{ tabBarLabel: t('nav.favorites') }}
+        options={{ tabBarLabel: tabLabel(t('nav.favorites')) }}
       />
       <Tab.Screen 
         name="ProfileTab" 
         component={ProfileScreen}
-        options={{ tabBarLabel: t('tab.profile') }}
+        options={{ tabBarLabel: tabLabel(t('tab.profile')) }}
       />
     </Tab.Navigator>
   );
@@ -296,32 +297,32 @@ const HostTabNavigator = () => {
       <HostTab.Screen 
         name="HostPropertiesTab" 
         component={MyPropertiesScreen}
-        options={{ tabBarLabel: t('nav.myProperties') }}
+        options={{ tabBarLabel: tabLabel(t('tab.hostListings')) }}
       />
       <HostTab.Screen
         name="HostBookingsTab"
         component={HostBookingsScreen}
-        options={{ tabBarLabel: t('tab.calendar') }}
+        options={{ tabBarLabel: tabLabel(t('tab.calendar')) }}
       />
       <HostTab.Screen 
         name="HostMessagingTab" 
         component={MessagingScreen}
-        options={{ tabBarLabel: t('nav.messages') }}
+        options={{ tabBarLabel: tabLabel(t('nav.messages')) }}
       />
       <HostTab.Screen 
         name="HostStatsTab" 
         component={HostStatsScreen}
-        options={{ tabBarLabel: t('tab.stats') }}
+        options={{ tabBarLabel: tabLabel(t('tab.stats')) }}
       />
       <HostTab.Screen 
         name="HostPayoutsTab" 
         component={HostPayoutsScreen}
-        options={{ tabBarLabel: t('nav.payments') }}
+        options={{ tabBarLabel: tabLabel(t('tab.earnings')) }}
       />
       <HostTab.Screen 
         name="HostProfileTab" 
         component={ProfileScreen}
-        options={{ tabBarLabel: t('tab.profile') }}
+        options={{ tabBarLabel: tabLabel(t('tab.profile')) }}
       />
     </HostTab.Navigator>
   );
@@ -382,32 +383,32 @@ const VehicleOwnerTabNavigator = () => {
       <VehicleOwnerTab.Screen 
         name="VehicleOwnerVehiclesTab" 
         component={MyVehiclesScreen}
-        options={{ tabBarLabel: t('nav.vehicles') }}
+        options={{ tabBarLabel: tabLabel(t('nav.vehicles')) }}
       />
       <VehicleOwnerTab.Screen
         name="VehicleOwnerBookingsTab"
         component={HostVehicleBookingsScreen}
-        options={{ tabBarLabel: t('tab.calendar') }}
+        options={{ tabBarLabel: tabLabel(t('tab.calendar')) }}
       />
       <VehicleOwnerTab.Screen 
         name="VehicleOwnerMessagingTab" 
         component={MessagingScreen}
-        options={{ tabBarLabel: t('nav.messages') }}
+        options={{ tabBarLabel: tabLabel(t('nav.messages')) }}
       />
       <VehicleOwnerTab.Screen 
         name="VehicleOwnerStatsTab" 
         component={VehicleOwnerStatsScreen}
-        options={{ tabBarLabel: t('tab.stats') }}
+        options={{ tabBarLabel: tabLabel(t('tab.stats')) }}
       />
       <VehicleOwnerTab.Screen 
         name="VehicleOwnerPayoutsTab" 
         component={VehicleOwnerPayoutsScreen}
-        options={{ tabBarLabel: t('nav.payments') }}
+        options={{ tabBarLabel: tabLabel(t('tab.earnings')) }}
       />
       <VehicleOwnerTab.Screen 
         name="VehicleOwnerProfileTab" 
         component={ProfileScreen}
-        options={{ tabBarLabel: t('tab.profile') }}
+        options={{ tabBarLabel: tabLabel(t('tab.profile')) }}
       />
     </VehicleOwnerTab.Navigator>
   );
@@ -465,27 +466,27 @@ const VehicleTabNavigator = () => {
       <VehicleTab.Screen 
         name="VehiclesTab" 
         component={VehiclesScreen}
-        options={{ tabBarLabel: t('nav.search') }}
+        options={{ tabBarLabel: tabLabel(t('nav.search')) }}
       />
       <VehicleTab.Screen 
         name="VehicleBookingsTab" 
         component={MyVehicleBookingsScreen}
-        options={{ tabBarLabel: t('tab.calendar') }}
+        options={{ tabBarLabel: tabLabel(t('tab.calendar')) }}
       />
       <VehicleTab.Screen 
         name="VehicleMessagingTab" 
         component={MessagingScreen}
-        options={{ tabBarLabel: t('nav.messages') }}
+        options={{ tabBarLabel: tabLabel(t('nav.messages')) }}
       />
       <VehicleTab.Screen 
         name="VehicleFavoritesTab" 
         component={FavoritesScreen}
-        options={{ tabBarLabel: t('nav.favorites') }}
+        options={{ tabBarLabel: tabLabel(t('nav.favorites')) }}
       />
       <VehicleTab.Screen 
         name="VehicleProfileTab" 
         component={ProfileScreen}
-        options={{ tabBarLabel: t('tab.profile') }}
+        options={{ tabBarLabel: tabLabel(t('tab.profile')) }}
       />
     </VehicleTab.Navigator>
   );
@@ -540,27 +541,27 @@ const MonthlyRentalOwnerTabNavigator = () => {
       <MonthlyRentalTab.Screen
         name="MonthlyRentalListingsTab"
         component={MyMonthlyRentalListingsScreen}
-        options={{ tabBarLabel: t('tab.listings') }}
+        options={{ tabBarLabel: tabLabel(t('tab.listings')) }}
       />
       <MonthlyRentalTab.Screen
         name="MonthlyRentalCandidaturesTab"
         component={MonthlyRentalOwnerCandidaturesScreen}
-        options={{ tabBarLabel: t('tab.requests') }}
+        options={{ tabBarLabel: tabLabel(t('tab.requests')) }}
       />
       <MonthlyRentalTab.Screen
         name="MonthlyRentalMessagesTab"
         component={MessagingScreen}
-        options={{ tabBarLabel: t('nav.messages') }}
+        options={{ tabBarLabel: tabLabel(t('nav.messages')) }}
       />
       <MonthlyRentalTab.Screen
         name="MonthlyRentalStatsTab"
         component={MonthlyRentalStatsScreen}
-        options={{ tabBarLabel: t('tab.stats') }}
+        options={{ tabBarLabel: tabLabel(t('tab.stats')) }}
       />
       <MonthlyRentalTab.Screen
         name="MonthlyRentalProfileTab"
         component={ProfileScreen}
-        options={{ tabBarLabel: t('tab.profile') }}
+        options={{ tabBarLabel: tabLabel(t('tab.profile')) }}
       />
     </MonthlyRentalTab.Navigator>
   );
@@ -613,27 +614,27 @@ const HotelOwnerTabNavigator = () => {
       <HotelOwnerTab.Screen
         name="HotelEstablishmentsTab"
         component={MyHotelEstablishmentsScreen}
-        options={{ tabBarLabel: t('tab.hotels') }}
+        options={{ tabBarLabel: tabLabel(t('tab.hotels')) }}
       />
       <HotelOwnerTab.Screen
         name="HotelBookingsTab"
         component={HotelOwnerBookingsScreen}
-        options={{ tabBarLabel: t('tab.calendar') }}
+        options={{ tabBarLabel: tabLabel(t('tab.calendar')) }}
       />
       <HotelOwnerTab.Screen
         name="HotelPayoutsTab"
         component={HotelOwnerPayoutsScreen}
-        options={{ tabBarLabel: t('nav.payments') }}
+        options={{ tabBarLabel: tabLabel(t('tab.earnings')) }}
       />
       <HotelOwnerTab.Screen
         name="HotelMessagesTab"
         component={MessagingScreen}
-        options={{ tabBarLabel: t('nav.messages') }}
+        options={{ tabBarLabel: tabLabel(t('nav.messages')) }}
       />
       <HotelOwnerTab.Screen
         name="HotelProfileTab"
         component={ProfileScreen}
-        options={{ tabBarLabel: t('tab.profile') }}
+        options={{ tabBarLabel: tabLabel(t('tab.profile')) }}
       />
     </HotelOwnerTab.Navigator>
   );
