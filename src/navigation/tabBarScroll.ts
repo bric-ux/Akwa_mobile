@@ -47,3 +47,20 @@ export function onTabScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
 }
 
 export const TAB_SCREEN_LISTENERS = { focus: expandTabBar };
+
+/**
+ * Pilule cachée (glissée sous le bord de l'écran) pendant qu'un panneau posé dans l'écran
+ * est ouvert, pour qu'elle ne recouvre pas ses boutons du bas. 0 = visible, 1 = cachée.
+ */
+export const tabBarHidden = new Animated.Value(0);
+let hideCount = 0;
+
+/** À appeler avec true à l'ouverture du panneau et false à sa fermeture. */
+export function setTabBarHidden(hidden: boolean) {
+  hideCount = Math.max(0, hideCount + (hidden ? 1 : -1));
+  Animated.timing(tabBarHidden, {
+    toValue: hideCount > 0 ? 1 : 0,
+    duration: 220,
+    useNativeDriver: true,
+  }).start();
+}

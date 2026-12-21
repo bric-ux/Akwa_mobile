@@ -1,9 +1,9 @@
 import React from 'react';
-import { Dimensions, Platform, StyleSheet, View } from 'react-native';
+import { Animated, Dimensions, Platform, StyleSheet, View } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { initialWindowMetrics } from 'react-native-safe-area-context';
 import type { BottomTabNavigationOptions } from '@react-navigation/bottom-tabs';
-import { tabBarCollapse } from './tabBarScroll';
+import { tabBarCollapse, tabBarHidden } from './tabBarScroll';
 
 /**
  * Menu du bas en pilule flottante, décollée du bord de l'écran, en verre flouté.
@@ -57,7 +57,12 @@ export const FLOATING_TAB_BAR_OPTIONS: BottomTabNavigationOptions = {
     shadowRadius: 20,
     elevation: 10,
     transform: [
-      { translateY: tabBarCollapse.interpolate({ inputRange: [0, 1], outputRange: [0, 10] }) },
+      {
+        translateY: Animated.add(
+          tabBarCollapse.interpolate({ inputRange: [0, 1], outputRange: [0, 10] }),
+          tabBarHidden.interpolate({ inputRange: [0, 1], outputRange: [0, 140] }),
+        ),
+      },
       { scale: tabBarCollapse.interpolate({ inputRange: [0, 1], outputRange: [1, 0.8] }) },
     ],
   } as any,

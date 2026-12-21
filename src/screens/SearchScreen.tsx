@@ -37,6 +37,7 @@ import { useFeatureFlags } from '../contexts/FeatureFlagsContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { HOTEL_COLORS, MONTHLY_RENTAL_COLORS } from '../constants/colors';
 import { getPublicPropertyListVersion } from '../utils/publicPropertyListVersion';
+import { rememberPropertySeed } from '../lib/propertySeed';
 
 const SEARCH_LIST_PAGE_SIZE = 30;
 
@@ -664,6 +665,7 @@ const SearchScreen: React.FC = () => {
         });
       }
 
+      rememberPropertySeed(property);
       navigation.navigate('PropertyDetails', {
         propertyId: property.id,
         ...datesToPass,

@@ -857,6 +857,9 @@ const AppNavigator = () => {
           options={{ 
             title: 'Détails de la propriété',
             headerBackTitle: 'Retour',
+            // Garder l'écran d'en dessous affiché : le glissement retour vers l'accueil
+            // ne le reconstruit pas au début du geste (fini la saccade).
+            detachPreviousScreen: false,
           }}
         />
         <Stack.Screen

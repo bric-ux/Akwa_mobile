@@ -1309,7 +1309,7 @@ export const useProperties = (options?: UsePropertiesOptions) => {
 
   const getPropertyById = useCallback(async (id: string) => {
     try {
-      console.log('🔍 Recherche de la propriété avec ID:', id);
+      if (__DEV__) console.log('🔍 Recherche de la propriété avec ID:', id);
       
       // Vérifier que l'ID est valide
       if (!id || typeof id !== 'string') {
@@ -1351,12 +1351,12 @@ export const useProperties = (options?: UsePropertiesOptions) => {
       }
 
       if (!data) {
-        console.log('❌ Aucune propriété trouvée avec cet ID:', id);
+        if (__DEV__) console.log('❌ Aucune propriété trouvée avec cet ID:', id);
         throw new Error('Propriété non trouvée');
       }
 
-      console.log('✅ Propriété trouvée:', data.title, '- Active:', data.is_active, '- Masquée:', data.is_hidden);
-      console.log('📊 Rating et review_count depuis la DB:', {
+      if (__DEV__) console.log('✅ Propriété trouvée:', data.title, '- Active:', data.is_active, '- Masquée:', data.is_hidden);
+      if (__DEV__) console.log('📊 Rating et review_count depuis la DB:', {
         rating: data.rating,
         review_count: data.review_count
       });
@@ -1373,8 +1373,8 @@ export const useProperties = (options?: UsePropertiesOptions) => {
         calculateRatingFromReviews(data.id),
         mapAmenities(data.amenities),
       ]);
-      console.log('📊 Rating calculé depuis les avis:', calculatedRating);
-      console.log('🔄 [getPropertyById] Après mapAmenities:', mappedAmenities?.length ?? 0, 'équipements');
+      if (__DEV__) console.log('📊 Rating calculé depuis les avis:', calculatedRating);
+      if (__DEV__) console.log('🔄 [getPropertyById] Après mapAmenities:', mappedAmenities?.length ?? 0, 'équipements');
 
       const finalRating = calculatedRating.rating || data.rating || 0;
       const finalReviewCount = calculatedRating.review_count || data.review_count || 0;
@@ -1386,13 +1386,13 @@ export const useProperties = (options?: UsePropertiesOptions) => {
           }))
         : [];
       const allAmenities = [...mappedAmenities, ...customAmenitiesList];
-      console.log('✅ [getPropertyById] Tous les équipements (standards + personnalisés):', allAmenities);
+      if (__DEV__) console.log('✅ [getPropertyById] Tous les équipements (standards + personnalisés):', allAmenities);
       
       // Coords précises du bien en priorité (pas le centroïde ville/quartier)
       const location = (data as any).locations;
       let latitude = data.latitude ?? location?.latitude;
       let longitude = data.longitude ?? location?.longitude;
-      console.log('📍 [loc] getPropertyById coords', {
+      if (__DEV__) console.log('📍 [loc] getPropertyById coords', {
         id: data.id,
         title: data.title,
         db_latitude: data.latitude,
@@ -1415,7 +1415,7 @@ export const useProperties = (options?: UsePropertiesOptions) => {
       // Si pas de coordonnées et qu'on a un location_id, utiliser la fonction RPC pour remonter la hiérarchie
       if ((!latitude || !longitude) && data.location_id) {
         try {
-          console.log(`🔄 [getPropertyById] Récupération des coordonnées via RPC pour location_id: ${data.location_id}`);
+          if (__DEV__) console.log(`🔄 [getPropertyById] Récupération des coordonnées via RPC pour location_id: ${data.location_id}`);
           const { data: coords, error: coordsError } = await supabase
             .rpc('get_location_coordinates', { location_uuid: data.location_id });
           
@@ -1424,7 +1424,7 @@ export const useProperties = (options?: UsePropertiesOptions) => {
           } else if (coords && coords.length > 0 && coords[0].latitude && coords[0].longitude) {
             latitude = coords[0].latitude;
             longitude = coords[0].longitude;
-            console.log(`✅ [getPropertyById] Coordonnées récupérées via RPC: [${latitude}, ${longitude}]`);
+            if (__DEV__) console.log(`✅ [getPropertyById] Coordonnées récupérées via RPC: [${latitude}, ${longitude}]`);
           }
         } catch (error) {
           console.warn('⚠️ [getPropertyById] Erreur lors de la récupération des coordonnées via RPC:', error);
@@ -1433,7 +1433,7 @@ export const useProperties = (options?: UsePropertiesOptions) => {
       
       // Debug pour vérifier les coordonnées
       if (!latitude && !longitude) {
-        console.log(`⚠️ [getPropertyById] Propriété "${data.title}" sans coordonnées:`, {
+        if (__DEV__) console.log(`⚠️ [getPropertyById] Propriété "${data.title}" sans coordonnées:`, {
           hasLocation: !!location,
           locationData: location,
           locationId: data.location_id,
@@ -1441,11 +1441,11 @@ export const useProperties = (options?: UsePropertiesOptions) => {
           propertyLongitude: data.longitude
         });
       } else {
-        console.log(`✅ [getPropertyById] Coordonnées finales pour "${data.title}": [${latitude}, ${longitude}]`);
+        if (__DEV__) console.log(`✅ [getPropertyById] Coordonnées finales pour "${data.title}": [${latitude}, ${longitude}]`);
       }
 
       // Debug pour vérifier les champs de règles et horaires
-      console.log('🔍 [getPropertyById] Données brutes de la propriété:', {
+      if (__DEV__) console.log('🔍 [getPropertyById] Données brutes de la propriété:', {
         title: data.title,
         house_rules: data.house_rules,
         check_in_time: data.check_in_time,
@@ -1504,7 +1504,7 @@ export const useProperties = (options?: UsePropertiesOptions) => {
         locations: location
       };
 
-      console.log('✅ Propriété transformée:', {
+      if (__DEV__) console.log('✅ Propriété transformée:', {
         title: transformedData.title,
         house_rules: transformedData.house_rules,
         check_in_time: transformedData.check_in_time,

@@ -11,6 +11,9 @@ import {
   ActivityIndicator,
   Modal,
   Linking,
+  Animated,
+  Easing,
+  AccessibilityInfo,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
@@ -28,6 +31,8 @@ import { useAuthRedirect } from '../hooks/useAuthRedirect';
 import { useHostProfile } from '../hooks/useHostProfile';
 import { Property } from '../types';
 import PropertyImageCarousel from '../components/PropertyImageCarousel';
+import PropertyDetailsSkeleton from '../components/PropertyDetailsSkeleton';
+import { getPropertySeed, rememberFullProperty } from '../lib/propertySeed';
 import BookingModal from '../components/BookingModal';
 import ContactHostButton from '../components/ContactHostButton';
 import PhotoCategoryDisplay from '../components/PhotoCategoryDisplay';
@@ -88,7 +93,8 @@ const PropertyDetailsScreen: React.FC = () => {
   const { requireAuthForFavorites } = useAuthRedirect();
   const { hostProfile, getHostProfile, loading: hostProfileLoading } = useHostProfile();
   const { dates: searchDates, setDates: saveSearchDates } = useSearchDatesContext();
-  const [property, setProperty] = useState<Property | null>(null);
+  // Ouverture instantanée : l'annonce déjà affichée par la liste (ou déjà ouverte), complétée ensuite.
+  const [property, setProperty] = useState<Property | null>(() => getPropertySeed(route.params?.propertyId));
   /** Co-hôtes (prénom + photo uniquement), affichés discrètement sous l'hôte. */
   const [publicCohosts, setPublicCohosts] = useState<{ first_name: string; avatar_url: string | null }[]>([]);
   const cohostsPropertyId = property?.id ?? null;
@@ -107,6 +113,48 @@ const PropertyDetailsScreen: React.FC = () => {
   }, [cohostsPropertyId]);
   const facts = useListingFacts(property as any, language === 'en' ? 'en' : 'fr');
   const [loading, setLoading] = useState(true);
+  /** Arrivée de la fiche : fondu et léger glissement vers le haut après la silhouette. */
+  const openedWithData = useRef(property != null).current;
+  const reveal = useRef(new Animated.Value(openedWithData ? 1 : 0)).current;
+  const revealed = useRef(openedWithData);
+  /** Fin de l'animation d'ouverture : le bas de la fiche et la réservation se montent ensuite. */
+  const [afterOpen, setAfterOpen] = useState(false);
+  useEffect(() => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      // Une image de plus : laisser l'écran se poser avant de construire le reste.
+      requestAnimationFrame(() => setAfterOpen(true));
+    };
+    const unsub = (navigation as any).addListener?.('transitionEnd', (e: { data?: { closing?: boolean } }) => {
+      if (!e?.data?.closing) finish();
+    });
+    // Filet : ouverture sans animation (lien direct, web) ou événement manqué.
+    const timer = setTimeout(finish, 650);
+    return () => {
+      done = true;
+      clearTimeout(timer);
+      unsub?.();
+    };
+  }, [navigation]);
+  const hasProperty = !!property;
+  useEffect(() => {
+    if (loading || !hasProperty || revealed.current) return;
+    revealed.current = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
+      if (reduce) {
+        reveal.setValue(1);
+        return;
+      }
+      Animated.timing(reveal, {
+        toValue: 1,
+        duration: 340,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start();
+    });
+  }, [loading, hasProperty, reveal]);
   const [loadFailure, setLoadFailure] = useState<LoadFailureKind | null>(null);
   const [showBookingModal, setShowBookingModal] = useState(false);
   const [isFavorited, setIsFavorited] = useState(false);
@@ -180,7 +228,8 @@ const PropertyDetailsScreen: React.FC = () => {
   }, [routeCheckIn, routeCheckOut, routeAdults, routeChildren, routeBabies]);
 
   useLayoutEffect(() => {
-    setProperty(null);
+    // Autre fiche : repartir de ce qu'on connaît déjà d'elle (liste ou visite précédente).
+    setProperty(getPropertySeed(propertyId));
     setDisplayPrice(null);
     setLoading(true);
     setLoadFailure(null);
@@ -222,6 +271,7 @@ const PropertyDetailsScreen: React.FC = () => {
         });
 
         setProperty(propertyData);
+        rememberFullProperty(propertyData);
 
         if (propertyData?.host_id) {
           log('🔄 Chargement du profil de l\'hôte (async):', propertyData.host_id);
@@ -360,9 +410,7 @@ const PropertyDetailsScreen: React.FC = () => {
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
         {renderDetailBackButton()}
-        <View style={styles.loadingWrap}>
-          <ActivityIndicator size="large" color="#94a3b8" />
-        </View>
+        <PropertyDetailsSkeleton />
       </SafeAreaView>
     );
   }
@@ -401,6 +449,13 @@ const PropertyDetailsScreen: React.FC = () => {
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       {renderDetailBackButton()}
+      <Animated.View
+        style={{
+          flex: 1,
+          opacity: reveal,
+          transform: [{ translateY: reveal.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }],
+        }}
+      >
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={{ paddingBottom: 16 }}
@@ -593,6 +648,9 @@ const PropertyDetailsScreen: React.FC = () => {
         ) : null}
 
 
+        {/* Sous l'écran : construit après l'animation d'ouverture, pour qu'elle reste fluide. */}
+        {afterOpen ? (
+        <>
         {/* Règlement intérieur */}
         {(() => {
           const hasRules = property.check_in_time || property.check_out_time || property.house_rules;
@@ -926,8 +984,11 @@ const PropertyDetailsScreen: React.FC = () => {
         {user?.id !== property.host_id ? (
           <ReportLink targetType="property" targetId={property.id} />
         ) : null}
+        </>
+        ) : null}
       </View>
       </ScrollView>
+      </Animated.View>
 
       <View style={[styles.actionBar, { paddingBottom: Math.max(insets.bottom, 10) }]}>
         <View style={styles.actionPrice}>
@@ -951,8 +1012,8 @@ const PropertyDetailsScreen: React.FC = () => {
         </TouchableOpacity>
       </View>
 
-      {/* Modal de réservation */}
-      {property && (
+      {/* Modal de réservation (montée après l'ouverture, ou tout de suite si on la demande) */}
+      {property && (afterOpen || showBookingModal) && (
         <BookingModal
           visible={showBookingModal}
           onClose={() => setShowBookingModal(false)}

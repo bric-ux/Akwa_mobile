@@ -29,6 +29,7 @@ import { VEHICLE_COLORS } from '../constants/colors';
 import { runAfterInteractions } from '../utils/runAfterInteractions';
 import { TAB_BAR_SPACE, TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
 import { onTabScroll } from '../navigation/tabBarScroll';
+import { rememberPropertySeed } from '../lib/propertySeed';
 
 /** Titres explore + première carte : alignés sur le carrousel « trésors CI » */
 const EXPLORE_GUTTER = HOME_EXPLORE_HORIZONTAL_GUTTER;
@@ -130,6 +131,7 @@ const HomeScreen: React.FC = () => {
   }, [refreshExploreCityHome]);
 
   const handlePropertyPress = useCallback((property: Property) => {
+    rememberPropertySeed(property);
     navigation.navigate('PropertyDetails', { propertyId: property.id });
   }, [navigation]);
 

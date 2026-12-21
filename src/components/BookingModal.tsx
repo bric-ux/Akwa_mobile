@@ -550,7 +550,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
     
     if (__DEV__) console.log('💰 Résultat du calcul:', {
       pricing,
-      fees,
+      fees: pricing.fees,
       finalTotal,
       voucherDiscountAmount
     });

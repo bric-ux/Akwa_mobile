@@ -16,6 +16,7 @@ import { TRAVELER_COLORS } from '../constants/colors';
 import { Ionicons } from '@expo/vector-icons';
 import { computeVehicleRentalDurationFromIso } from '../lib/vehicleRentalDuration';
 import { useLanguage } from '../contexts/LanguageContext';
+import { setTabBarHidden } from '../navigation/tabBarScroll';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -677,6 +678,13 @@ const VehicleDateTimePickerModal: React.FC<VehicleDateTimePickerModalProps> = ({
       hasInitializedRef.current = false;
     }
   }, [visible, startDateTime, endDateTime]);
+  // Panneau posé dans l'écran : la pilule du menu du bas ne doit pas recouvrir son bouton.
+  useEffect(() => {
+    if (!visible) return;
+    setTabBarHidden(true);
+    return () => setTabBarHidden(false);
+  }, [visible]);
+
   if (!visible) return null;
 
   const duration = calculateDuration();

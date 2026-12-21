@@ -28,6 +28,7 @@ import BottomNavigationBar from '../components/BottomNavigationBar';
 import GuestModePlaceholder from '../components/GuestModePlaceholder';
 import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
 import { onTabScroll } from '../navigation/tabBarScroll';
+import { rememberPropertySeed } from '../lib/propertySeed';
 
 type FavTab = 'properties' | 'vehicles' | 'hotels' | 'monthly';
 
@@ -83,6 +84,7 @@ const FavoritesScreen: React.FC = () => {
   );
 
   const handlePropertyPress = (property: Property) => {
+    rememberPropertySeed(property);
     navigation.navigate('PropertyDetails', { propertyId: property.id });
   };
 
