@@ -35,3 +35,30 @@ export function isPayoutOwed(
   if (adminPaymentStatus === 'paid') return true;
   return paidOnline && bookingStatus !== 'cancelled';
 }
+
+/** Comptes de l'équipe (admins, semi-admins, comptes exclus des stats) : leurs réservations sont des tests. */
+export async function fetchTeamIds(): Promise<Set<string>> {
+  const db = supabase as any;
+  const [roles, admins, excluded] = await Promise.all([
+    db.from('user_roles').select('user_id').in('role', ['admin', 'semi_admin']),
+    db.from('profiles').select('user_id').eq('role', 'admin'),
+    db.from('stats_excluded_users').select('user_id'),
+  ]);
+  return new Set<string>(
+    [...(roles?.data || []), ...(admins?.data || []), ...(excluded?.data || [])].map((r: any) => r.user_id).filter(Boolean),
+  );
+}
+
+/** Versement lié à l'équipe (hôte / propriétaire / bénéficiaire ou client de l'équipe). */
+export function isTeamPayout(p: any, team: Set<string>): boolean {
+  const ids = [
+    p?.host_id,
+    p?.owner_id,
+    p?.beneficiary_user_id,
+    p?.booking?.guest_id,
+    p?.booking?.renter_id,
+    p?.booking?.properties?.host_id,
+    p?.booking?.vehicles?.owner_id,
+  ];
+  return ids.some((id) => id && team.has(id));
+}

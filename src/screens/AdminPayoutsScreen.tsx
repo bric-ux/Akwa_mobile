@@ -15,7 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { supabase } from '../services/supabase';
-import { bookingsPaidOnline, isPayoutOwed } from '../lib/payoutOwed';
+import { bookingsPaidOnline, fetchTeamIds, isPayoutOwed, isTeamPayout } from '../lib/payoutOwed';
 import { useAuth } from '../services/AuthContext';
 import { formatPrice } from '../utils/priceCalculator';
 import { calculateHostNetAmount } from '../lib/hostNetAmount';
@@ -602,11 +602,14 @@ const AdminPayoutsScreen: React.FC = () => {
 
       // Ne garder que ce qui est réellement dû : argent reçu en ligne et réservation non annulée.
       // Espèces : l'hôte a encaissé lui-même. Annulée : se règle dans Remboursements.
-      const [propPaid, vehPaid] = await Promise.all([
+      const [propPaid, vehPaid, team] = await Promise.all([
         bookingsPaidOnline('property', allPayouts.filter((p: any) => p.type === 'property').map((p: any) => p.booking_id)),
         bookingsPaidOnline('vehicle', allPayouts.filter((p: any) => p.type === 'vehicle').map((p: any) => p.booking_id)),
+        fetchTeamIds(),
       ]);
       const owed = allPayouts.filter((p: any) => {
+        // Données de test : versements des comptes de l'équipe masqués.
+        if (isTeamPayout(p, team)) return false;
         if (p.type === 'hotel') return true;
         const paid = (p.type === 'vehicle' ? vehPaid : propPaid).has(p.booking_id);
         return isPayoutOwed(p.admin_payment_status, p.booking?.status, paid);
