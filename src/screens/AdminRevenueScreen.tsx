@@ -1,450 +1,249 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
   ActivityIndicator,
-  RefreshControl,
+  Linking,
   Modal,
-  FlatList,
-  Alert,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { supabase } from '../services/supabase';
-import { getCommissionRates } from '../lib/commissions';
 import { formatPrice } from '../utils/priceCalculator';
-import { resolveBookingAmounts, type StoredCalculationDetails } from '../lib/bookingAmounts';
-import { fetchBookingCalculationDetailsMap } from '../lib/bookingCalculationDetails';
+import { getCommissionRates } from '../lib/commissions';
 
-interface BookingRevenue {
+/**
+ * Revenus AkwaHome = ce que garde AkwaHome sur chaque séjour réel (prix payé − part de l'hôte).
+ * - Réservations annulées, tests de l'équipe et annonces de l'équipe : exclus.
+ * - « Encaissé » : payé en ligne (Wave / carte), ou commission espèces déjà réglée par l'hôte.
+ * - « À recevoir » : séjour payé en espèces, commission que l'hôte n'a pas encore reversée.
+ * Chargement groupé (une requête par table), au lieu de deux requêtes par réservation.
+ */
+
+type Kind = 'property' | 'vehicle';
+type Collect = 'all' | 'to_collect' | 'collected';
+type Period = 'all' | 'month' | 'quarter' | 'year';
+
+type Row = {
+  kind: Kind;
   id: string;
-  type: 'property' | 'vehicle';
-  booking_id: string;
-  service_fee: number;
-  host_commission: number;
-  total_revenue: number;
-  booking_date: string;
-  check_in_date?: string;
-  check_out_date?: string;
-  start_date?: string;
-  end_date?: string;
+  title: string;
+  start: string | null;
+  end: string | null;
   status: string;
-  total_price: number;
-  discount_amount?: number;
-  property?: {
-    id: string;
-    title: string;
-    price_per_night: number;
-  };
-  vehicle?: {
-    id: string;
-    title: string;
-    brand: string;
-    model: string;
-    price_per_day: number;
-  };
-  guest?: {
-    first_name: string;
-    last_name: string;
-    email: string;
-  };
-  host?: {
-    first_name: string;
-    last_name: string;
-    email: string;
-  };
-}
+  cash: boolean;
+  total: number;
+  revenue: number;
+  estimated: boolean;
+  collected: number;
+  toCollect: number;
+  upcoming: boolean;
+  guestName: string;
+  hostName: string;
+  hostPhone: string;
+};
 
-interface RevenueStats {
-  totalRevenue: number;
-  propertyRevenue: number;
-  vehicleRevenue: number;
-  totalBookings: number;
-  propertyBookings: number;
-  vehicleBookings: number;
-  averageRevenuePerBooking: number;
+const GREEN = '#2E7D32';
+const INK = '#0f172a';
+const MUTED = '#64748b';
+const PAID = ['completed', 'succeeded', 'paid'];
+
+const name = (p?: any) => [p?.first_name, p?.last_name].filter(Boolean).join(' ').trim() || '—';
+const fmtDate = (d: string | null) =>
+  d ? new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+
+async function inChunks<T>(ids: string[], run: (part: string[]) => PromiseLike<{ data: any }>): Promise<T[]> {
+  const out: T[] = [];
+  const uniq = Array.from(new Set(ids.filter(Boolean)));
+  const parts: string[][] = [];
+  for (let i = 0; i < uniq.length; i += 150) parts.push(uniq.slice(i, i + 150));
+  const res = await Promise.all(parts.map((p) => run(p)));
+  for (const r of res) out.push(...(((r?.data as T[]) || []) as T[]));
+  return out;
 }
 
 const AdminRevenueScreen: React.FC = () => {
-  const navigation = useNavigation();
-  const [revenues, setRevenues] = useState<BookingRevenue[]>([]);
-  const [stats, setStats] = useState<RevenueStats>({
-    totalRevenue: 0,
-    propertyRevenue: 0,
-    vehicleRevenue: 0,
-    totalBookings: 0,
-    propertyBookings: 0,
-    vehicleBookings: 0,
-    averageRevenuePerBooking: 0,
-  });
+  const navigation = useNavigation<any>();
+  const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [typeFilter, setTypeFilter] = useState<'all' | 'property' | 'vehicle'>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'confirmed' | 'completed' | 'cancelled'>('all');
-  const [selectedBooking, setSelectedBooking] = useState<BookingRevenue | null>(null);
-  const [detailsModalVisible, setDetailsModalVisible] = useState(false);
-  const [dateFilter, setDateFilter] = useState<'all' | 'today' | 'week' | 'month' | 'year'>('all');
+  const [kind, setKind] = useState<'all' | Kind>('all');
+  const [collect, setCollect] = useState<Collect>('all');
+  const [period, setPeriod] = useState<Period>('all');
+  const [selected, setSelected] = useState<Row | null>(null);
+
+  const load = useCallback(async () => {
+    const [props, vehs, roles, admins, excluded] = await Promise.all([
+      supabase
+        .from('bookings')
+        .select('id, check_in_date, check_out_date, total_price, host_net_amount, status, payment_method, guest_id, properties!inner(title, host_id)')
+        .in('status', ['confirmed', 'completed']),
+      supabase
+        .from('vehicle_bookings')
+        .select('id, start_date, end_date, total_price, host_net_amount, status, payment_method, renter_id, vehicles!inner(title, brand, model, owner_id)')
+        .in('status', ['confirmed', 'completed']),
+      supabase.from('user_roles').select('user_id, role').in('role', ['admin', 'semi_admin'] as any),
+      supabase.from('profiles').select('user_id').eq('role', 'admin' as any),
+      (supabase as any).from('stats_excluded_users').select('user_id'),
+    ]);
+    const team = new Set<string>([
+      ...(((roles.data as any[]) || []).map((r) => r.user_id)),
+      ...(((admins.data as any[]) || []).map((r) => r.user_id)),
+      ...(((excluded?.data as any[]) || []).map((r) => r.user_id)),
+    ]);
+
+    // Réservations faites par l'équipe (tests) ou sur les annonces de l'équipe : exclues.
+    const pb = ((props.data as any[]) || []).filter((b) => !team.has(b.guest_id) && !team.has(b.properties?.host_id));
+    const vb = ((vehs.data as any[]) || []).filter((b) => !team.has(b.renter_id) && !team.has(b.vehicles?.owner_id));
+    const pIds = pb.map((b) => b.id);
+    const vIds = vb.map((b) => b.id);
+
+    const [pPays, vPays, details, dues] = await Promise.all([
+      inChunks<any>(pIds, (p) => supabase.from('payments').select('booking_id, amount, status, payment_method').in('booking_id', p).in('status', PAID)),
+      inChunks<any>(vIds, (p) => supabase.from('vehicle_payments').select('booking_id, amount, status, payment_method').in('booking_id', p).in('status', PAID)),
+      inChunks<any>(
+        pb.filter((b) => b.host_net_amount == null).map((b) => b.id),
+        (p) => supabase.from('booking_calculation_details').select('booking_id, service_fee, host_commission, host_net_amount, total_price').in('booking_id', p),
+      ),
+      inChunks<any>([...pIds, ...vIds], (p) =>
+        supabase.from('platform_commission_due').select('booking_id, amount_due, status').in('booking_id', p).eq('status', 'paid'),
+      ),
+    ]);
+
+    const online = new Map<string, number>();
+    for (const p of [...pPays, ...vPays]) {
+      if (String(p.payment_method || '').toLowerCase() === 'cash') continue;
+      online.set(p.booking_id, (online.get(p.booking_id) || 0) + (Number(p.amount) || 0));
+    }
+    const detailBy = new Map<string, any>(details.map((d) => [d.booking_id, d]));
+    const duePaid = new Map<string, number>();
+    for (const d of dues) duePaid.set(d.booking_id, (duePaid.get(d.booking_id) || 0) + (Number(d.amount_due) || 0));
+
+    const people = new Map<string, any>();
+    const profs = await inChunks<any>(
+      [...pb.flatMap((b) => [b.guest_id, b.properties?.host_id]), ...vb.flatMap((b) => [b.renter_id, b.vehicles?.owner_id])],
+      (p) => supabase.from('profiles').select('user_id, first_name, last_name, phone, phone_e164').in('user_id', p),
+    );
+    for (const p of profs) people.set(p.user_id, p);
+
+    const today = new Date().toISOString().slice(0, 10);
+    const build = (b: any, k: Kind): Row => {
+      const total = Number(b.total_price) || 0;
+      let revenue = 0;
+      let estimated = false;
+      if (b.host_net_amount != null) {
+        revenue = total - Number(b.host_net_amount);
+      } else if (detailBy.has(b.id)) {
+        const d = detailBy.get(b.id);
+        revenue =
+          d.host_net_amount != null
+            ? (Number(d.total_price) || total) - Number(d.host_net_amount)
+            : (Number(d.service_fee) || 0) + (Number(d.host_commission) || 0);
+      } else {
+        revenue = Math.round((total * getCommissionRates(k).totalAkwahomePercent) / 100);
+        estimated = true;
+      }
+      revenue = Math.max(0, Math.round(revenue));
+      const paidOnline = online.get(b.id) || 0;
+      const collected = Math.min(revenue, paidOnline + (duePaid.get(b.id) || 0));
+      const start = k === 'property' ? b.check_in_date : b.start_date;
+      const hostId = k === 'property' ? b.properties?.host_id : b.vehicles?.owner_id;
+      const host = people.get(hostId);
+      const v = b.vehicles || {};
+      return {
+        kind: k,
+        id: b.id,
+        title: k === 'property' ? b.properties?.title || 'Logement' : v.title || [v.brand, v.model].filter(Boolean).join(' ') || 'Véhicule',
+        start,
+        end: k === 'property' ? b.check_out_date : b.end_date,
+        status: b.status,
+        cash: paidOnline <= 0,
+        total,
+        revenue,
+        estimated,
+        collected,
+        toCollect: revenue - collected,
+        upcoming: !!start && String(start).slice(0, 10) > today,
+        guestName: name(people.get(k === 'property' ? b.guest_id : b.renter_id)),
+        hostName: name(host),
+        hostPhone: host?.phone_e164 || host?.phone || '',
+      };
+    };
+
+    const all = [...pb.map((b) => build(b, 'property')), ...vb.map((b) => build(b, 'vehicle'))];
+    all.sort((a, b) => String(b.start || '').localeCompare(String(a.start || '')));
+    setRows(all);
+  }, []);
 
   useEffect(() => {
-    loadRevenues();
-  }, [typeFilter, statusFilter, dateFilter]);
-
-  const calculateRevenue = (
-    booking: any,
-    type: 'property' | 'vehicle',
-    details?: StoredCalculationDetails,
-  ): BookingRevenue => {
-    const commissionRates = getCommissionRates(type);
-    
-    // Calculer le prix de base
-    let basePrice = 0;
-    let nights = 0;
-    
-    if (type === 'property') {
-      const checkIn = new Date(booking.check_in_date);
-      const checkOut = new Date(booking.check_out_date);
-      nights = Math.ceil((checkOut.getTime() - checkIn.getTime()) / (1000 * 60 * 60 * 24));
-    } else {
-      nights = booking.rental_days || 0;
-      const pricePerDay = booking.vehicles?.price_per_day || booking.daily_rate || 0;
-      basePrice = pricePerDay * nights;
-    }
-    
-    // Appliquer la réduction (discount_amount n'existe pas dans vehicle_bookings)
-    let discountAmount = 0; // Pas de réduction pour les véhicules pour l'instant
-    const priceAfterDiscount = basePrice - discountAmount;
-    
-    // Calculer les commissions
-    let serviceFee = Math.round(priceAfterDiscount * (commissionRates.travelerFeePercent / 100));
-    let hostCommission = Math.round(priceAfterDiscount * (commissionRates.hostFeePercent / 100));
-    if (type === 'property') {
-      // Montants figés à la réservation, pas le prix actuel de l'annonce.
-      const a = resolveBookingAmounts({
-        booking,
-        details,
-        nights: Math.max(1, nights),
-        cleaningFee: booking.properties?.cleaning_fee,
-        taxesPerNight: booking.properties?.taxes,
-        freeCleaningMinDays: booking.properties?.free_cleaning_min_days,
-      });
-      discountAmount = a.discountAmount;
-      serviceFee = a.serviceFee;
-      hostCommission = a.hostCommission;
-    }
-    const totalRevenue = serviceFee + hostCommission;
-    
-    return {
-      id: booking.id,
-      type,
-      booking_id: booking.id,
-      service_fee: serviceFee,
-      host_commission: hostCommission,
-      total_revenue: totalRevenue,
-      booking_date: booking.created_at,
-      check_in_date: booking.check_in_date,
-      check_out_date: booking.check_out_date,
-      start_date: booking.start_date,
-      end_date: booking.end_date,
-      status: booking.status,
-      total_price: booking.total_price || 0,
-      discount_amount: discountAmount,
-      property: booking.properties,
-      vehicle: booking.vehicles,
-      guest: booking.guest_profile,
-      host: booking.host_profile,
-    };
-  };
-
-  const loadRevenues = async () => {
-    try {
-      setLoading(true);
-      
-      // Récupérer les réservations de propriétés
-      let propertyQuery = supabase
-        .from('bookings')
-        .select(`
-          id,
-          check_in_date,
-          check_out_date,
-          total_price,
-          discount_amount,
-          original_total,
-          host_net_amount,
-          status,
-          created_at,
-          properties!inner(
-            id,
-            title,
-            price_per_night,
-            cleaning_fee,
-            taxes,
-            free_cleaning_min_days,
-            host_id
-          )
-        `)
-        .in('status', ['confirmed', 'completed', 'cancelled'])
-        .order('created_at', { ascending: false });
-
-      // Appliquer les filtres
-      if (statusFilter !== 'all') {
-        propertyQuery = propertyQuery.eq('status', statusFilter);
-      }
-
-      // Filtre par date
-      if (dateFilter !== 'all') {
-        const now = new Date();
-        let startDate = new Date();
-        
-        switch (dateFilter) {
-          case 'today':
-            startDate.setHours(0, 0, 0, 0);
-            break;
-          case 'week':
-            startDate.setDate(now.getDate() - 7);
-            break;
-          case 'month':
-            startDate.setMonth(now.getMonth() - 1);
-            break;
-          case 'year':
-            startDate.setFullYear(now.getFullYear() - 1);
-            break;
-        }
-        
-        propertyQuery = propertyQuery.gte('created_at', startDate.toISOString());
-      }
-
-      const { data: propertyBookings, error: propertyError } = await propertyQuery;
-
-      if (propertyError) {
-        console.error('Erreur chargement réservations propriétés:', propertyError);
-      }
-
-      // Récupérer les réservations de véhicules
-      let vehicleQuery = supabase
-        .from('vehicle_bookings')
-        .select(`
-          id,
-          start_date,
-          end_date,
-          total_price,
-          daily_rate,
-          rental_days,
-          status,
-          created_at,
-          renter_id,
-          vehicles!inner(
-            id,
-            title,
-            brand,
-            model,
-            price_per_day,
-            owner_id
-          )
-        `)
-        .in('status', ['confirmed', 'completed', 'cancelled'])
-        .order('created_at', { ascending: false });
-
-      if (statusFilter !== 'all') {
-        vehicleQuery = vehicleQuery.eq('status', statusFilter);
-      }
-
-      if (dateFilter !== 'all') {
-        const now = new Date();
-        let startDate = new Date();
-        
-        switch (dateFilter) {
-          case 'today':
-            startDate.setHours(0, 0, 0, 0);
-            break;
-          case 'week':
-            startDate.setDate(now.getDate() - 7);
-            break;
-          case 'month':
-            startDate.setMonth(now.getMonth() - 1);
-            break;
-          case 'year':
-            startDate.setFullYear(now.getFullYear() - 1);
-            break;
-        }
-        
-        vehicleQuery = vehicleQuery.gte('created_at', startDate.toISOString());
-      }
-
-      const { data: vehicleBookings, error: vehicleError } = await vehicleQuery;
-
-      if (vehicleError) {
-        console.error('Erreur chargement réservations véhicules:', vehicleError);
-      }
-
-      // Enrichir avec les profils
-      const allBookings: BookingRevenue[] = [];
-      
-      // Traiter les réservations de propriétés
-      if (propertyBookings && (typeFilter === 'all' || typeFilter === 'property')) {
-        const frozen = await fetchBookingCalculationDetailsMap(propertyBookings.map((b) => b.id));
-        for (const booking of propertyBookings) {
-          // Récupérer le profil du client
-          const { data: guestProfile } = await supabase
-            .from('profiles')
-            .select('first_name, last_name, email')
-            .eq('user_id', booking.guest_id)
-            .single();
-
-          // Récupérer le profil de l'hôte
-          const { data: hostProfile } = await supabase
-            .from('profiles')
-            .select('first_name, last_name, email')
-            .eq('user_id', booking.properties.host_id)
-            .single();
-
-          const revenue = calculateRevenue(
-            {
-              ...booking,
-              guest_profile: guestProfile,
-              host_profile: hostProfile,
-            },
-            'property',
-            frozen.get(booking.id)
-          );
-          allBookings.push(revenue);
-        }
-      }
-
-      // Traiter les réservations de véhicules
-      if (vehicleBookings && (typeFilter === 'all' || typeFilter === 'vehicle')) {
-        for (const booking of vehicleBookings) {
-          // Récupérer le profil du locataire
-          const { data: renterProfile } = await supabase
-            .from('profiles')
-            .select('first_name, last_name, email')
-            .eq('user_id', booking.renter_id)
-            .single();
-
-          // Récupérer le profil du propriétaire
-          const { data: ownerProfile } = await supabase
-            .from('profiles')
-            .select('first_name, last_name, email')
-            .eq('user_id', booking.vehicles.owner_id)
-            .single();
-
-          const revenue = calculateRevenue(
-            {
-              ...booking,
-              guest_profile: renterProfile,
-              host_profile: ownerProfile,
-            },
-            'vehicle'
-          );
-          allBookings.push(revenue);
-        }
-      }
-
-      // Trier par date de création (plus récent en premier)
-      allBookings.sort((a, b) => 
-        new Date(b.booking_date).getTime() - new Date(a.booking_date).getTime()
-      );
-
-      setRevenues(allBookings);
-
-      // Calculer les statistiques
-      const propertyRevs = allBookings.filter(r => r.type === 'property');
-      const vehicleRevs = allBookings.filter(r => r.type === 'vehicle');
-      
-      const totalRevenue = allBookings.reduce((sum, r) => sum + r.total_revenue, 0);
-      const propertyRevenue = propertyRevs.reduce((sum, r) => sum + r.total_revenue, 0);
-      const vehicleRevenue = vehicleRevs.reduce((sum, r) => sum + r.total_revenue, 0);
-
-      setStats({
-        totalRevenue,
-        propertyRevenue,
-        vehicleRevenue,
-        totalBookings: allBookings.length,
-        propertyBookings: propertyRevs.length,
-        vehicleBookings: vehicleRevs.length,
-        averageRevenuePerBooking: allBookings.length > 0 ? totalRevenue / allBookings.length : 0,
-      });
-
-    } catch (error) {
-      console.error('Erreur chargement revenus:', error);
-      Alert.alert('Erreur', 'Impossible de charger les revenus');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  };
+    load().catch(() => {}).finally(() => setLoading(false));
+  }, [load]);
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await loadRevenues();
+    await load().catch(() => {});
+    setRefreshing(false);
   };
 
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    return date.toLocaleDateString('fr-FR', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
+  const filtered = useMemo(() => {
+    const now = new Date();
+    const from = new Date(now);
+    if (period === 'month') from.setMonth(now.getMonth() - 1);
+    if (period === 'quarter') from.setMonth(now.getMonth() - 3);
+    if (period === 'year') from.setFullYear(now.getFullYear() - 1);
+    const fromIso = from.toISOString().slice(0, 10);
+    return rows.filter((r) => {
+      if (kind !== 'all' && r.kind !== kind) return false;
+      if (period !== 'all' && (!r.start || String(r.start).slice(0, 10) < fromIso)) return false;
+      if (collect === 'to_collect' && !(r.toCollect > 0 && !r.upcoming)) return false;
+      if (collect === 'collected' && r.collected <= 0) return false;
+      return true;
     });
-  };
+  }, [rows, kind, period, collect]);
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'confirmed':
-        return '#10b981';
-      case 'completed':
-        return '#3b82f6';
-      case 'cancelled':
-        return '#ef4444';
-      default:
-        return '#666';
+  const totals = useMemo(() => {
+    let revenue = 0, collected = 0, toCollect = 0, upcoming = 0, toCollectCount = 0;
+    for (const r of filtered) {
+      revenue += r.revenue;
+      collected += r.collected;
+      if (r.toCollect > 0) {
+        if (r.upcoming) upcoming += r.toCollect;
+        else {
+          toCollect += r.toCollect;
+          toCollectCount += 1;
+        }
+      }
     }
-  };
+    return { revenue, collected, toCollect, upcoming, toCollectCount };
+  }, [filtered]);
 
-  const getStatusLabel = (status: string) => {
-    switch (status) {
-      case 'confirmed':
-        return 'Confirmée';
-      case 'completed':
-        return 'Terminée';
-      case 'cancelled':
-        return 'Annulée';
-      default:
-        return status;
-    }
-  };
+  const Chip = ({ on, label, onPress }: { on: boolean; label: string; onPress: () => void }) => (
+    <TouchableOpacity style={[styles.chip, on && styles.chipOn]} onPress={onPress} accessibilityRole="button">
+      <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
+    </TouchableOpacity>
+  );
 
-  const handleViewDetails = (revenue: BookingRevenue) => {
-    setSelectedBooking(revenue);
-    setDetailsModalVisible(true);
-  };
+  const header = (
+    <View style={styles.header}>
+      <TouchableOpacity onPress={() => navigation.goBack()} style={styles.iconBtn} accessibilityLabel="Retour">
+        <Ionicons name="arrow-back" size={24} color={INK} />
+      </TouchableOpacity>
+      <Text style={styles.headerTitle}>Revenus AkwaHome</Text>
+      <View style={styles.iconBtn} />
+    </View>
+  );
 
-  const handleNavigateToBooking = (revenue: BookingRevenue) => {
-    setDetailsModalVisible(false);
-    if (revenue.type === 'property') {
-      navigation.navigate('PropertyBookingDetails' as never, { bookingId: revenue.booking_id } as never);
-    } else {
-      navigation.navigate('VehicleBookingDetails' as never, { bookingId: revenue.booking_id } as never);
-    }
-  };
-
-  if (loading && !refreshing) {
+  if (loading) {
     return (
       <SafeAreaView style={styles.container}>
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-            <Ionicons name="arrow-back" size={24} color="#333" />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Revenus AkwaHome</Text>
-          <View style={{ width: 24 }} />
-        </View>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#2E7D32" />
+        {header}
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color={GREEN} />
         </View>
       </SafeAreaView>
     );
@@ -452,447 +251,109 @@ const AdminRevenueScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color="#333" />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Revenus AkwaHome</Text>
-        <TouchableOpacity onPress={loadRevenues} style={styles.refreshButton}>
-          <Ionicons name="refresh" size={24} color="#2E7D32" />
-        </TouchableOpacity>
-      </View>
+      {header}
+      <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
+        <View style={styles.hero}>
+          <Text style={styles.heroLabel}>Revenus</Text>
+          <Text style={styles.heroValue}>{formatPrice(totals.revenue)}</Text>
+          <Text style={styles.heroSub}>{filtered.length} séjour(s) confirmés ou terminés, hors annulations et tests</Text>
+        </View>
+        <View style={styles.statsRow}>
+          <View style={styles.stat}>
+            <Text style={styles.statLabel}>Encaissé</Text>
+            <Text style={[styles.statValue, { color: GREEN }]}>{formatPrice(totals.collected)}</Text>
+          </View>
+          <TouchableOpacity style={styles.stat} onPress={() => setCollect(collect === 'to_collect' ? 'all' : 'to_collect')}>
+            <Text style={styles.statLabel}>À recevoir des hôtes</Text>
+            <Text style={[styles.statValue, { color: '#b45309' }]}>{formatPrice(totals.toCollect)}</Text>
+            <Text style={styles.statHint}>{totals.toCollectCount} séjour(s) en espèces</Text>
+          </TouchableOpacity>
+        </View>
+        {totals.upcoming > 0 ? (
+          <Text style={styles.note}>
+            + {formatPrice(totals.upcoming)} de commission espèces sur des séjours à venir.
+          </Text>
+        ) : null}
 
-      <ScrollView
-        style={styles.content}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-      >
-        {/* Statistiques */}
-        <View style={styles.statsContainer}>
-          <View style={[styles.statCard, styles.statCardPrimary]}>
-            <Ionicons name="cash-outline" size={32} color="#2E7D32" />
-            <Text style={styles.statValue}>{formatPrice(stats.totalRevenue)}</Text>
-            <Text style={styles.statLabel}>Revenus totaux</Text>
-          </View>
-          
-          <View style={styles.statsRow}>
-            <View style={[styles.statCard, styles.statCardSecondary]}>
-              <Ionicons name="home-outline" size={24} color="#3498db" />
-              <Text style={styles.statValueSmall}>{formatPrice(stats.propertyRevenue)}</Text>
-              <Text style={styles.statLabelSmall}>Résidences ({stats.propertyBookings})</Text>
-            </View>
-            
-            <View style={[styles.statCard, styles.statCardSecondary]}>
-              <Ionicons name="car-outline" size={24} color="#e67e22" />
-              <Text style={styles.statValueSmall}>{formatPrice(stats.vehicleRevenue)}</Text>
-              <Text style={styles.statLabelSmall}>Véhicules ({stats.vehicleBookings})</Text>
-            </View>
-          </View>
-
-          <View style={[styles.statCard, styles.statCardInfo]}>
-            <Ionicons name="trending-up-outline" size={24} color="#9b59b6" />
-            <Text style={styles.statValueSmall}>
-              {formatPrice(stats.averageRevenuePerBooking)}
-            </Text>
-            <Text style={styles.statLabelSmall}>Moyenne par réservation</Text>
-          </View>
+        <View style={styles.chips}>
+          <Chip on={kind === 'all'} label="Tout" onPress={() => setKind('all')} />
+          <Chip on={kind === 'property'} label="Logements" onPress={() => setKind('property')} />
+          <Chip on={kind === 'vehicle'} label="Véhicules" onPress={() => setKind('vehicle')} />
+        </View>
+        <View style={styles.chips}>
+          <Chip on={collect === 'all'} label="Tous" onPress={() => setCollect('all')} />
+          <Chip on={collect === 'to_collect'} label="À recevoir" onPress={() => setCollect('to_collect')} />
+          <Chip on={collect === 'collected'} label="Encaissés" onPress={() => setCollect('collected')} />
+        </View>
+        <View style={styles.chips}>
+          <Chip on={period === 'all'} label="Depuis le début" onPress={() => setPeriod('all')} />
+          <Chip on={period === 'month'} label="30 jours" onPress={() => setPeriod('month')} />
+          <Chip on={period === 'quarter'} label="3 mois" onPress={() => setPeriod('quarter')} />
+          <Chip on={period === 'year'} label="1 an" onPress={() => setPeriod('year')} />
         </View>
 
-        {/* Filtres */}
-        <View style={styles.filtersContainer}>
-          <Text style={styles.filterSectionTitle}>Type de service</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll}>
-            <TouchableOpacity
-              style={[styles.filterButton, typeFilter === 'all' && styles.filterButtonActive]}
-              onPress={() => setTypeFilter('all')}
-            >
-              <Text style={[styles.filterText, typeFilter === 'all' && styles.filterTextActive]}>
-                Tous
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.filterButton, typeFilter === 'property' && styles.filterButtonActive]}
-              onPress={() => setTypeFilter('property')}
-            >
-              <Ionicons 
-                name="home-outline" 
-                size={16} 
-                color={typeFilter === 'property' ? '#fff' : '#666'} 
-                style={{ marginRight: 4 }}
-              />
-              <Text style={[styles.filterText, typeFilter === 'property' && styles.filterTextActive]}>
-                Résidences
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.filterButton, typeFilter === 'vehicle' && styles.filterButtonActive]}
-              onPress={() => setTypeFilter('vehicle')}
-            >
-              <Ionicons 
-                name="car-outline" 
-                size={16} 
-                color={typeFilter === 'vehicle' ? '#fff' : '#666'} 
-                style={{ marginRight: 4 }}
-              />
-              <Text style={[styles.filterText, typeFilter === 'vehicle' && styles.filterTextActive]}>
-                Véhicules
-              </Text>
-            </TouchableOpacity>
-          </ScrollView>
-
-          <Text style={styles.filterSectionTitle}>Statut</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll}>
-            <TouchableOpacity
-              style={[styles.filterButton, statusFilter === 'all' && styles.filterButtonActive]}
-              onPress={() => setStatusFilter('all')}
-            >
-              <Text style={[styles.filterText, statusFilter === 'all' && styles.filterTextActive]}>
-                Tous
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.filterButton, statusFilter === 'confirmed' && styles.filterButtonActive]}
-              onPress={() => setStatusFilter('confirmed')}
-            >
-              <Text style={[styles.filterText, statusFilter === 'confirmed' && styles.filterTextActive]}>
-                Confirmées
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.filterButton, statusFilter === 'completed' && styles.filterButtonActive]}
-              onPress={() => setStatusFilter('completed')}
-            >
-              <Text style={[styles.filterText, statusFilter === 'completed' && styles.filterTextActive]}>
-                Terminées
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.filterButton, statusFilter === 'cancelled' && styles.filterButtonActive]}
-              onPress={() => setStatusFilter('cancelled')}
-            >
-              <Text style={[styles.filterText, statusFilter === 'cancelled' && styles.filterTextActive]}>
-                Annulées
-              </Text>
-            </TouchableOpacity>
-          </ScrollView>
-
-          <Text style={styles.filterSectionTitle}>Période</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll}>
-            <TouchableOpacity
-              style={[styles.filterButton, dateFilter === 'all' && styles.filterButtonActive]}
-              onPress={() => setDateFilter('all')}
-            >
-              <Text style={[styles.filterText, dateFilter === 'all' && styles.filterTextActive]}>
-                Toutes
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.filterButton, dateFilter === 'today' && styles.filterButtonActive]}
-              onPress={() => setDateFilter('today')}
-            >
-              <Text style={[styles.filterText, dateFilter === 'today' && styles.filterTextActive]}>
-                Aujourd'hui
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.filterButton, dateFilter === 'week' && styles.filterButtonActive]}
-              onPress={() => setDateFilter('week')}
-            >
-              <Text style={[styles.filterText, dateFilter === 'week' && styles.filterTextActive]}>
-                7 jours
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.filterButton, dateFilter === 'month' && styles.filterButtonActive]}
-              onPress={() => setDateFilter('month')}
-            >
-              <Text style={[styles.filterText, dateFilter === 'month' && styles.filterTextActive]}>
-                30 jours
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.filterButton, dateFilter === 'year' && styles.filterButtonActive]}
-              onPress={() => setDateFilter('year')}
-            >
-              <Text style={[styles.filterText, dateFilter === 'year' && styles.filterTextActive]}>
-                1 an
-              </Text>
-            </TouchableOpacity>
-          </ScrollView>
-        </View>
-
-        {/* Liste des revenus */}
-        <Text style={styles.sectionTitle}>
-          Réservations ({revenues.length})
-        </Text>
-
-        {revenues.length === 0 ? (
-          <View style={styles.emptyContainer}>
-            <Ionicons name="cash-outline" size={64} color="#ccc" />
-            <Text style={styles.emptyText}>Aucune réservation trouvée</Text>
-            <Text style={styles.emptySubtext}>Ajustez les filtres pour voir plus de résultats</Text>
-          </View>
+        {filtered.length === 0 ? (
+          <Text style={styles.empty}>Aucun séjour pour ces filtres.</Text>
         ) : (
-          revenues.map((revenue) => {
-            const statusColor = getStatusColor(revenue.status);
-            const title = revenue.type === 'property' 
-              ? revenue.property?.title 
-              : `${revenue.vehicle?.brand} ${revenue.vehicle?.model}`;
-
-            return (
-              <TouchableOpacity
-                key={revenue.id}
-                style={styles.revenueCard}
-                onPress={() => handleViewDetails(revenue)}
-              >
-                <View style={styles.revenueHeader}>
-                  <View style={styles.revenueTitleContainer}>
-                    <Ionicons 
-                      name={revenue.type === 'property' ? 'home-outline' : 'car-outline'} 
-                      size={20} 
-                      color={revenue.type === 'property' ? '#3498db' : '#e67e22'} 
-                    />
-                    <View style={styles.revenueTitleText}>
-                      <Text style={styles.revenueTitle} numberOfLines={1}>
-                        {title}
-                      </Text>
-                      <Text style={styles.revenueType}>
-                        {revenue.type === 'property' ? 'Résidence meublée' : 'Location de véhicule'}
-                      </Text>
-                    </View>
-                  </View>
-                  <View style={[styles.statusBadge, { backgroundColor: statusColor + '20' }]}>
-                    <Text style={[styles.statusText, { color: statusColor }]}>
-                      {getStatusLabel(revenue.status)}
-                    </Text>
-                  </View>
+          filtered.map((r) => (
+            <TouchableOpacity key={`${r.kind}-${r.id}`} style={styles.card} onPress={() => setSelected(r)} activeOpacity={0.8}>
+              <View style={styles.cardTop}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={styles.cardTitle} numberOfLines={1}>{r.title}</Text>
+                  <Text style={styles.cardMeta} numberOfLines={1}>
+                    {fmtDate(r.start)} · {r.hostName} · {r.cash ? 'Espèces' : 'En ligne'}
+                  </Text>
                 </View>
-
-                <View style={styles.revenueDetails}>
-                  <View style={styles.detailRow}>
-                    <Ionicons name="person-outline" size={16} color="#666" />
-                    <Text style={styles.detailText} numberOfLines={1}>
-                      {revenue.guest?.first_name} {revenue.guest?.last_name}
-                    </Text>
-                  </View>
-                  
-                  {(revenue.check_in_date || revenue.start_date) && (
-                    <View style={styles.detailRow}>
-                      <Ionicons name="calendar-outline" size={16} color="#666" />
-                      <Text style={styles.detailText}>
-                        {revenue.type === 'property' 
-                          ? `${formatDate(revenue.check_in_date || '')} - ${formatDate(revenue.check_out_date || '')}`
-                          : `${formatDate(revenue.start_date || '')} - ${formatDate(revenue.end_date || '')}`
-                        }
-                      </Text>
-                    </View>
-                  )}
-
-                  <View style={styles.revenueBreakdown}>
-                    <View style={styles.breakdownItem}>
-                      <Text style={styles.breakdownLabel}>Frais de service</Text>
-                      <Text style={styles.breakdownValue}>
-                        {formatPrice(revenue.service_fee)}
-                      </Text>
-                    </View>
-                    <View style={styles.breakdownItem}>
-                      <Text style={styles.breakdownLabel}>Commission hôte</Text>
-                      <Text style={styles.breakdownValue}>
-                        {formatPrice(revenue.host_commission)}
-                      </Text>
-                    </View>
-                    <View style={[styles.breakdownItem, styles.breakdownTotal]}>
-                      <Text style={styles.breakdownLabelTotal}>Revenu total</Text>
-                      <Text style={styles.breakdownValueTotal}>
-                        {formatPrice(revenue.total_revenue)}
-                      </Text>
-                    </View>
-                  </View>
-                </View>
-
-                <View style={styles.viewDetailsButton}>
-                  <Text style={styles.viewDetailsText}>Voir les détails</Text>
-                  <Ionicons name="chevron-forward" size={20} color="#2E7D32" />
-                </View>
-              </TouchableOpacity>
-            );
-          })
+                <Text style={styles.cardAmount}>{formatPrice(r.revenue)}</Text>
+              </View>
+              {r.toCollect > 0 ? (
+                <Text style={[styles.badge, r.upcoming ? styles.badgeSoon : styles.badgeDue]}>
+                  {r.upcoming ? `Séjour à venir · ${formatPrice(r.toCollect)} à recevoir` : `${formatPrice(r.toCollect)} à recevoir de l'hôte`}
+                </Text>
+              ) : (
+                <Text style={[styles.badge, styles.badgeOk]}>Encaissé</Text>
+              )}
+            </TouchableOpacity>
+          ))
         )}
       </ScrollView>
 
-      {/* Modal de détails */}
-      <Modal
-        visible={detailsModalVisible}
-        animationType="slide"
-        transparent={true}
-        onRequestClose={() => setDetailsModalVisible(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Détails de la réservation</Text>
-              <TouchableOpacity onPress={() => setDetailsModalVisible(false)}>
-                <Ionicons name="close" size={24} color="#333" />
+      <Modal visible={!!selected} transparent animationType="slide" onRequestClose={() => setSelected(null)}>
+        <View style={styles.backdrop}>
+          <View style={styles.sheet}>
+            <View style={styles.sheetHead}>
+              <Text style={styles.sheetTitle} numberOfLines={1}>{selected?.title}</Text>
+              <TouchableOpacity onPress={() => setSelected(null)} style={styles.iconBtn} accessibilityLabel="Fermer">
+                <Ionicons name="close" size={22} color={MUTED} />
               </TouchableOpacity>
             </View>
-
-            {selectedBooking && (
-              <ScrollView style={styles.modalBody}>
-                <View style={styles.modalSection}>
-                  <Text style={styles.sectionTitle}>Informations générales</Text>
-                  <View style={styles.infoRow}>
-                    <Text style={styles.infoLabel}>Type</Text>
-                    <View style={styles.infoValueContainer}>
-                      <Ionicons 
-                        name={selectedBooking.type === 'property' ? 'home-outline' : 'car-outline'} 
-                        size={16} 
-                        color={selectedBooking.type === 'property' ? '#3498db' : '#e67e22'} 
-                      />
-                      <Text style={styles.infoValue}>
-                        {selectedBooking.type === 'property' ? 'Résidence meublée' : 'Location de véhicule'}
-                      </Text>
-                    </View>
-                  </View>
-                  <View style={styles.infoRow}>
-                    <Text style={styles.infoLabel}>Titre</Text>
-                    <Text style={styles.infoValue}>
-                      {selectedBooking.type === 'property' 
-                        ? selectedBooking.property?.title 
-                        : `${selectedBooking.vehicle?.brand} ${selectedBooking.vehicle?.model}`
-                      }
-                    </Text>
-                  </View>
-                  <View style={styles.infoRow}>
-                    <Text style={styles.infoLabel}>Statut</Text>
-                    <View style={[styles.statusBadge, { backgroundColor: getStatusColor(selectedBooking.status) + '20' }]}>
-                      <Text style={[styles.statusText, { color: getStatusColor(selectedBooking.status) }]}>
-                        {getStatusLabel(selectedBooking.status)}
-                      </Text>
-                    </View>
-                  </View>
-                  <View style={styles.infoRow}>
-                    <Text style={styles.infoLabel}>Date de réservation</Text>
-                    <Text style={styles.infoValue}>{formatDate(selectedBooking.booking_date)}</Text>
-                  </View>
-                </View>
-
-                <View style={styles.modalSection}>
-                  <Text style={styles.sectionTitle}>Dates</Text>
-                  {selectedBooking.type === 'property' ? (
-                    <>
-                      <View style={styles.infoRow}>
-                        <Text style={styles.infoLabel}>Arrivée</Text>
-                        <Text style={styles.infoValue}>
-                          {formatDate(selectedBooking.check_in_date || '')}
-                        </Text>
-                      </View>
-                      <View style={styles.infoRow}>
-                        <Text style={styles.infoLabel}>Départ</Text>
-                        <Text style={styles.infoValue}>
-                          {formatDate(selectedBooking.check_out_date || '')}
-                        </Text>
-                      </View>
-                    </>
-                  ) : (
-                    <>
-                      <View style={styles.infoRow}>
-                        <Text style={styles.infoLabel}>Début</Text>
-                        <Text style={styles.infoValue}>
-                          {formatDate(selectedBooking.start_date || '')}
-                        </Text>
-                      </View>
-                      <View style={styles.infoRow}>
-                        <Text style={styles.infoLabel}>Fin</Text>
-                        <Text style={styles.infoValue}>
-                          {formatDate(selectedBooking.end_date || '')}
-                        </Text>
-                      </View>
-                    </>
-                  )}
-                </View>
-
-                <View style={styles.modalSection}>
-                  <Text style={styles.sectionTitle}>Client</Text>
-                  <View style={styles.infoRow}>
-                    <Text style={styles.infoLabel}>Nom</Text>
-                    <Text style={styles.infoValue}>
-                      {selectedBooking.guest?.first_name} {selectedBooking.guest?.last_name}
-                    </Text>
-                  </View>
-                  <View style={styles.infoRow}>
-                    <Text style={styles.infoLabel}>Email</Text>
-                    <Text style={styles.infoValue}>
-                      {selectedBooking.guest?.email || 'N/A'}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.modalSection}>
-                  <Text style={styles.sectionTitle}>Hôte/Propriétaire</Text>
-                  <View style={styles.infoRow}>
-                    <Text style={styles.infoLabel}>Nom</Text>
-                    <Text style={styles.infoValue}>
-                      {selectedBooking.host?.first_name} {selectedBooking.host?.last_name}
-                    </Text>
-                  </View>
-                  <View style={styles.infoRow}>
-                    <Text style={styles.infoLabel}>Email</Text>
-                    <Text style={styles.infoValue}>
-                      {selectedBooking.host?.email || 'N/A'}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.modalSection}>
-                  <Text style={styles.sectionTitle}>Revenus AkwaHome</Text>
-                  <View style={styles.revenueDetailsModal}>
-                    <View style={styles.revenueRow}>
-                      <Text style={styles.revenueLabel}>Frais de service</Text>
-                      <Text style={styles.revenueAmount}>
-                        {formatPrice(selectedBooking.service_fee)}
-                      </Text>
-                    </View>
-                    <View style={styles.revenueRow}>
-                      <Text style={styles.revenueLabel}>Commission hôte</Text>
-                      <Text style={styles.revenueAmount}>
-                        {formatPrice(selectedBooking.host_commission)}
-                      </Text>
-                    </View>
-                    <View style={[styles.revenueRow, styles.revenueRowTotal]}>
-                      <Text style={styles.revenueLabelTotal}>Revenu total AkwaHome</Text>
-                      <Text style={styles.revenueAmountTotal}>
-                        {formatPrice(selectedBooking.total_revenue)}
-                      </Text>
-                    </View>
-                  </View>
-                </View>
-
-                <View style={styles.modalSection}>
-                  <Text style={styles.sectionTitle}>Informations financières</Text>
-                  <View style={styles.infoRow}>
-                    <Text style={styles.infoLabel}>Prix total payé</Text>
-                    <Text style={styles.infoValue}>
-                      {formatPrice(selectedBooking.total_price)}
-                    </Text>
-                  </View>
-                  {selectedBooking.discount_amount && selectedBooking.discount_amount > 0 && (
-                    <View style={styles.infoRow}>
-                      <Text style={styles.infoLabel}>Réduction appliquée</Text>
-                      <Text style={[styles.infoValue, styles.discountValue]}>
-                        -{formatPrice(selectedBooking.discount_amount)}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-
+            {selected ? (
+              <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
+                <InfoRow label="Dates" value={`${fmtDate(selected.start)} → ${fmtDate(selected.end)}`} />
+                <InfoRow label="Client" value={selected.guestName} />
+                <InfoRow label={selected.kind === 'vehicle' ? 'Propriétaire' : 'Hôte'} value={selected.hostName} />
+                {selected.hostPhone ? (
+                  <TouchableOpacity onPress={() => Linking.openURL(`tel:${selected.hostPhone}`).catch(() => {})}>
+                    <InfoRow label="Téléphone" value={selected.hostPhone} link />
+                  </TouchableOpacity>
+                ) : null}
+                <InfoRow label="Paiement" value={selected.cash ? 'Espèces (encaissé par l’hôte)' : 'En ligne'} />
+                <InfoRow label="Prix payé par le client" value={formatPrice(selected.total)} />
+                <InfoRow label={selected.estimated ? 'Revenu AkwaHome (estimé)' : 'Revenu AkwaHome'} value={formatPrice(selected.revenue)} strong />
+                <InfoRow label="Encaissé" value={formatPrice(selected.collected)} />
+                <InfoRow label="À recevoir de l’hôte" value={formatPrice(selected.toCollect)} />
                 <TouchableOpacity
-                  style={styles.viewFullDetailsButton}
-                  onPress={() => handleNavigateToBooking(selectedBooking)}
+                  style={styles.primary}
+                  onPress={() => {
+                    const r = selected;
+                    setSelected(null);
+                    navigation.navigate('AdminBookingManagement', { bookingId: r.id, bookingType: r.kind });
+                  }}
                 >
-                  <Ionicons name="document-text-outline" size={20} color="#fff" />
-                  <Text style={styles.viewFullDetailsText}>Voir la réservation complète</Text>
+                  <Text style={styles.primaryText}>Voir la réservation</Text>
                 </TouchableOpacity>
               </ScrollView>
-            )}
+            ) : null}
           </View>
         </View>
       </Modal>
@@ -900,389 +361,57 @@ const AdminRevenueScreen: React.FC = () => {
   );
 };
 
+const InfoRow: React.FC<{ label: string; value: string; strong?: boolean; link?: boolean }> = ({ label, value, strong, link }) => (
+  <View style={styles.row}>
+    <Text style={styles.rowLabel}>{label}</Text>
+    <Text style={[styles.rowValue, strong && { fontWeight: '800' }, link && { color: GREEN, textDecorationLine: 'underline' }]}>{value}</Text>
+  </View>
+);
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f8f9fa',
-  },
+  container: { flex: 1, backgroundColor: '#f8fafc' },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: 16,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
-  },
-  backButton: {
-    padding: 4,
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#333',
-  },
-  refreshButton: {
-    padding: 4,
-  },
-  content: {
-    flex: 1,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  statsContainer: {
-    padding: 16,
-    gap: 12,
-  },
-  statCard: {
-    backgroundColor: '#fff',
-    padding: 20,
-    borderRadius: 16,
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  statCardPrimary: {
-    backgroundColor: '#e8f5e9',
-    borderWidth: 2,
-    borderColor: '#2E7D32',
-  },
-  statCardSecondary: {
-    flex: 1,
-    padding: 16,
-  },
-  statCardInfo: {
-    backgroundColor: '#f3e5f5',
-    borderWidth: 1,
-    borderColor: '#9b59b6',
-  },
-  statValue: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#2E7D32',
-    marginTop: 8,
-  },
-  statValueSmall: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#333',
-    marginTop: 8,
-  },
-  statLabel: {
-    fontSize: 14,
-    color: '#666',
-    marginTop: 4,
-    textAlign: 'center',
-    fontWeight: '600',
-  },
-  statLabelSmall: {
-    fontSize: 12,
-    color: '#666',
-    marginTop: 4,
-    textAlign: 'center',
-  },
-  statsRow: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  filtersContainer: {
-    padding: 16,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
-  },
-  filterSectionTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 8,
-    marginTop: 12,
-  },
-  filterScroll: {
-    marginBottom: 8,
-  },
-  filterButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: '#f8f9fa',
-    marginRight: 8,
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
-  },
-  filterButtonActive: {
-    backgroundColor: '#2E7D32',
-    borderColor: '#2E7D32',
-  },
-  filterText: {
-    fontSize: 14,
-    color: '#666',
-    fontWeight: '500',
-  },
-  filterTextActive: {
-    color: '#fff',
-    fontWeight: '600',
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#333',
-    marginTop: 20,
-    marginBottom: 15,
-    paddingHorizontal: 16,
-  },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 32,
-    minHeight: 300,
-  },
-  emptyText: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#999',
-    marginTop: 16,
-  },
-  emptySubtext: {
-    fontSize: 14,
-    color: '#ccc',
-    marginTop: 8,
-    textAlign: 'center',
-  },
-  revenueCard: {
-    backgroundColor: '#fff',
-    marginHorizontal: 16,
-    marginBottom: 12,
-    borderRadius: 12,
-    padding: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  revenueHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  revenueTitleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-    marginRight: 8,
-  },
-  revenueTitleText: {
-    flex: 1,
-    marginLeft: 8,
-  },
-  revenueTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#333',
-  },
-  revenueType: {
-    fontSize: 12,
-    color: '#999',
-    marginTop: 2,
-  },
-  statusBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  statusText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  revenueDetails: {
-    gap: 8,
-    marginBottom: 12,
-  },
-  detailRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  detailText: {
-    fontSize: 14,
-    color: '#666',
-    flex: 1,
-  },
-  revenueBreakdown: {
-    backgroundColor: '#f8f9fa',
-    padding: 12,
-    borderRadius: 8,
-    marginTop: 8,
-  },
-  breakdownItem: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 4,
-  },
-  breakdownTotal: {
-    borderTopWidth: 1,
-    borderTopColor: '#e0e0e0',
-    marginTop: 8,
-    paddingTop: 8,
-  },
-  breakdownLabel: {
-    fontSize: 13,
-    color: '#666',
-  },
-  breakdownValue: {
-    fontSize: 13,
-    color: '#333',
-    fontWeight: '500',
-  },
-  breakdownLabelTotal: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#333',
-  },
-  breakdownValueTotal: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#2E7D32',
-  },
-  viewDetailsButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: '#e0e0e0',
-  },
-  viewDetailsText: {
-    fontSize: 14,
-    color: '#2E7D32',
-    fontWeight: '600',
-    marginRight: 4,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    justifyContent: 'flex-end',
-  },
-  modalContent: {
-    backgroundColor: '#fff',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    maxHeight: '90%',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
-  },
-  modalTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#333',
-  },
-  modalBody: {
-    padding: 16,
-  },
-  modalSection: {
-    marginBottom: 24,
-  },
-  infoRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
-  },
-  infoLabel: {
-    fontSize: 14,
-    color: '#666',
-    flex: 1,
-  },
-  infoValue: {
-    fontSize: 14,
-    color: '#333',
-    fontWeight: '500',
-    flex: 1,
-    textAlign: 'right',
-  },
-  infoValueContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  discountValue: {
-    color: '#ef4444',
-  },
-  revenueDetailsModal: {
-    backgroundColor: '#f8f9fa',
-    padding: 16,
-    borderRadius: 12,
-    marginTop: 8,
-  },
-  revenueRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 8,
-  },
-  revenueRowTotal: {
-    borderTopWidth: 2,
-    borderTopColor: '#2E7D32',
-    marginTop: 8,
-    paddingTop: 12,
-  },
-  revenueLabel: {
-    fontSize: 14,
-    color: '#666',
-  },
-  revenueAmount: {
-    fontSize: 14,
-    color: '#333',
-    fontWeight: '500',
-  },
-  revenueLabelTotal: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#333',
-  },
-  revenueAmountTotal: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#2E7D32',
-  },
-  viewFullDetailsButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#2E7D32',
-    padding: 16,
-    borderRadius: 12,
-    marginTop: 8,
-    gap: 8,
-  },
-  viewFullDetailsText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#fff',
-  },
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 8, paddingVertical: 6, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e2e8f0',
+  },
+  iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  headerTitle: { fontSize: 18, fontWeight: '700', color: INK },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  content: { padding: 16, paddingBottom: 40 },
+  hero: { backgroundColor: '#fff', borderRadius: 16, padding: 18, borderWidth: 1, borderColor: '#e2e8f0' },
+  heroLabel: { fontSize: 14, color: MUTED, fontWeight: '600' },
+  heroValue: { fontSize: 30, fontWeight: '800', color: INK, marginTop: 4 },
+  heroSub: { fontSize: 13, color: MUTED, marginTop: 4 },
+  statsRow: { flexDirection: 'row', gap: 10, marginTop: 10 },
+  stat: { flex: 1, backgroundColor: '#fff', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#e2e8f0' },
+  statLabel: { fontSize: 13, color: MUTED, fontWeight: '600' },
+  statValue: { fontSize: 18, fontWeight: '800', marginTop: 4 },
+  statHint: { fontSize: 12, color: MUTED, marginTop: 2 },
+  note: { fontSize: 13, color: MUTED, marginTop: 10 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
+  chip: { paddingHorizontal: 14, height: 36, borderRadius: 18, backgroundColor: '#f1f5f9', alignItems: 'center', justifyContent: 'center' },
+  chipOn: { backgroundColor: INK },
+  chipText: { fontSize: 14, color: '#334155', fontWeight: '600' },
+  chipTextOn: { color: '#fff' },
+  empty: { textAlign: 'center', color: MUTED, marginTop: 40, fontSize: 15 },
+  card: { backgroundColor: '#fff', borderRadius: 14, padding: 14, marginTop: 10, borderWidth: 1, borderColor: '#e2e8f0' },
+  cardTop: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
+  cardTitle: { fontSize: 15, fontWeight: '700', color: INK },
+  cardMeta: { fontSize: 13, color: MUTED, marginTop: 2 },
+  cardAmount: { fontSize: 16, fontWeight: '800', color: INK },
+  badge: { alignSelf: 'flex-start', marginTop: 10, fontSize: 12, fontWeight: '700', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, overflow: 'hidden' },
+  badgeOk: { backgroundColor: '#e8f2ea', color: GREEN },
+  badgeDue: { backgroundColor: '#fff7ed', color: '#b45309' },
+  badgeSoon: { backgroundColor: '#f1f5f9', color: '#475569' },
+  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(15,23,42,0.45)' },
+  sheet: { maxHeight: '85%', backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 20, paddingTop: 12 },
+  sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  sheetTitle: { flex: 1, fontSize: 18, fontWeight: '700', color: INK },
+  row: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  rowLabel: { fontSize: 14, color: MUTED },
+  rowValue: { fontSize: 14, color: INK, fontWeight: '600', flexShrink: 1, textAlign: 'right' },
+  primary: { marginTop: 18, height: 52, borderRadius: 14, backgroundColor: GREEN, alignItems: 'center', justifyContent: 'center' },
+  primaryText: { color: '#fff', fontSize: 16, fontWeight: '700' },
 });
 
 export default AdminRevenueScreen;
-
