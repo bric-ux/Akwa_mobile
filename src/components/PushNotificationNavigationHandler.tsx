@@ -24,7 +24,7 @@ export function PushNotificationNavigationHandler({ navigationRef }: Props) {
   const handledIds = useRef(new Set<string>());
 
   const tryHandle = useCallback(
-    (response: Notifications.NotificationResponse, options?: { allowStale?: boolean }) => {
+    (response: Notifications.NotificationResponse, options?: { allowStale?: boolean }, attempt = 0) => {
       if (!user?.id) return;
 
       const id = response.notification.request.identifier;
@@ -42,7 +42,11 @@ export function PushNotificationNavigationHandler({ navigationRef }: Props) {
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
 
       const nav = navigationRef.current;
-      if (!nav?.isReady()) return;
+      if (!nav?.isReady()) {
+        // App ouverte depuis la notification : la navigation n'est pas encore prête, on réessaie (≈ 6 s max).
+        if (attempt < 24) setTimeout(() => tryHandle(response, options, attempt + 1), 250);
+        return;
+      }
 
       const done = navigateFromPushData(nav, raw as Record<string, unknown>);
       if (done) handledIds.current.add(id);

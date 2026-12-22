@@ -112,11 +112,15 @@ export function navigateFromPushData(
     return true;
   }
 
-  if (type === PUSH_TYPE_ADMIN_REFUND && data.bookingId) {
-    navigationRef.navigate('AdminRefunds', {
-      bookingId: data.bookingId,
-      bookingType: data.bookingType === 'vehicle' ? 'vehicle' : 'property',
-    });
+  // Remboursement à faire (edge function booking-refund-notify). Envoyé avec le type « modération »
+  // pour que les anciennes versions ouvrent au moins l'espace admin.
+  if (type === PUSH_TYPE_ADMIN_REFUND || data.screen === 'AdminRefunds') {
+    navigationRef.navigate(
+      'AdminRefunds',
+      data.bookingId
+        ? { bookingId: data.bookingId, bookingType: data.bookingType === 'vehicle' ? 'vehicle' : 'property' }
+        : undefined,
+    );
     return true;
   }
 
