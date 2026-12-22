@@ -471,6 +471,12 @@ const AuthScreen: React.FC = () => {
       setError(t('flow.errPasswordShort'));
       return;
     }
+    // Inscription par e-mail : numéro obligatoire (hôte et AkwaHome doivent pouvoir joindre la personne).
+    const signupPhone = method === 'email' ? buildE164(dial, local) : '';
+    if (method === 'email' && !E164_REGEX.test(signupPhone)) {
+      setError(t('flow.errInvalidPhone'));
+      return;
+    }
     setLoading(true);
     try {
       if (method === 'phone') {
@@ -492,7 +498,12 @@ const AuthScreen: React.FC = () => {
         return;
       }
 
-      await signUp(email, password, { first_name: fn, last_name: ln });
+      const { data: taken } = await supabase.functions.invoke('auth-lookup', { body: { phone: signupPhone } });
+      if ((taken as any)?.exists) {
+        setError(t('flow.errPhoneTaken'));
+        return;
+      }
+      await signUp(email, password, { first_name: fn, last_name: ln, phone: signupPhone, phone_e164: signupPhone });
       const {
         data: { user },
       } = await supabase.auth.getUser();
@@ -500,7 +511,7 @@ const AuthScreen: React.FC = () => {
         // Profil créé par le déclencheur ; on complète au cas où.
         await supabase
           .from('profiles')
-          .update({ first_name: fn, last_name: ln, email })
+          .update({ first_name: fn, last_name: ln, email, phone: signupPhone, phone_e164: signupPhone })
           .eq('user_id', user.id);
       }
       const codeResult = await generateVerificationCode(email, fn);
@@ -747,6 +758,13 @@ const AuthScreen: React.FC = () => {
             />
           </View>
         </View>
+        {method === 'email' ? (
+          <>
+            <Text style={styles.label}>{t('flow.phoneLabel')}</Text>
+            <PhoneNumberField framed dial={dial} local={local} onDialChange={setDial} onLocalChange={setLocal} />
+            <Text style={styles.phoneWhy}>{t('flow.phoneWhy')}</Text>
+          </>
+        ) : null}
         <Text style={styles.label}>{t('flow.password')}</Text>
         {passwordField({ isNew: true, onSubmit: handleCreate })}
         {errorLine}
@@ -908,6 +926,7 @@ const styles = StyleSheet.create({
   otpDigit: { fontSize: 24, fontWeight: '700', color: INK },
   otpHidden: { position: 'absolute', width: 1, height: 1, opacity: 0 },
   hint: { marginTop: 16, fontSize: 14, color: MUTED },
+  phoneWhy: { marginTop: 8, fontSize: 13, lineHeight: 18, color: '#475569' },
   hintLink: { color: INK, fontWeight: '600', textDecorationLine: 'underline' },
   verifiedRow: { marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 6 },
   verifiedText: { fontSize: 16, fontWeight: '600', color: GREEN },
