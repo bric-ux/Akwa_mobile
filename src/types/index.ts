@@ -370,7 +370,7 @@ export type RootStackParamList = {
   AdminReviews: undefined;
   AdminVehicles: undefined;
   AdminPenalties: undefined;
-  AdminRefunds: undefined;
+  AdminRefunds: { bookingId?: string; bookingType?: 'property' | 'vehicle' } | undefined;
   AdminRevenue: undefined;
   AdminBookingCalculationTest: undefined;
   AdminBookingManagement: { bookingId?: string; bookingType?: 'property' | 'vehicle' } | undefined;

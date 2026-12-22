@@ -9,6 +9,7 @@ export const PUSH_TYPE_HOST_PROPERTY_BOOKING = 'host_property_booking';
 export const PUSH_TYPE_VEHICLE_BOOKING = 'vehicle_booking';
 export const PUSH_TYPE_HOTEL_BOOKING = 'hotel_booking';
 export const PUSH_TYPE_ADMIN_NEW_BOOKING = 'admin_new_booking';
+export const PUSH_TYPE_ADMIN_REFUND = 'admin_refund';
 export const PUSH_TYPE_ADMIN_NEW_IDENTITY = 'admin_new_identity';
 export const PUSH_TYPE_ADMIN_MODERATION = 'admin_moderation_pending';
 export const PUSH_TYPE_MONTHLY_CANDIDATURE = 'monthly_candidature';
@@ -108,6 +109,14 @@ export function navigateFromPushData(
 
   if (type === PUSH_TYPE_MONTHLY_CANDIDATURE && data.listingId) {
     navigationRef.navigate('MonthlyRentalCandidatures', { listingId: data.listingId });
+    return true;
+  }
+
+  if (type === PUSH_TYPE_ADMIN_REFUND && data.bookingId) {
+    navigationRef.navigate('AdminRefunds', {
+      bookingId: data.bookingId,
+      bookingType: data.bookingType === 'vehicle' ? 'vehicle' : 'property',
+    });
     return true;
   }
 

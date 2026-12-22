@@ -36,6 +36,9 @@ export function notifyAdminsBookingChange(params: {
   listingTitle?: string;
   guestName?: string;
 }): void {
+  // Annulations de logements et véhicules : l'alerte admin part du serveur (booking-refund-notify),
+  // avec le montant à rembourser. On n'en envoie pas une deuxième ici.
+  if (params.event === 'cancelled' && params.bookingType !== 'hotel') return;
   const listing = params.listingTitle?.trim() || 'Annonce';
   const guest = params.guestName?.trim() || 'Un voyageur';
   const title =

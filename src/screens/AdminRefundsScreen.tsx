@@ -1,1001 +1,492 @@
-import { cancelledRefund } from '../lib/depositPlan';
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
   ActivityIndicator,
-  RefreshControl,
   Alert,
+  KeyboardAvoidingView,
+  Linking,
   Modal,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { supabase } from '../services/supabase';
 import { formatAmount } from '../utils/priceCalculator';
+import type { RootStackParamList } from '../types';
 
-interface Refund {
+/**
+ * Remboursements : réservations annulées dont une somme a été payée en ligne (Wave / carte).
+ * Le statut vient de la base (refund_status, rempli à l'annulation) :
+ * « due » = à rembourser, « refunded » = remboursé (noté ici par un admin).
+ * Les réservations en espèces sans paiement en ligne n'apparaissent jamais.
+ */
+
+type Kind = 'property' | 'vehicle';
+type Tab = 'due' | 'refunded';
+
+type RefundRow = {
+  kind: Kind;
   id: string;
+  code: string | null;
+  listing: string;
+  startDate: string | null;
+  endDate: string | null;
+  totalPrice: number;
+  paymentMethod: string | null;
+  cancelledAt: string | null;
+  reason: string | null;
+  penalty: number;
+  status: Tab;
+  paidOnline: number;
   amount: number;
-  reason: string;
-  status: string;
-  refund_type: string;
-  created_at: string;
-  processed_at?: string | null;
-  processed_by?: string | null;
-  type?: 'property' | 'vehicle';
-  payment: {
-    id: string;
-    amount: number;
-    payment_method: string;
-    status: string;
-  };
-  booking: {
-    id: string;
-    check_in_date?: string;
-    check_out_date?: string;
-    start_date?: string;
-    end_date?: string;
-    total_price: number;
-    status: string;
-    booking_code?: string | null;
-    vehicle_booking_code?: string | null;
-    properties?: {
-      id: string;
-      title: string;
-    };
-    vehicles?: {
-      id: string;
-      title: string;
-      brand: string;
-      model: string;
-    };
-    guest_profile?: {
-      first_name?: string;
-      last_name?: string;
-      email?: string;
-      phone?: string;
-    };
-  };
-  processor_profile?: {
-    first_name?: string;
-    last_name?: string;
-    email?: string;
-  };
-}
+  refundedAt: string | null;
+  refundMethod: string | null;
+  refundNote: string | null;
+  refundedBy: string | null;
+  guestId: string | null;
+};
+
+type Person = { first_name?: string | null; last_name?: string | null; phone?: string | null; phone_e164?: string | null; email?: string | null };
+
+const GREEN = '#2E7D32';
+const INK = '#0f172a';
+const MUTED = '#64748b';
+
+const METHODS: { key: string; label: string }[] = [
+  { key: 'wave', label: 'Wave' },
+  { key: 'orange_money', label: 'Orange Money' },
+  { key: 'mtn_money', label: 'MTN MoMo' },
+  { key: 'moov_money', label: 'Moov Money' },
+  { key: 'card', label: 'Carte' },
+  { key: 'other', label: 'Autre' },
+];
+const methodLabel = (k: string | null | undefined) =>
+  METHODS.find((m) => m.key === k)?.label || (k === 'cash' ? 'Espèces' : k || '—');
+
+const fmtDate = (d: string | null | undefined, withTime = false) => {
+  if (!d) return '—';
+  const date = new Date(d);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleDateString('fr-FR', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}),
+  });
+};
+
+const personName = (p?: Person | null) =>
+  [p?.first_name, p?.last_name].filter(Boolean).join(' ').trim() || 'Voyageur';
 
 const AdminRefundsScreen: React.FC = () => {
   const navigation = useNavigation();
-  const [refunds, setRefunds] = useState<Refund[]>([]);
+  const route = useRoute<RouteProp<RootStackParamList, 'AdminRefunds'>>();
+  const openId = route.params?.bookingId;
+
+  const [rows, setRows] = useState<RefundRow[]>([]);
+  const [people, setPeople] = useState<Record<string, Person>>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [selectedRefund, setSelectedRefund] = useState<Refund | null>(null);
-  const [detailsModalVisible, setDetailsModalVisible] = useState(false);
+  const [tab, setTab] = useState<Tab>('due');
+  const [selected, setSelected] = useState<RefundRow | null>(null);
+  const [amountText, setAmountText] = useState('');
+  const [method, setMethod] = useState('wave');
+  const [note, setNote] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    const common =
+      'id, total_price, payment_method, cancelled_at, cancellation_reason, cancellation_penalty, refund_status, refund_paid_online, refund_amount, refunded_at, refund_method, refund_note, refunded_by';
+    const [props, vehs] = await Promise.all([
+      supabase
+        .from('bookings')
+        .select(`${common}, booking_code, check_in_date, check_out_date, guest_id, properties(title)`)
+        .eq('status', 'cancelled')
+        .in('refund_status', ['due', 'refunded'])
+        .order('cancelled_at', { ascending: false }),
+      supabase
+        .from('vehicle_bookings')
+        .select(`${common}, vehicle_booking_code, start_date, end_date, renter_id, vehicles(title, brand, model)`)
+        .eq('status', 'cancelled')
+        .in('refund_status', ['due', 'refunded'])
+        .order('cancelled_at', { ascending: false }),
+    ]);
+    const out: RefundRow[] = [];
+    const base = (b: any) => ({
+      id: b.id,
+      totalPrice: Number(b.total_price) || 0,
+      paymentMethod: b.payment_method,
+      cancelledAt: b.cancelled_at,
+      reason: b.cancellation_reason,
+      penalty: Number(b.cancellation_penalty) || 0,
+      status: b.refund_status as Tab,
+      paidOnline: Number(b.refund_paid_online) || 0,
+      amount: Number(b.refund_amount) || 0,
+      refundedAt: b.refunded_at,
+      refundMethod: b.refund_method,
+      refundNote: b.refund_note,
+      refundedBy: b.refunded_by,
+    });
+    for (const b of (props.data as any[]) || []) {
+      out.push({
+        ...base(b),
+        kind: 'property',
+        code: b.booking_code,
+        listing: b.properties?.title || 'Logement',
+        startDate: b.check_in_date,
+        endDate: b.check_out_date,
+        guestId: b.guest_id,
+      });
+    }
+    for (const b of (vehs.data as any[]) || []) {
+      const v = b.vehicles || {};
+      out.push({
+        ...base(b),
+        kind: 'vehicle',
+        code: b.vehicle_booking_code,
+        listing: v.title || [v.brand, v.model].filter(Boolean).join(' ') || 'Véhicule',
+        startDate: b.start_date,
+        endDate: b.end_date,
+        guestId: b.renter_id,
+      });
+    }
+    out.sort((a, b) => new Date(b.cancelledAt || 0).getTime() - new Date(a.cancelledAt || 0).getTime());
+
+    const ids = Array.from(new Set(out.flatMap((r) => [r.guestId, r.refundedBy]).filter(Boolean))) as string[];
+    const map: Record<string, Person> = {};
+    if (ids.length) {
+      const { data: profs } = await supabase
+        .from('profiles')
+        .select('user_id, first_name, last_name, phone, phone_e164, email')
+        .in('user_id', ids);
+      for (const p of (profs as any[]) || []) map[p.user_id] = p;
+    }
+    setPeople(map);
+    setRows(out);
+    return out;
+  }, []);
+
+  const openRow = useCallback((r: RefundRow) => {
+    setSelected(r);
+    setAmountText(String(r.amount || ''));
+    setMethod(r.paymentMethod === 'card' ? 'card' : 'wave');
+    setNote('');
+  }, []);
 
   useEffect(() => {
-    loadRefunds();
-  }, [statusFilter]);
-
-  const loadRefunds = async () => {
-    setLoading(true);
-    try {
-      // Récupérer les remboursements de propriétés
-      let propertyRefundsQuery = supabase
-        .from('refunds')
-        .select(`
-          *,
-          payment:payments(
-            id,
-            amount,
-            payment_method,
-            status
-          ),
-          booking:bookings(
-            id,
-            check_in_date,
-            check_out_date,
-            total_price,
-            status,
-            guest_id,
-            properties(
-              id,
-              title
-            )
-          )
-        `)
-        .order('created_at', { ascending: false });
-
-      if (statusFilter !== 'all') {
-        propertyRefundsQuery = propertyRefundsQuery.eq('status', statusFilter);
-      }
-
-      const { data: propertyRefunds, error: propertyError } = await propertyRefundsQuery;
-
-      if (propertyError) {
-        console.error('Erreur chargement remboursements propriétés:', propertyError);
-        // Ne pas bloquer si la table n'existe pas ou s'il y a une erreur
-        if (propertyError.code === 'PGRST205' || propertyError.message?.includes('does not exist') || propertyError.message?.includes('Could not find the table')) {
-          console.warn('Table refunds n\'existe pas ou est vide - continuer avec les annulations de véhicules uniquement');
-        } else {
-          // Pour les autres erreurs, on continue quand même
-          console.warn('Erreur lors du chargement des remboursements de propriétés, continuation...');
+    let alive = true;
+    load()
+      .then((out) => {
+        if (!alive || !openId) return;
+        const hit = out.find((r) => r.id === openId);
+        if (hit) {
+          setTab(hit.status);
+          openRow(hit);
         }
-      }
-
-      // Récupérer les annulations de réservations de propriétés (remboursement au voyageur)
-      let propertyCancellationsQuery = supabase
-        .from('bookings')
-        .select(`
-          id,
-          check_in_date,
-          check_out_date,
-          total_price,
-          status,
-          cancelled_at,
-          cancellation_penalty,
-          cash_due_amount,
-          cancellation_reason,
-          guest_id,
-          properties(
-            id,
-            title
-          )
-        `)
-        .eq('status', 'cancelled')
-        .not('cancelled_at', 'is', null)
-        .order('cancelled_at', { ascending: false });
-
-      const { data: propertyCancellations, error: propertyCancellationsError } = await propertyCancellationsQuery;
-
-      if (propertyCancellationsError) {
-        console.warn('Erreur chargement annulations propriétés:', propertyCancellationsError);
-      }
-
-      // Récupérer les annulations de réservations de véhicules
-      let vehicleRefundsQuery = supabase
-        .from('vehicle_bookings')
-        .select(`
-          id,
-          start_date,
-          end_date,
-          total_price,
-          status,
-          cancelled_at,
-          cancellation_penalty,
-          cash_due_amount,
-          cancellation_reason,
-          renter_id,
-          vehicles(
-            id,
-            title,
-            brand,
-            model
-          )
-        `)
-        .eq('status', 'cancelled')
-        .not('cancelled_at', 'is', null)
-        .order('cancelled_at', { ascending: false });
-
-      const { data: vehicleCancellations, error: vehicleError } = await vehicleRefundsQuery;
-
-      if (vehicleError) {
-        console.error('Erreur chargement annulations véhicules:', vehicleError);
-      }
-
-      // Combiner les remboursements
-      const allRefunds: any[] = [];
-      
-      // Traiter les remboursements de propriétés (seulement si pas d'erreur ou si la table existe)
-      if (propertyRefunds && !propertyError) {
-        for (const refund of propertyRefunds) {
-          const [guestResult, processorResult] = await Promise.all([
-            refund.booking?.guest_id
-              ? supabase
-                  .from('profiles')
-                  .select('first_name, last_name, email, phone')
-                  .eq('user_id', refund.booking.guest_id)
-                  .single()
-              : { data: null },
-            refund.processed_by
-              ? supabase
-                  .from('profiles')
-                  .select('first_name, last_name, email')
-                  .eq('user_id', refund.processed_by)
-                  .single()
-              : { data: null },
-          ]);
-
-          allRefunds.push({
-            ...refund,
-            type: 'property',
-            booking: {
-              ...refund.booking,
-              guest_profile: guestResult.data,
-            },
-            processor_profile: processorResult.data,
-          });
-        }
-      }
-
-      // Traiter les annulations de propriétés comme remboursements (voyageur annule → remboursement au voyageur)
-      const propertyBookingIdsInRefunds = new Set((propertyRefunds || []).map((r: any) => r.booking?.id).filter(Boolean));
-      if (propertyCancellations && !propertyCancellationsError) {
-        for (const cancellation of propertyCancellations) {
-          if (propertyBookingIdsInRefunds.has(cancellation.id)) continue; // Éviter doublon avec table refunds
-          const refundAmount = cancelledRefund({
-            total: cancellation.total_price || 0,
-            penalty: cancellation.cancellation_penalty,
-            cashDue: (cancellation as any).cash_due_amount,
-            cancelledAt: cancellation.cancelled_at,
-            startDate: cancellation.check_in_date,
-          });
-          if (refundAmount > 0) {
-            const [guestResult] = await Promise.all([
-              cancellation.guest_id
-                ? supabase
-                    .from('profiles')
-                    .select('first_name, last_name, email, phone')
-                    .eq('user_id', cancellation.guest_id)
-                    .single()
-                : { data: null },
-            ]);
-            allRefunds.push({
-              id: `property-${cancellation.id}`,
-              amount: refundAmount,
-              reason: cancellation.cancellation_reason || 'Annulation de réservation',
-              status: 'pending',
-              refund_type: cancellation.cancellation_penalty > 0 ? 'partial' : 'full',
-              created_at: cancellation.cancelled_at,
-              processed_at: null,
-              type: 'property',
-              booking: {
-                id: cancellation.id,
-                check_in_date: cancellation.check_in_date,
-                check_out_date: cancellation.check_out_date,
-                total_price: cancellation.total_price,
-                status: 'cancelled',
-                properties: cancellation.properties,
-                guest_profile: guestResult.data,
-              },
-              payment: {
-                id: `property-payment-${cancellation.id}`,
-                amount: cancellation.total_price,
-                payment_method: 'Non spécifié',
-                status: 'pending_refund',
-              },
-            });
-          }
-        }
-      }
-
-      // Traiter les annulations de véhicules comme remboursements potentiels
-      if (vehicleCancellations) {
-        for (const cancellation of vehicleCancellations) {
-          const refundAmount = cancelledRefund({
-            total: cancellation.total_price || 0,
-            penalty: cancellation.cancellation_penalty,
-            cashDue: (cancellation as any).cash_due_amount,
-            cancelledAt: cancellation.cancelled_at,
-            startDate: cancellation.start_date,
-          });
-          
-          if (refundAmount > 0) {
-            const [renterResult] = await Promise.all([
-              cancellation.renter_id
-                ? supabase
-                    .from('profiles')
-                    .select('first_name, last_name, email, phone')
-                    .eq('user_id', cancellation.renter_id)
-                    .single()
-                : { data: null },
-            ]);
-
-            allRefunds.push({
-              id: `vehicle-${cancellation.id}`,
-              amount: refundAmount,
-              reason: cancellation.cancellation_reason || 'Annulation de réservation',
-              status: 'completed', // Les annulations sont considérées comme traitées
-              refund_type: cancellation.cancellation_penalty > 0 ? 'partial' : 'full',
-              created_at: cancellation.cancelled_at,
-              processed_at: cancellation.cancelled_at,
-              type: 'vehicle',
-              booking: {
-                id: cancellation.id,
-                start_date: cancellation.start_date,
-                end_date: cancellation.end_date,
-                total_price: cancellation.total_price,
-                status: 'cancelled',
-                vehicles: cancellation.vehicles,
-                guest_profile: renterResult.data,
-              },
-              payment: {
-                id: `vehicle-payment-${cancellation.id}`,
-                amount: cancellation.total_price,
-                payment_method: 'Non spécifié',
-                status: 'refunded',
-              },
-            });
-          }
-        }
-      }
-
-      // Trier par date de création (plus récent en premier)
-      allRefunds.sort((a, b) => 
-        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-      );
-
-      // Appliquer le filtre de statut si nécessaire
-      const filteredRefunds = statusFilter === 'all' 
-        ? allRefunds 
-        : allRefunds.filter(r => r.status === statusFilter);
-
-      setRefunds(filteredRefunds as Refund[]);
-    } catch (error) {
-      console.error('Erreur chargement remboursements:', error);
-      Alert.alert('Erreur', 'Impossible de charger les remboursements');
-    } finally {
-      setLoading(false);
-    }
-  };
+      })
+      .catch(() => {})
+      .finally(() => alive && setLoading(false));
+    return () => {
+      alive = false;
+    };
+  }, [load, openId, openRow]);
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await loadRefunds();
+    await load().catch(() => {});
     setRefreshing(false);
   };
 
-  const getStatusBadge = (status: string) => {
-    const config: Record<string, { color: string; icon: string; label: string }> = {
-      completed: { color: '#10b981', icon: 'checkmark-circle', label: 'Traité' },
-      pending: { color: '#f59e0b', icon: 'time', label: 'En attente' },
-      failed: { color: '#ef4444', icon: 'close-circle', label: 'Échoué' },
-    };
-    return config[status] || { color: '#666', icon: 'help-circle', label: status };
+  const due = useMemo(() => rows.filter((r) => r.status === 'due'), [rows]);
+  const done = useMemo(() => rows.filter((r) => r.status === 'refunded'), [rows]);
+  const list = tab === 'due' ? due : done;
+  const dueTotal = due.reduce((s, r) => s + r.amount, 0);
+
+  const markRefunded = () => {
+    if (!selected) return;
+    const amount = Math.round(Number(amountText.replace(/[^\d]/g, '')));
+    if (!amount || amount <= 0) {
+      Alert.alert('Montant manquant', 'Indiquez le montant réellement envoyé.');
+      return;
+    }
+    if (amount > selected.paidOnline) {
+      Alert.alert('Montant trop élevé', `Le voyageur a payé ${formatAmount(selected.paidOnline)} en ligne.`);
+      return;
+    }
+    const guest = personName(people[selected.guestId || '']);
+    Alert.alert(
+      'Confirmer le remboursement',
+      `${formatAmount(amount)} envoyés à ${guest} par ${methodLabel(method)} ?`,
+      [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text: 'Confirmer',
+          onPress: async () => {
+            setSaving(true);
+            const { error } = await (supabase as any).rpc('admin_mark_refund', {
+              p_kind: selected.kind,
+              p_booking_id: selected.id,
+              p_amount: amount,
+              p_method: method,
+              p_note: note.trim() || null,
+            });
+            setSaving(false);
+            if (error) {
+              Alert.alert('Erreur', String(error.message || '').includes('not_due')
+                ? 'Ce remboursement a déjà été noté.'
+                : "Le remboursement n'a pas pu être enregistré.");
+              return;
+            }
+            setSelected(null);
+            await load().catch(() => {});
+          },
+        },
+      ],
+    );
   };
 
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    return date.toLocaleDateString('fr-FR', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  };
+  const header = (
+    <View style={styles.header}>
+      <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton} accessibilityLabel="Retour">
+        <Ionicons name="arrow-back" size={24} color={INK} />
+      </TouchableOpacity>
+      <Text style={styles.headerTitle}>Remboursements</Text>
+      <View style={{ width: 44 }} />
+    </View>
+  );
 
-  const handleViewDetails = (refund: Refund) => {
-    setSelectedRefund(refund);
-    setDetailsModalVisible(true);
-  };
-
-  const totalRefunds = refunds.reduce((sum, r) => sum + r.amount, 0);
-  const pendingRefunds = refunds.filter(r => r.status === 'pending').length;
-  const completedRefunds = refunds.filter(r => r.status === 'completed').length;
-
-  if (loading && !refreshing) {
+  if (loading) {
     return (
       <SafeAreaView style={styles.container}>
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-            <Ionicons name="arrow-back" size={24} color="#333" />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Remboursements</Text>
-          <View style={{ width: 24 }} />
-        </View>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#e67e22" />
+        {header}
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color={GREEN} />
         </View>
       </SafeAreaView>
     );
   }
 
+  const sel = selected;
+  const selGuest = sel ? people[sel.guestId || ''] : null;
+  const selPhone = selGuest?.phone_e164 || selGuest?.phone || '';
+
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color="#333" />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Remboursements</Text>
-        <View style={{ width: 24 }} />
+      {header}
+      <View style={styles.tabs}>
+        {(['due', 'refunded'] as Tab[]).map((k) => (
+          <TouchableOpacity
+            key={k}
+            style={[styles.tab, tab === k && styles.tabActive]}
+            onPress={() => setTab(k)}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.tabText, tab === k && styles.tabTextActive]}>
+              {k === 'due' ? `À rembourser (${due.length})` : `Remboursés (${done.length})`}
+            </Text>
+          </TouchableOpacity>
+        ))}
       </View>
 
-      {/* Statistiques */}
       <ScrollView
-        style={styles.content}
+        contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
-        <View style={styles.statsContainer}>
-          <View style={styles.statCard}>
-            <Ionicons name="cash-outline" size={24} color="#ef4444" />
-            <Text style={styles.statValue}>{formatAmount(totalRefunds)}</Text>
-            <Text style={styles.statLabel}>Total remboursé</Text>
-          </View>
-          <View style={styles.statCard}>
-            <Ionicons name="time-outline" size={24} color="#f59e0b" />
-            <Text style={styles.statValue}>{pendingRefunds}</Text>
-            <Text style={styles.statLabel}>En attente</Text>
-          </View>
-          <View style={styles.statCard}>
-            <Ionicons name="checkmark-circle-outline" size={24} color="#10b981" />
-            <Text style={styles.statValue}>{completedRefunds}</Text>
-            <Text style={styles.statLabel}>Traité</Text>
-          </View>
-        </View>
+        {tab === 'due' && due.length > 0 ? (
+          <Text style={styles.summary}>
+            {formatAmount(dueTotal)} à rembourser au total. Seules les sommes payées en ligne (Wave, carte) sont
+            listées.
+          </Text>
+        ) : null}
 
-        {/* Filtres */}
-        <View style={styles.filtersContainer}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            <TouchableOpacity
-              style={[styles.filterButton, statusFilter === 'all' && styles.filterButtonActive]}
-              onPress={() => setStatusFilter('all')}
-            >
-              <Text style={[styles.filterText, statusFilter === 'all' && styles.filterTextActive]}>
-                Tous
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.filterButton, statusFilter === 'pending' && styles.filterButtonActive]}
-              onPress={() => setStatusFilter('pending')}
-            >
-              <Text style={[styles.filterText, statusFilter === 'pending' && styles.filterTextActive]}>
-                En attente
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.filterButton, statusFilter === 'completed' && styles.filterButtonActive]}
-              onPress={() => setStatusFilter('completed')}
-            >
-              <Text style={[styles.filterText, statusFilter === 'completed' && styles.filterTextActive]}>
-                Traité
-              </Text>
-            </TouchableOpacity>
-          </ScrollView>
-        </View>
-
-        {/* Liste des remboursements */}
-        {refunds.length === 0 ? (
-          <View style={styles.emptyContainer}>
-            <Ionicons name="refresh-outline" size={64} color="#ccc" />
-            <Text style={styles.emptyText}>Aucun remboursement trouvé</Text>
+        {list.length === 0 ? (
+          <View style={styles.empty}>
+            <Ionicons name="checkmark-circle-outline" size={48} color="#cbd5e1" />
+            <Text style={styles.emptyText}>
+              {tab === 'due' ? 'Aucun remboursement à faire.' : 'Aucun remboursement noté pour le moment.'}
+            </Text>
           </View>
         ) : (
-          refunds.map((refund) => {
-            const statusConfig = getStatusBadge(refund.status);
-            const customer = refund.booking?.guest_profile;
-
-            const reservationRef = refund.type === 'vehicle'
-              ? (refund.booking?.vehicle_booking_code || `#${(refund.booking?.id || '').toString().substring(0, 8).toUpperCase()}`)
-              : (refund.booking?.booking_code || `#${(refund.booking?.id || '').toString().substring(0, 8).toUpperCase()}`);
-
+          list.map((r) => {
+            const g = people[r.guestId || ''];
             return (
-              <TouchableOpacity
-                key={refund.id}
-                style={styles.refundCard}
-                onPress={() => handleViewDetails(refund)}
-              >
-                <View style={styles.refundHeader}>
-                  <View style={styles.refundTitleContainer}>
-                    <Ionicons 
-                      name={refund.type === 'vehicle' ? 'car-outline' : 'home-outline'} 
-                      size={20} 
-                      color={refund.type === 'vehicle' ? '#e67e22' : '#3498db'} 
-                    />
-                    <Text style={styles.refundTitle} numberOfLines={1}>
-                      {refund.type === 'vehicle'
-                        ? `${refund.booking?.vehicles?.brand || ''} ${refund.booking?.vehicles?.model || ''}`.trim() || refund.booking?.vehicles?.title || 'Véhicule'
-                        : refund.booking?.properties?.title || 'Réservation'}
+              <TouchableOpacity key={`${r.kind}-${r.id}`} style={styles.card} onPress={() => openRow(r)} activeOpacity={0.8}>
+                <View style={styles.cardTop}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.cardName} numberOfLines={1}>{personName(g)}</Text>
+                    <Text style={styles.cardListing} numberOfLines={1}>
+                      {r.kind === 'vehicle' ? 'Véhicule · ' : ''}{r.listing}
                     </Text>
                   </View>
-                  <View style={[styles.statusBadge, { backgroundColor: statusConfig.color + '20' }]}>
-                    <Ionicons name={statusConfig.icon as any} size={16} color={statusConfig.color} />
-                    <Text style={[styles.statusText, { color: statusConfig.color }]}>
-                      {statusConfig.label}
-                    </Text>
-                  </View>
+                  <Text style={[styles.cardAmount, r.status === 'refunded' && { color: GREEN }]}>{formatAmount(r.amount)}</Text>
                 </View>
-
-                <View style={styles.refundSection}>
-                  <Text style={styles.refundSectionLabel}>Réservation concernée</Text>
-                  <Text style={styles.refundSectionValue}>
-                    {reservationRef} • {refund.type === 'vehicle' ? 'Location véhicule' : 'Résidence'}
-                  </Text>
-                </View>
-
-                <View style={styles.refundSection}>
-                  <Text style={styles.refundSectionLabel}>Montant à rembourser</Text>
-                  <Text style={[styles.refundSectionValue, styles.amountText]}>
-                    {formatAmount(refund.amount)}
-                  </Text>
-                </View>
-
-                <View style={styles.refundDetails}>
-                  <View style={styles.detailRow}>
-                    <Ionicons name="person-outline" size={16} color="#666" />
-                    <Text style={styles.detailText}>
-                      {customer ? `${customer.first_name || ''} ${customer.last_name || ''}`.trim() : 'N/A'}
-                    </Text>
-                  </View>
-                  <View style={styles.detailRow}>
-                    <Ionicons name="calendar-outline" size={16} color="#666" />
-                    <Text style={styles.detailText}>
-                      {refund.type === 'vehicle'
-                        ? `${formatDate(refund.booking?.start_date || '')} - ${formatDate(refund.booking?.end_date || '')}`
-                        : `${formatDate(refund.booking?.check_in_date || '')} - ${formatDate(refund.booking?.check_out_date || '')}`}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.reasonContainer}>
-                  <Text style={styles.reasonLabel}>Détails / Raison</Text>
-                  <Text style={styles.reasonText} numberOfLines={2}>
-                    {refund.reason}
-                  </Text>
-                </View>
-
-                <View style={styles.viewDetailsButton}>
-                  <Text style={styles.viewDetailsText}>Voir les détails complets</Text>
-                  <Ionicons name="chevron-forward" size={20} color="#e67e22" />
-                </View>
+                <Text style={styles.cardMeta} numberOfLines={2}>
+                  {r.status === 'due'
+                    ? `${r.reason || 'Annulée'} · ${fmtDate(r.cancelledAt)}`
+                    : `Remboursé le ${fmtDate(r.refundedAt)} par ${methodLabel(r.refundMethod)}`}
+                </Text>
               </TouchableOpacity>
             );
           })
         )}
       </ScrollView>
 
-      {/* Modal de détails */}
-      <Modal
-        visible={detailsModalVisible}
-        animationType="slide"
-        transparent={true}
-        onRequestClose={() => setDetailsModalVisible(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Détails du remboursement</Text>
-              <TouchableOpacity onPress={() => setDetailsModalVisible(false)}>
-                <Ionicons name="close" size={24} color="#333" />
+      <Modal visible={!!sel} transparent animationType="slide" onRequestClose={() => setSelected(null)}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.backdrop}>
+          <View style={styles.sheet}>
+            <View style={styles.sheetHead}>
+              <Text style={styles.sheetTitle}>{sel?.status === 'due' ? 'À rembourser' : 'Remboursé'}</Text>
+              <TouchableOpacity onPress={() => setSelected(null)} style={styles.close} accessibilityLabel="Fermer">
+                <Ionicons name="close" size={22} color={MUTED} />
               </TouchableOpacity>
             </View>
-
-            {selectedRefund && (
-              <ScrollView style={styles.modalBody}>
-                <View style={styles.modalSection}>
-                  <Text style={styles.sectionTitle}>Montant à rembourser</Text>
-                  <View style={[styles.amountHighlight, { backgroundColor: '#fef2f2' }]}>
-                    <Text style={[styles.amountValue, { fontSize: 22 }]}>
-                      {formatAmount(selectedRefund.amount)}
-                    </Text>
-                  </View>
+            {sel ? (
+              <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}>
+                <Text style={styles.bigAmount}>{formatAmount(sel.amount)}</Text>
+                <View style={styles.box}>
+                  <Row label="Voyageur" value={personName(selGuest)} />
+                  {selPhone ? (
+                    <TouchableOpacity onPress={() => Linking.openURL(`tel:${selPhone}`).catch(() => {})}>
+                      <Row label="Téléphone" value={selPhone} link />
+                    </TouchableOpacity>
+                  ) : null}
+                  <Row label={sel.kind === 'vehicle' ? 'Véhicule' : 'Logement'} value={sel.listing} />
+                  {sel.code ? <Row label="Réservation" value={sel.code} /> : null}
+                  <Row label="Dates" value={`${fmtDate(sel.startDate)} → ${fmtDate(sel.endDate)}`} />
+                  <Row label="Annulée" value={`${fmtDate(sel.cancelledAt, true)}`} />
+                  <Row label="Motif" value={sel.reason || '—'} />
+                  <Row label="Payé en ligne" value={`${formatAmount(sel.paidOnline)} · ${methodLabel(sel.paymentMethod)}`} />
+                  {sel.penalty > 0 && sel.amount < sel.paidOnline ? (
+                    <Row label="Pénalité retenue" value={formatAmount(sel.paidOnline - sel.amount)} />
+                  ) : null}
                 </View>
 
-                <View style={styles.modalSection}>
-                  <Text style={styles.sectionTitle}>Réservation concernée</Text>
-                  <View style={styles.infoRow}>
-                    <Text style={styles.infoLabel}>Référence</Text>
-                    <Text style={styles.infoValue}>
-                      {selectedRefund.type === 'vehicle'
-                        ? (selectedRefund.booking?.vehicle_booking_code || `#${(selectedRefund.booking?.id || '').toString().substring(0, 8).toUpperCase()}`)
-                        : (selectedRefund.booking?.booking_code || `#${(selectedRefund.booking?.id || '').toString().substring(0, 8).toUpperCase()}`)}
-                    </Text>
-                  </View>
-                  <View style={styles.infoRow}>
-                    <Text style={styles.infoLabel}>Type</Text>
-                    <Text style={styles.infoValue}>
-                      {selectedRefund.type === 'vehicle' ? 'Location véhicule' : 'Résidence meublée'}
-                    </Text>
-                  </View>
-                  <View style={styles.infoRow}>
-                    <Text style={styles.infoLabel}>
-                      {selectedRefund.type === 'vehicle' ? 'Véhicule' : 'Propriété'}
-                    </Text>
-                    <Text style={styles.infoValue}>
-                      {selectedRefund.type === 'vehicle'
-                        ? `${selectedRefund.booking?.vehicles?.brand || ''} ${selectedRefund.booking?.vehicles?.model || ''}`.trim() || selectedRefund.booking?.vehicles?.title || 'N/A'
-                        : selectedRefund.booking?.properties?.title || 'N/A'}
-                    </Text>
-                  </View>
-                  {(selectedRefund.booking?.check_in_date || selectedRefund.booking?.start_date) && (
-                    <View style={styles.infoRow}>
-                      <Text style={styles.infoLabel}>Dates séjour</Text>
-                      <Text style={styles.infoValue}>
-                        {selectedRefund.type === 'vehicle'
-                          ? `${formatDate(selectedRefund.booking.start_date || '')} - ${formatDate(selectedRefund.booking.end_date || '')}`
-                          : `${formatDate(selectedRefund.booking.check_in_date || '')} - ${formatDate(selectedRefund.booking.check_out_date || '')}`}
-                      </Text>
+                {sel.status === 'due' ? (
+                  <>
+                    <Text style={styles.label}>Montant envoyé</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={amountText}
+                      onChangeText={setAmountText}
+                      keyboardType="number-pad"
+                      accessibilityLabel="Montant envoyé"
+                    />
+                    <Text style={styles.label}>Envoyé par</Text>
+                    <View style={styles.chips}>
+                      {METHODS.map((m) => (
+                        <TouchableOpacity
+                          key={m.key}
+                          style={[styles.chip, method === m.key && styles.chipActive]}
+                          onPress={() => setMethod(m.key)}
+                          accessibilityRole="button"
+                        >
+                          <Text style={[styles.chipText, method === m.key && styles.chipTextActive]}>{m.label}</Text>
+                        </TouchableOpacity>
+                      ))}
                     </View>
-                  )}
-                  <View style={styles.infoRow}>
-                    <Text style={styles.infoLabel}>Montant total réservation</Text>
-                    <Text style={styles.infoValue}>
-                      {formatAmount(selectedRefund.booking?.total_price || 0)}
+                    <Text style={styles.label}>Note (facultatif)</Text>
+                    <TextInput
+                      style={[styles.input, { height: 72, paddingTop: 12, textAlignVertical: 'top' }]}
+                      value={note}
+                      onChangeText={setNote}
+                      multiline
+                      placeholder="Ex. référence de la transaction Wave"
+                      placeholderTextColor="#94a3b8"
+                    />
+                    <TouchableOpacity
+                      style={[styles.primary, saving && { opacity: 0.6 }]}
+                      onPress={markRefunded}
+                      disabled={saving}
+                      accessibilityRole="button"
+                    >
+                      {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Marquer comme remboursé</Text>}
+                    </TouchableOpacity>
+                    <Text style={styles.hint}>
+                      Envoyez d'abord l'argent au voyageur, puis notez-le ici. Pendant la phase de test, le voyageur
+                      n'est pas prévenu automatiquement : prévenez-le vous-même.
                     </Text>
-                  </View>
-                </View>
-
-                <View style={styles.modalSection}>
-                  <Text style={styles.sectionTitle}>Détails</Text>
-                  <View style={styles.infoRow}>
-                    <Text style={styles.infoLabel}>Statut remboursement</Text>
-                    <View style={[styles.statusBadge, { backgroundColor: getStatusBadge(selectedRefund.status).color + '20' }]}>
-                      <Text style={[styles.statusText, { color: getStatusBadge(selectedRefund.status).color }]}>
-                        {getStatusBadge(selectedRefund.status).label}
-                      </Text>
-                    </View>
-                  </View>
-                  <View style={styles.infoRow}>
-                    <Text style={styles.infoLabel}>Type remboursement</Text>
-                    <Text style={styles.infoValue}>
-                      {selectedRefund.refund_type === 'full' ? 'Complet' : 'Partiel'}
-                    </Text>
-                  </View>
-                  <View style={styles.infoRow}>
-                    <Text style={styles.infoLabel}>Date de création</Text>
-                    <Text style={styles.infoValue}>{formatDate(selectedRefund.created_at)}</Text>
-                  </View>
-                  {selectedRefund.processed_at && (
-                    <View style={styles.infoRow}>
-                      <Text style={styles.infoLabel}>Date de traitement</Text>
-                      <Text style={styles.infoValue}>{formatDate(selectedRefund.processed_at)}</Text>
-                    </View>
-                  )}
-                </View>
-
-                <View style={styles.modalSection}>
-                  <Text style={styles.sectionTitle}>Client / Locataire</Text>
-                  <View style={styles.infoRow}>
-                    <Text style={styles.infoLabel}>Nom</Text>
-                    <Text style={styles.infoValue}>
-                      {selectedRefund.booking?.guest_profile?.first_name || ''}{' '}
-                      {selectedRefund.booking?.guest_profile?.last_name || ''}
-                    </Text>
-                  </View>
-                  <View style={styles.infoRow}>
-                    <Text style={styles.infoLabel}>Email</Text>
-                    <Text style={styles.infoValue}>
-                      {selectedRefund.booking?.guest_profile?.email || 'N/A'}
-                    </Text>
-                  </View>
-                  <View style={styles.infoRow}>
-                    <Text style={styles.infoLabel}>Téléphone</Text>
-                    <Text style={styles.infoValue}>
-                      {selectedRefund.booking?.guest_profile?.phone || 'N/A'}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.modalSection}>
-                  <Text style={styles.sectionTitle}>Paiement</Text>
-                  <View style={styles.infoRow}>
-                    <Text style={styles.infoLabel}>Méthode</Text>
-                    <Text style={styles.infoValue}>
-                      {selectedRefund.payment?.payment_method || 'N/A'}
-                    </Text>
-                  </View>
-                  <View style={styles.infoRow}>
-                    <Text style={styles.infoLabel}>Statut</Text>
-                    <Text style={styles.infoValue}>
-                      {selectedRefund.payment?.status || 'N/A'}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.modalSection}>
-                  <Text style={styles.sectionTitle}>Raison du remboursement</Text>
-                  <Text style={styles.reasonTextFull}>{selectedRefund.reason}</Text>
-                </View>
-
-                {selectedRefund.processor_profile && (
-                  <View style={styles.modalSection}>
-                    <Text style={styles.sectionTitle}>Traité par</Text>
-                    <Text style={styles.infoValue}>
-                      {selectedRefund.processor_profile.first_name || ''}{' '}
-                      {selectedRefund.processor_profile.last_name || ''}
-                    </Text>
-                    <Text style={[styles.infoValue, styles.emailValue]}>
-                      {selectedRefund.processor_profile.email || 'N/A'}
-                    </Text>
+                  </>
+                ) : (
+                  <View style={styles.box}>
+                    <Row label="Remboursé le" value={fmtDate(sel.refundedAt, true)} />
+                    <Row label="Par" value={methodLabel(sel.refundMethod)} />
+                    <Row label="Noté par" value={personName(people[sel.refundedBy || ''])} />
+                    {sel.refundNote ? <Row label="Note" value={sel.refundNote} /> : null}
                   </View>
                 )}
               </ScrollView>
-            )}
+            ) : null}
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );
 };
 
+const Row: React.FC<{ label: string; value: string; link?: boolean }> = ({ label, value, link }) => (
+  <View style={styles.row}>
+    <Text style={styles.rowLabel}>{label}</Text>
+    <Text style={[styles.rowValue, link && { color: GREEN, textDecorationLine: 'underline' }]}>{value}</Text>
+  </View>
+);
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f8f9fa',
-  },
+  container: { flex: 1, backgroundColor: '#f8fafc' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: 16,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
-  },
-  backButton: {
-    padding: 4,
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#333',
-  },
-  content: {
-    flex: 1,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  statsContainer: {
-    flexDirection: 'row',
-    padding: 16,
-    gap: 12,
-  },
-  statCard: {
-    flex: 1,
-    backgroundColor: '#fff',
-    padding: 16,
-    borderRadius: 12,
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  statValue: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#333',
-    marginTop: 8,
-  },
-  statLabel: {
-    fontSize: 12,
-    color: '#666',
-    marginTop: 4,
-    textAlign: 'center',
-  },
-  filtersContainer: {
-    paddingHorizontal: 16,
-    paddingBottom: 16,
-  },
-  filterButton: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: '#fff',
-    marginRight: 8,
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
-  },
-  filterButtonActive: {
-    backgroundColor: '#e67e22',
-    borderColor: '#e67e22',
-  },
-  filterText: {
-    fontSize: 14,
-    color: '#666',
-  },
-  filterTextActive: {
-    color: '#fff',
-    fontWeight: '600',
-  },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 32,
-  },
-  emptyText: {
-    fontSize: 16,
-    color: '#999',
-    marginTop: 16,
-  },
-  refundCard: {
-    backgroundColor: '#fff',
-    marginHorizontal: 16,
-    marginBottom: 12,
-    borderRadius: 12,
-    padding: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  refundHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  refundTitleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-    marginRight: 8,
-  },
-  refundTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#333',
-    marginLeft: 8,
-    flex: 1,
-  },
-  statusBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
     paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-    gap: 4,
-  },
-  statusText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  refundSection: {
-    marginBottom: 12,
-  },
-  refundSectionLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#888',
-    textTransform: 'uppercase',
-    marginBottom: 4,
-  },
-  refundSectionValue: {
-    fontSize: 14,
-    color: '#333',
-    fontWeight: '500',
-  },
-  refundDetails: {
-    gap: 8,
-    marginBottom: 12,
-  },
-  detailRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  detailText: {
-    fontSize: 14,
-    color: '#666',
-  },
-  amountText: {
-    fontWeight: '600',
-    color: '#ef4444',
-    fontSize: 16,
-  },
-  reasonContainer: {
-    backgroundColor: '#f8f9fa',
-    padding: 12,
-    borderRadius: 8,
-    marginBottom: 12,
-  },
-  reasonLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#666',
-    marginBottom: 4,
-  },
-  reasonText: {
-    fontSize: 14,
-    color: '#333',
-  },
-  viewDetailsButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: '#e0e0e0',
-  },
-  viewDetailsText: {
-    fontSize: 14,
-    color: '#e67e22',
-    fontWeight: '600',
-    marginRight: 4,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    justifyContent: 'flex-end',
-  },
-  modalContent: {
+    paddingVertical: 6,
     backgroundColor: '#fff',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    maxHeight: '90%',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
+    borderBottomColor: '#e2e8f0',
   },
-  modalTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#333',
-  },
-  modalBody: {
-    padding: 16,
-  },
-  modalSection: {
-    marginBottom: 24,
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 12,
-  },
-  infoRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
-  },
-  infoLabel: {
-    fontSize: 14,
-    color: '#666',
-  },
-  infoValue: {
-    fontSize: 14,
-    color: '#333',
-    fontWeight: '500',
-    flex: 1,
-    textAlign: 'right',
-  },
-  infoValueContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  amountValue: {
-    color: '#ef4444',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  amountHighlight: {
-    padding: 16,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  emailValue: {
-    fontSize: 12,
-    color: '#666',
-    marginTop: 4,
-  },
-  reasonTextFull: {
-    fontSize: 14,
-    color: '#333',
-    lineHeight: 20,
-  },
+  backButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  headerTitle: { fontSize: 18, fontWeight: '700', color: INK },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  tabs: { flexDirection: 'row', gap: 8, padding: 12, backgroundColor: '#fff' },
+  tab: { flex: 1, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f1f5f9' },
+  tabActive: { backgroundColor: INK },
+  tabText: { fontSize: 14, fontWeight: '600', color: '#334155' },
+  tabTextActive: { color: '#fff' },
+  content: { padding: 16, paddingBottom: 40 },
+  summary: { fontSize: 14, color: '#475569', marginBottom: 12, lineHeight: 20 },
+  empty: { alignItems: 'center', paddingVertical: 60, gap: 10 },
+  emptyText: { fontSize: 15, color: MUTED },
+  card: { backgroundColor: '#fff', borderRadius: 14, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: '#e2e8f0' },
+  cardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  cardName: { fontSize: 16, fontWeight: '700', color: INK },
+  cardListing: { fontSize: 14, color: '#475569', marginTop: 2 },
+  cardAmount: { fontSize: 17, fontWeight: '800', color: '#b45309' },
+  cardMeta: { fontSize: 13, color: MUTED, marginTop: 8 },
+  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(15,23,42,0.45)' },
+  sheet: { maxHeight: '90%', backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 20, paddingTop: 12 },
+  sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  sheetTitle: { fontSize: 18, fontWeight: '700', color: INK },
+  close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: -10 },
+  bigAmount: { fontSize: 30, fontWeight: '800', color: INK, marginTop: 4, marginBottom: 12 },
+  box: { backgroundColor: '#f8fafc', borderRadius: 12, padding: 12, marginBottom: 8 },
+  row: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 6 },
+  rowLabel: { fontSize: 14, color: MUTED },
+  rowValue: { fontSize: 14, color: INK, fontWeight: '600', flexShrink: 1, textAlign: 'right' },
+  label: { fontSize: 14, fontWeight: '600', color: INK, marginTop: 14, marginBottom: 8 },
+  input: { height: 50, borderWidth: 1.5, borderColor: '#d6dbe0', borderRadius: 12, paddingHorizontal: 14, fontSize: 16, color: INK },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: { paddingHorizontal: 14, height: 38, borderRadius: 19, borderWidth: 1.5, borderColor: '#d6dbe0', alignItems: 'center', justifyContent: 'center' },
+  chipActive: { borderColor: GREEN, backgroundColor: '#e8f2ea' },
+  chipText: { fontSize: 14, color: '#334155', fontWeight: '600' },
+  chipTextActive: { color: GREEN },
+  primary: { marginTop: 20, height: 54, borderRadius: 14, backgroundColor: GREEN, alignItems: 'center', justifyContent: 'center' },
+  primaryText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  hint: { marginTop: 10, fontSize: 13, lineHeight: 19, color: MUTED },
 });
 
 export default AdminRefundsScreen;
-
-
