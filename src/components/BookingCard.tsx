@@ -20,6 +20,7 @@ import { useCurrency } from '../hooks/useCurrency';
 import MediaThumb from './MediaThumb';
 import { getPropertyCoverUrl, isVideoUrl } from '../utils/media';
 import { useLanguage } from '../contexts/LanguageContext';
+import RefundStatusNote from './RefundStatusNote';
 
 interface BookingCardProps {
   booking: Booking;
@@ -464,14 +465,14 @@ const BookingCard: React.FC<BookingCardProps> = ({
               </Text>
             </View>
           )}
-          {booking.cancellation_penalty !== undefined && booking.cancellation_penalty >= 0 && (
-            <View style={styles.cancellationInfo}>
-              <Text style={styles.cancellationLabel}>{t('bookings.refund')}</Text>
-              <Text style={styles.cancellationRefund}>
-                {formatPrice(booking.total_price - (booking.cancellation_penalty || 0))}
-              </Text>
-            </View>
-          )}
+          {/* Montant réellement à rendre (payé en ligne) : rien en espèces. */}
+          <RefundStatusNote
+            refundStatus={(booking as any).refund_status}
+            refundAmount={(booking as any).refund_amount}
+            refundedAt={(booking as any).refunded_at}
+            refundMethod={(booking as any).refund_method}
+            formatAmount={formatPrice}
+          />
           {booking.cancellation_reason && (
             <View style={styles.cancellationReason}>
               <Text style={styles.cancellationReasonLabel}>{t('bookings.reason')}</Text>

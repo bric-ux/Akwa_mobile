@@ -11,6 +11,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../services/AuthContext';
 import { supabase } from '../services/supabase';
+import { bookingsPaidOnline, isPayoutOwed } from '../lib/payoutOwed';
 import { useCurrency } from '../hooks/useCurrency';
 import { HOST_COLORS } from '../constants/colors';
 import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
@@ -97,12 +98,12 @@ const HostPayoutsScreen: React.FC = () => {
       const paymentIds = [...new Set(rows.map((r) => r.payment_id))];
 
       const [bookingsRes, paymentsRes] = await Promise.all([
-        supabase.from('bookings').select('id, check_in_date, check_out_date, property_id').in('id', bookingIds),
+        supabase.from('bookings').select('id, check_in_date, check_out_date, property_id, status').in('id', bookingIds),
         supabase.from('payments').select('id, status, paid_at').in('id', paymentIds),
       ]);
 
       const bookingsMap = new Map(
-        (bookingsRes.data ?? []).map((b: { id: string; check_in_date: string; check_out_date: string; property_id: string }) => [b.id, b])
+        (bookingsRes.data ?? []).map((b: { id: string; check_in_date: string; check_out_date: string; property_id: string; status?: string }) => [b.id, b])
       );
       const paymentsMap = new Map(
         (paymentsRes.data ?? []).map((p: { id: string; status: string; paid_at: string | null }) => [p.id, p])
@@ -121,7 +122,15 @@ const HostPayoutsScreen: React.FC = () => {
       const { data: stays } = missing ? await (supabase as any).rpc('my_payout_stays') : { data: [] };
       const staysMap = new Map<string, Stay>(((stays ?? []) as Stay[]).map((s) => [s.booking_id, s]));
 
-      const payoutsWithDetails: PayoutRow[] = rows.map((r) => {
+      // Espèces ou réservation annulée : rien à verser, on ne l'affiche pas comme « en attente ».
+      const paidOnline = await bookingsPaidOnline('property', bookingIds);
+      const owedRows = rows.filter((r) => {
+        const b = bookingsMap.get(r.booking_id) as { status?: string } | undefined;
+        if (!b) return r.admin_payment_status === 'paid' || paidOnline.has(r.booking_id);
+        return isPayoutOwed(r.admin_payment_status, b.status, paidOnline.has(r.booking_id));
+      });
+
+      const payoutsWithDetails: PayoutRow[] = owedRows.map((r) => {
         const stay = staysMap.get(r.booking_id);
         const booking = bookingsMap.get(r.booking_id) ?? (stay ? { ...stay, property_id: null } : undefined);
         const payment = paymentsMap.get(r.payment_id);

@@ -19,6 +19,7 @@ import { useAuth } from '../services/AuthContext';
 import { supabase } from '../services/supabase';
 import InvoiceDisplay from '../components/InvoiceDisplay';
 import { formatPrice } from '../utils/priceCalculator';
+import RefundStatusNote from '../components/RefundStatusNote';
 import { getCommissionRates } from '../lib/commissions';
 import VehicleModificationModal from '../components/VehicleModificationModal';
 import { useVehicleBookingModifications } from '../hooks/useVehicleBookingModifications';
@@ -368,6 +369,17 @@ const VehicleBookingDetailsScreen: React.FC = () => {
             bookingId={booking.id}
             bookingType="vehicle"
           />
+        )}
+
+        {!isOwner && booking.status === 'cancelled' && (
+          <View style={{ marginHorizontal: 20, marginBottom: 16 }}>
+            <RefundStatusNote
+              refundStatus={(booking as any).refund_status}
+              refundAmount={(booking as any).refund_amount}
+              refundedAt={(booking as any).refunded_at}
+              refundMethod={(booking as any).refund_method}
+            />
+          </View>
         )}
 
         {booking.vehicle && (

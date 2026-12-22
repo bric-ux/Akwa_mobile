@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import RefundStatusNote from '../components/RefundStatusNote';
 import {
   View,
   Text,
@@ -359,14 +360,13 @@ const PropertyBookingDetailsScreen: React.FC = () => {
               </View>
             )}
             
-            {booking.cancellation_penalty !== undefined && (
-              <View style={styles.cancellationInfo}>
-                <Text style={styles.cancellationLabel}>Remboursement :</Text>
-                <Text style={styles.cancellationRefund}>
-                  {formatBookingAmount(booking.total_price - (booking.cancellation_penalty || 0))}
-                </Text>
-              </View>
-            )}
+            <RefundStatusNote
+              refundStatus={(booking as any).refund_status}
+              refundAmount={(booking as any).refund_amount}
+              refundedAt={(booking as any).refunded_at}
+              refundMethod={(booking as any).refund_method}
+              formatAmount={formatBookingAmount}
+            />
             
             {booking.cancellation_reason && (
               <View style={styles.cancellationReason}>

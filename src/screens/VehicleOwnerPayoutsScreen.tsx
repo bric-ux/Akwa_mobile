@@ -11,6 +11,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../services/AuthContext';
 import { supabase } from '../services/supabase';
+import { bookingsPaidOnline, isPayoutOwed } from '../lib/payoutOwed';
 import { useCurrency } from '../hooks/useCurrency';
 import { VEHICLE_COLORS } from '../constants/colors';
 import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
@@ -52,7 +53,9 @@ const VehicleOwnerPayoutsScreen: React.FC = () => {
           admin_payment_status,
           admin_paid_at,
           scheduled_for,
+          booking_id,
           booking:vehicle_bookings(
+            status,
             start_date,
             end_date,
             vehicles:vehicles(brand, model, title)
@@ -62,7 +65,12 @@ const VehicleOwnerPayoutsScreen: React.FC = () => {
         .order('scheduled_for', { ascending: false });
 
       if (error) throw error;
-      setPayouts((data as PayoutRow[]) || []);
+      const rows = ((data as any[]) || []) as Array<PayoutRow & { booking_id: string; booking?: { status?: string } | null }>;
+      // Espèces ou location annulée : rien à verser, on ne l'affiche pas comme « en attente ».
+      const paidOnline = await bookingsPaidOnline('vehicle', rows.map((r) => r.booking_id));
+      setPayouts(
+        rows.filter((r) => isPayoutOwed(r.admin_payment_status, r.booking?.status, paidOnline.has(r.booking_id))) as PayoutRow[],
+      );
     } catch (e) {
       console.error('Erreur chargement paiements propriétaire:', e);
     } finally {
