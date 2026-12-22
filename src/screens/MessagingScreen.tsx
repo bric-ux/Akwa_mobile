@@ -321,12 +321,13 @@ const MessagingScreen: React.FC = () => {
     if (!newMessage.trim() || !selectedConversation || !user || sending) {
       return;
     }
-    if (isAdminSupportConversation(selectedConversation)) {
+    // Fil « Service AkwaHome » : le voyageur peut répondre à l'équipe.
+    if (isAdminSupportConversation(selectedConversation) && user.id !== selectedConversation.guest_id) {
       return;
     }
 
     // Vérifier si le message contient un numéro de téléphone
-    if (containsPhoneNumber(newMessage)) {
+    if (!isAdminSupportConversation(selectedConversation) && containsPhoneNumber(newMessage)) {
       Alert.alert(
         t('messages.phoneDetected'),
         t('messages.phoneDetectedDesc'),
@@ -696,8 +697,8 @@ const MessagingScreen: React.FC = () => {
           }
         />
 
-        {/* Zone de saisie */}
-        {isAdminSupportConversation(selectedConversation) ? (
+        {/* Zone de saisie (fil support : seul le voyageur écrit ici ; l'équipe répond depuis l'admin) */}
+        {isAdminSupportConversation(selectedConversation) && user?.id !== selectedConversation.guest_id ? (
           <View style={styles.supportNotice}>
             <Text style={styles.supportNoticeText}>{AKWAHOME_SUPPORT_READONLY}</Text>
           </View>

@@ -24,6 +24,7 @@ import { fetchAdminBookingBreakdown } from '../lib/adminBookingBreakdown';
 import { supabase } from '../services/supabase';
 
 const SEMI_ADMIN_ROUTES = new Set([
+  'AdminSupport',
   'AdminApplications',
   'AdminIdentityDocuments',
   'AdminVehicles',
@@ -365,6 +366,13 @@ const AdminDashboardScreen: React.FC = () => {
       accent: '#0369a1',
       accentSoft: '#f0f9ff',
       items: [
+        {
+          title: 'Équipe AkwaHome',
+          description: 'Discuter avec les utilisateurs',
+          icon: 'chatbubbles-outline',
+          route: 'AdminSupport',
+          onPress: () => navigation.navigate('AdminSupport'),
+        },
         {
           title: 'Comptes & rôles',
           description: 'Gérer les utilisateurs',

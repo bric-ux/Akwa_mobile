@@ -371,6 +371,8 @@ export type RootStackParamList = {
   AdminVehicles: undefined;
   AdminPenalties: undefined;
   AdminRefunds: { bookingId?: string; bookingType?: 'property' | 'vehicle' } | undefined;
+  AdminSupport: undefined;
+  AdminSupportThread: { conversationId?: string; userId?: string } | undefined;
   AdminRevenue: undefined;
   AdminBookingCalculationTest: undefined;
   AdminBookingManagement: { bookingId?: string; bookingType?: 'property' | 'vehicle' } | undefined;

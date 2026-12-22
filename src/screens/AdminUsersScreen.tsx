@@ -246,7 +246,7 @@ const AdminUsersScreen: React.FC = () => {
       await sendMessage(conversationId, text, user.id);
       setMessageTarget(null);
       setMessageText('');
-      navigation.navigate('Messaging' as never, { conversationId } as never);
+      navigation.navigate('AdminSupportThread' as never, { conversationId } as never);
     } catch (error: unknown) {
       Alert.alert(
         'Erreur',

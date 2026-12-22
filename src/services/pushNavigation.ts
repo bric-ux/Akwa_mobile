@@ -139,6 +139,13 @@ export function navigateFromPushData(
     return true;
   }
 
+  // Réponse d'un utilisateur à l'équipe (edge function support-message-notify).
+  if (data.screen === 'AdminSupport') {
+    if (data.conversationId) navigationRef.navigate('AdminSupportThread', { conversationId: data.conversationId });
+    else navigationRef.navigate('AdminSupport');
+    return true;
+  }
+
   if (type === PUSH_TYPE_ADMIN_MODERATION) {
     const screen = data.screen || 'Admin';
     if (screen === 'AdminConversations') {

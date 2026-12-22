@@ -41,6 +41,11 @@ export const useMessaging = () => {
         logError('❌ [useMessaging] Erreur requête simple:', simpleError);
         throw simpleError;
       }
+      // Fils « Service AkwaHome » : visibles ici seulement par le voyageur concerné.
+      // Côté équipe, ils se traitent dans Admin › Équipe AkwaHome (pas dans la messagerie personnelle).
+      const keepThread = (c: { kind?: string | null; guest_id?: string | null }) =>
+        c?.kind !== AKWAHOME_SUPPORT_KIND || c?.guest_id === userId;
+      if (simpleData) simpleData.splice(0, simpleData.length, ...simpleData.filter(keepThread));
 
       log('✅ [useMessaging] Requête simple réussie:', simpleData?.length || 0, 'conversations');
 
@@ -80,6 +85,7 @@ export const useMessaging = () => {
         `)
         .or(participantFilter)
         .order('updated_at', { ascending: false });
+      if (data) data.splice(0, data.length, ...(data as any[]).filter(keepThread));
 
       if (error) {
         console.error('❌ [useMessaging] Erreur requête complète, utilisation des données simples:', error);
@@ -312,9 +318,6 @@ export const useMessaging = () => {
         .select('kind')
         .eq('id', conversationId)
         .maybeSingle();
-      if (thread?.kind === AKWAHOME_SUPPORT_KIND) {
-        throw new Error('Seul AkwaHome peut écrire sur ce fil.');
-      }
 
       // Avant insertion : 1er message = seul déclencheur SMS/email Twilio côté client
       const { count: existingCount } = await supabase
@@ -386,6 +389,8 @@ export const useMessaging = () => {
           if (!recipientId || recipientId === senderId) return;
 
           const isAdminSupport = conversation.kind === AKWAHOME_SUPPORT_KIND;
+          // Réponse du voyageur à l'équipe : toute l'équipe est prévenue par le serveur (support-message-notify).
+          if (isAdminSupport && senderId === conversation.guest_id) return;
           const senderName = isAdminSupport
             ? AKWAHOME_SUPPORT_TITLE
             : senderProfile

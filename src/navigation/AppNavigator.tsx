@@ -118,6 +118,8 @@ import PenaltiesScreen from '../screens/PenaltiesScreen';
 import AdminPenaltiesScreen from '../screens/AdminPenaltiesScreen';
 import DeclareDisputeScreen from '../screens/DeclareDisputeScreen';
 import AdminRefundsScreen from '../screens/AdminRefundsScreen';
+import AdminSupportInboxScreen from '../screens/AdminSupportInboxScreen';
+import AdminSupportThreadScreen from '../screens/AdminSupportThreadScreen';
 import AdminBookingManagementScreen from '../screens/AdminBookingManagementScreen';
 import AdminBookingStatusListScreen from '../screens/AdminBookingStatusListScreen';
 import AdminRevenueScreen from '../screens/AdminRevenueScreen';
@@ -1302,6 +1304,8 @@ const AppNavigator = () => {
                 headerShown: false
               }}
             />
+            <Stack.Screen name="AdminSupport" component={AdminSupportInboxScreen} options={{ headerShown: false }} />
+            <Stack.Screen name="AdminSupportThread" component={AdminSupportThreadScreen} options={{ headerShown: false }} />
             <Stack.Screen
               name="AdminRefunds"
               component={AdminRefundsScreen}
