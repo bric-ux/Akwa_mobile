@@ -12,6 +12,7 @@ import {
   Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useNavigation } from '@react-navigation/native';
 import { useAuth } from '../services/AuthContext';
 import { supabase } from '../services/supabase';
 import { findHelpFaqAnswer } from '../data/helpAssistantFaqs';
@@ -48,6 +49,8 @@ const HelpAssistantPanel: React.FC = () => {
   const [extraDetail, setExtraDetail] = useState('');
   const [pendingUserQuestion, setPendingUserQuestion] = useState<string | null>(null);
   const [guestEmail, setGuestEmail] = useState('');
+  const navigation = useNavigation<any>();
+  const [supportThreadId, setSupportThreadId] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
 
   const appendMessages = useCallback((newOnes: ChatMessage[]) => {
@@ -78,7 +81,32 @@ const HelpAssistantPanel: React.FC = () => {
       Alert.alert('Question manquante', "Posez d'abord une question dans le champ du bas.");
       return;
     }
-    const email = (user?.email || guestEmail).trim();
+    // Connecté : la demande part dans le fil « Service AkwaHome » ; l'équipe répond dans Messages.
+    if (user) {
+      setSending(true);
+      try {
+        const text = [pendingUserQuestion, extraDetail.trim()].filter(Boolean).join('\n\n');
+        const { data: convId, error } = await supabase.rpc('send_support_request', { p_message: text });
+        if (error) throw error;
+        setSupportThreadId((convId as string) || null);
+        appendMessages([
+          {
+            id: nextId('bot'),
+            role: 'assistant',
+            text: "Merci ! Votre message est arrivé à l'équipe AkwaHome. La réponse arrivera dans Messages › Service AkwaHome, avec une notification.",
+          },
+        ]);
+        setPendingUserQuestion(null);
+        setExtraDetail('');
+      } catch (e: any) {
+        Alert.alert('Envoi impossible', "Le message n'a pas pu être envoyé. Réessayez dans un instant.");
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
+
+    const email = guestEmail.trim();
     if (!email) {
       Alert.alert(
         'E-mail requis',
@@ -100,7 +128,7 @@ const HelpAssistantPanel: React.FC = () => {
           data: {
             userMessage: pendingUserQuestion,
             extraDetails: extraDetail.trim() || undefined,
-            userId: user?.id || null,
+            userId: null,
             userEmail: email,
             userDisplayName:
               ((user as any)?.user_metadata?.full_name as string) ||
@@ -188,10 +216,22 @@ const HelpAssistantPanel: React.FC = () => {
         ))}
       </ScrollView>
 
+      {supportThreadId && pendingUserQuestion === null ? (
+        <TouchableOpacity
+          style={styles.threadLink}
+          onPress={() => navigation.navigate('Messaging', { conversationId: supportThreadId })}
+        >
+          <Ionicons name="chatbubbles-outline" size={18} color="#fff" />
+          <Text style={styles.threadLinkText}>Voir la conversation</Text>
+        </TouchableOpacity>
+      ) : null}
+
       {pendingUserQuestion !== null && (
         <View style={styles.escalationBox}>
           <Text style={styles.escalationTitle}>Contacter le support</Text>
-          {!user?.email ? (
+          {user ? (
+            <Text style={styles.loggedEmail}>Réponse dans Messages › Service AkwaHome</Text>
+          ) : (
             <TextInput
               style={styles.detailInput}
               placeholder="Votre e-mail pour la réponse"
@@ -201,8 +241,6 @@ const HelpAssistantPanel: React.FC = () => {
               keyboardType="email-address"
               autoCapitalize="none"
             />
-          ) : (
-            <Text style={styles.loggedEmail}>Réponse à : {user.email}</Text>
           )}
           <TextInput
             style={[styles.detailInput, styles.detailMultiline]}
@@ -245,6 +283,18 @@ const HelpAssistantPanel: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
+  threadLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginHorizontal: 16,
+    marginBottom: 10,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: '#FF7A1A',
+  },
+  threadLinkText: { color: '#fff', fontWeight: '700', fontSize: 15 },
   flex: { flex: 1 },
   chatScroll: { flex: 1 },
   chatContent: { padding: 16, paddingBottom: 24 },
