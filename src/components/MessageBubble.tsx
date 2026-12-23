@@ -8,6 +8,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Message } from '../types';
+import AppVideo from './AppVideo';
+import MessageListingCard from './messaging/MessageListingCard';
 
 interface MessageBubbleProps {
   message: Message;
@@ -38,7 +40,16 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
     });
   };
 
+  const meta = (message.metadata || {}) as Record<string, unknown>;
+  const listingId = message.message_type === 'listing' && typeof meta.property_id === 'string' ? (meta.property_id as string) : null;
+
   const renderMessageContent = () => {
+    if (listingId) {
+      return <MessageListingCard propertyId={listingId} note={typeof meta.note === 'string' ? (meta.note as string) : null} />;
+    }
+    if (message.message_type === 'video' && message.file_url) {
+      return <AppVideo source={{ uri: message.file_url }} style={styles.messageVideo} nativeControls contentFit="cover" />;
+    }
     if (message.message_type === 'image' && message.file_url) {
       return (
         <TouchableOpacity onPress={onPress} activeOpacity={0.8}>
@@ -81,6 +92,18 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
       </Text>
     );
   };
+
+  // Message de la plateforme (rappel de sécurité) : centré, pas une bulle.
+  if (message.message_type === 'system') {
+    return (
+      <View style={styles.systemWrap}>
+        <View style={styles.systemBox}>
+          <Ionicons name="shield-checkmark-outline" size={16} color="#8a5a00" style={{ marginTop: 1 }} />
+          <Text style={styles.systemText}>{String(message.message ?? '')}</Text>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={[
@@ -144,6 +167,13 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
 };
 
 const styles = StyleSheet.create({
+  systemWrap: { alignItems: 'center', marginVertical: 8, paddingHorizontal: 16 },
+  systemBox: {
+    flexDirection: 'row', gap: 8, maxWidth: 420, borderRadius: 12, borderWidth: 1,
+    borderColor: '#f3d48a', backgroundColor: '#fff8e6', paddingHorizontal: 12, paddingVertical: 10,
+  },
+  systemText: { flex: 1, fontSize: 13, lineHeight: 19, color: '#6b4500' },
+  messageVideo: { width: 220, height: 300, borderRadius: 12, backgroundColor: '#000' },
   messageContainer: {
     flexDirection: 'row',
     marginVertical: 2,

@@ -187,7 +187,8 @@ export interface Message {
   message: string;
   created_at: string;
   sender_name?: string;
-  message_type?: 'text' | 'image' | 'file' | 'system';
+  message_type?: 'text' | 'image' | 'file' | 'system' | 'video' | 'listing';
+  metadata?: Record<string, unknown> | null;
   file_url?: string;
   file_name?: string;
   file_size?: number;
