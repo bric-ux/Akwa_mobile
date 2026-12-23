@@ -589,7 +589,7 @@ const CancellationDialog: React.FC<CancellationDialogProps> = ({
                   <Text style={styles.alertRefundProcessTitle}>Comment le remboursement va se passer</Text>
                   <Text style={styles.alertRefundProcessText}>
                     {guestPaidPlatformUi
-                      ? `Le montant de ${formatPrice(displayRefundAmount)} sera remboursé sur votre moyen de paiement initial sous maximum 72 heures.`
+                      ? `Le montant de ${formatPrice(displayRefundAmount)} sera remboursé sur votre moyen de paiement initial sous 72 heures ouvrées.`
                       : hostAlreadyReceivedGuestCash
                         ? `Vous avez payé en espèces ou par virement : l'hôte doit vous rembourser directement ${formatPrice(displayRefundAmount)}. La plateforme ne traite pas ce remboursement.`
                         : `Paiement prévu en espèces ou par virement à l'arrivée : avant le jour du check-in, l'argent n'a en principe pas encore été remis à l'hôte — aucun remboursement n'est dû tant que vous n'avez pas remis l'argent à l'hôte.`}

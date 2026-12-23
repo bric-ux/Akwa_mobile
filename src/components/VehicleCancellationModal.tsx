@@ -1323,7 +1323,7 @@ const VehicleCancellationModal: React.FC<VehicleCancellationModalProps> = ({
                       )
                     ) : renterPaidViaPlatform ? (
                       <Text style={styles.refundProcessText}>
-                        Le montant de {formatPrice(refundAmount)} sera remboursé sur votre moyen de paiement initial sous maximum 72 heures.
+                        Le montant de {formatPrice(refundAmount)} sera remboursé sur votre moyen de paiement initial sous 72 heures ouvrées.
                       </Text>
                     ) : (
                       <Text style={styles.refundProcessText}>
