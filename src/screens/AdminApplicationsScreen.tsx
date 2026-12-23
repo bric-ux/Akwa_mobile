@@ -53,6 +53,7 @@ const AdminApplicationsScreen: React.FC = () => {
   const [showDetails, setShowDetails] = useState(false);
   const [showPhotos, setShowPhotos] = useState(false);
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState(0);
+  const [removingPhoto, setRemovingPhoto] = useState(false);
   const [photoCategories, setPhotoCategories] = useState<{[key: number]: string}>({});
   const [deleteInProgress, setDeleteInProgress] = useState(false);
 
@@ -964,6 +965,61 @@ const AdminApplicationsScreen: React.FC = () => {
     );
   }
 
+  const removeApplicationPhoto = (url: string, totalPhotos: number) => {
+    if (!selectedApp || !url) return;
+    if (totalPhotos <= 1) {
+      Alert.alert('Dernière photo', "Une annonce doit garder au moins une photo. Demandez plutôt une révision des photos à l'hôte.");
+      return;
+    }
+    const approved = selectedApp.status === 'approved';
+    Alert.alert(
+      'Retirer cette photo ?',
+      approved
+        ? "Elle sera aussi retirée de l'annonce en ligne."
+        : "Elle ne sera pas publiée sur l'annonce à la validation.",
+      [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text: 'Retirer',
+          style: 'destructive',
+          onPress: async () => {
+            setRemovingPhoto(true);
+            const { error } = await supabase.rpc('admin_remove_application_photo', {
+              p_application_id: selectedApp.id,
+              p_url: url,
+            });
+            setRemovingPhoto(false);
+            if (error) {
+              Alert.alert(
+                'Erreur',
+                error.message?.includes('last_photo')
+                  ? 'Une annonce doit garder au moins une photo.'
+                  : 'Impossible de retirer la photo.'
+              );
+              return;
+            }
+            const app: any = selectedApp;
+            let cat: any = app.categorized_photos;
+            try {
+              if (typeof cat === 'string') cat = JSON.parse(cat);
+            } catch {
+              cat = null;
+            }
+            const nextCat = Array.isArray(cat)
+              ? cat.filter((p: any) => (p?.url || p?.uri) !== url)
+              : app.categorized_photos;
+            const nextImages = Array.isArray(app.images)
+              ? app.images.filter((u: string) => u !== url)
+              : app.images;
+            setSelectedApp({ ...app, images: nextImages, categorized_photos: nextCat });
+            setSelectedPhotoIndex((i) => Math.max(0, Math.min(i, totalPhotos - 2)));
+            loadApplications();
+          },
+        },
+      ]
+    );
+  };
+
   const renderPhotoViewer = () => {
     if (!selectedApp || !showPhotos) return null;
 
@@ -1033,7 +1089,25 @@ const AdminApplicationsScreen: React.FC = () => {
                 </TouchableOpacity>
                 <Text style={styles.photoTitle}>Photos de la propriété</Text>
               </View>
+              <TouchableOpacity
+                style={styles.removePhotoButton}
+                disabled={removingPhoto}
+                onPress={() => removeApplicationPhoto(currentPhoto, images.length)}
+                accessibilityLabel="Retirer cette photo"
+              >
+                {removingPhoto ? (
+                  <ActivityIndicator size="small" color="#dc2626" />
+                ) : (
+                  <>
+                    <Ionicons name="trash-outline" size={18} color="#dc2626" />
+                    <Text style={styles.removePhotoText}>Retirer</Text>
+                  </>
+                )}
+              </TouchableOpacity>
             </View>
+            <Text style={styles.removePhotoHint}>
+              Photo avec un numéro ou un contact ? Retirez-la : elle ne sera pas publiée sur l'annonce.
+            </Text>
           </View>
 
           <ScrollView style={styles.photoContent} showsVerticalScrollIndicator={false}>
@@ -1766,6 +1840,29 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 4,
     elevation: 3,
+  },
+  removePhotoButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 18,
+    backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#fecaca',
+  },
+  removePhotoText: {
+    color: '#dc2626',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  removePhotoHint: {
+    fontSize: 12,
+    color: '#6b7280',
+    paddingHorizontal: 15,
+    paddingVertical: 8,
+    backgroundColor: '#fff',
   },
   photoHeaderLeft: {
     flexDirection: 'row',
