@@ -18,18 +18,22 @@ const uuid = () =>
     return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
   });
 
-/** Ouvre la galerie (photo ou vidéo de 2 min max). Renvoie null si annulé. */
-export async function pickMessageMedia(): Promise<ImagePicker.ImagePickerAsset | null> {
+export const MAX_MEDIA_PER_SEND = 10;
+
+/** Ouvre la galerie : plusieurs photos ou vidéos (2 min max chacune). Renvoie [] si annulé. */
+export async function pickMessageMedia(limit = MAX_MEDIA_PER_SEND): Promise<ImagePicker.ImagePickerAsset[]> {
   const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
   if (perm.status !== 'granted') throw new Error('Autorisez l’accès à vos photos dans les réglages.');
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images', 'videos'],
-    allowsMultipleSelection: false,
+    allowsMultipleSelection: true,
+    selectionLimit: Math.max(1, limit),
+    orderedSelection: true,
     quality: 0.7,
     videoMaxDuration: 120,
   });
-  if (result.canceled || !result.assets?.length) return null;
-  return result.assets[0];
+  if (result.canceled || !result.assets?.length) return [];
+  return result.assets.slice(0, limit);
 }
 
 export async function uploadMessageAttachment(

@@ -18,7 +18,9 @@ import {
   Image,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AttachButton, ProposeListingButton, ProtectionBanner } from '../components/messaging/ChatTools';
+import { AttachButton, PendingMediaTray, ProposeListingButton, ProtectionBanner, sendPendingMedia } from '../components/messaging/ChatTools';
+import type { ImagePickerAsset } from 'expo-image-picker';
+import { MAX_MEDIA_PER_SEND } from '../lib/messageAttachments';
 import type { MessageExtra } from '../hooks/useMessaging';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
@@ -122,6 +124,8 @@ const MessagingScreen: React.FC = () => {
     });
   }, [showConversations, isInTabNavigator, navigation]);
   
+  const [pendingMedia, setPendingMedia] = useState<ImagePickerAsset[]>([]);
+  const [mediaProgress, setMediaProgress] = useState<{ done: number; total: number } | null>(null);
   const flatListRef = useRef<FlatList>(null);
   const inputRef = useRef<TextInput>(null);
   const hasOpenedConversationRef = useRef<string | null>(null);
@@ -320,8 +324,25 @@ const MessagingScreen: React.FC = () => {
   }, [newMessage, phoneError]);
 
   const handleSendMessage = async () => {
-    if (!newMessage.trim() || !selectedConversation || !user || sending) {
+    if ((!newMessage.trim() && pendingMedia.length === 0) || !selectedConversation || !user || sending || mediaProgress) {
       return;
+    }
+    // Photos / vidéos sélectionnées : envoyées d'abord, une par message, puis le texte s'il y en a.
+    if (pendingMedia.length > 0) {
+      const items = pendingMedia;
+      setMediaProgress({ done: 0, total: items.length });
+      try {
+        await sendPendingMedia(selectedConversation.id, user.id, items, sendExtra, (done) =>
+          setMediaProgress({ done, total: items.length }),
+        );
+        setPendingMedia([]);
+      } catch (e) {
+        Alert.alert('Envoi impossible', e instanceof Error ? e.message : String(e));
+        setMediaProgress(null);
+        return;
+      }
+      setMediaProgress(null);
+      if (!newMessage.trim()) return;
     }
     // Fil « Service AkwaHome » : le voyageur peut répondre à l'équipe.
     if (isAdminSupportConversation(selectedConversation) && user.id !== selectedConversation.guest_id) {
@@ -360,10 +381,9 @@ const MessagingScreen: React.FC = () => {
   };
 
   const handleBackToConversations = useCallback(() => {
-    const listingPropertyId =
-      propertyId ?? selectedConversation?.property?.id ?? (selectedConversation as any)?.property_id;
-    const listingVehicleId =
-      vehicleId ?? selectedConversation?.vehicle?.id ?? (selectedConversation as any)?.vehicle_id;
+    // Retour vers la fiche seulement si on est arrivé depuis une annonce (paramètre de navigation).
+    const listingPropertyId = propertyId ?? null;
+    const listingVehicleId = vehicleId ?? null;
 
     const resetChatState = () => {
       hasOpenedConversationRef.current = null;
@@ -372,6 +392,7 @@ const MessagingScreen: React.FC = () => {
       setSelectedConversation(null);
       setShowConversations(true);
       setOpenedFromParam(false);
+      setPendingMedia([]);
     };
 
     const returnToListing = () => {
@@ -417,7 +438,7 @@ const MessagingScreen: React.FC = () => {
 
     // Quitter le fil : revenir à la fiche si on vient d'une annonce
     if (!showConversations) {
-      if (listingPropertyId || listingVehicleId || openedFromParam) {
+      if (listingPropertyId || listingVehicleId) {
         returnToListing();
         return;
       }
@@ -714,10 +735,20 @@ const MessagingScreen: React.FC = () => {
             <Text style={styles.supportNoticeText}>{AKWAHOME_SUPPORT_READONLY}</Text>
           </View>
         ) : (
+        <>
+        <PendingMediaTray
+          items={pendingMedia}
+          uploading={mediaProgress}
+          onRemove={(i) => setPendingMedia((prev) => prev.filter((_, j) => j !== i))}
+        />
         <View style={styles.inputContainer}>
           <View style={styles.inputWrapper}>
             {!isAdminSupportConversation(selectedConversation) && user ? (
-              <AttachButton conversationId={selectedConversation.id} userId={user.id} onSend={sendExtra} disabled={sending} />
+              <AttachButton
+                onPick={(assets) => setPendingMedia((prev) => [...prev, ...assets].slice(0, MAX_MEDIA_PER_SEND))}
+                remaining={MAX_MEDIA_PER_SEND - pendingMedia.length}
+                disabled={sending || !!mediaProgress}
+              />
             ) : null}
             {!isAdminSupportConversation(selectedConversation) && (selectedConversation as any).property_id && user && user.id !== selectedConversation.guest_id ? (
               <ProposeListingButton hostId={selectedConversation.host_id} onSend={sendExtra} disabled={sending} />
@@ -737,12 +768,12 @@ const MessagingScreen: React.FC = () => {
             <TouchableOpacity
               style={[
                 styles.sendButton,
-                (!newMessage.trim() || sending) && styles.sendButtonDisabled
+                ((!newMessage.trim() && pendingMedia.length === 0) || sending || !!mediaProgress) && styles.sendButtonDisabled
               ]}
               onPress={handleSendMessage}
-              disabled={!newMessage.trim() || sending}
+              disabled={(!newMessage.trim() && pendingMedia.length === 0) || sending || !!mediaProgress}
             >
-              {sending ? (
+              {sending || mediaProgress ? (
                 <ActivityIndicator size="small" color="#fff" />
               ) : (
                 <Ionicons name="send" size={20} color="#fff" />
@@ -750,6 +781,7 @@ const MessagingScreen: React.FC = () => {
             </TouchableOpacity>
           </View>
         </View>
+        </>
         )}
       </KeyboardAvoidingView>
     );
