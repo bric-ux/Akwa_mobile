@@ -1370,10 +1370,13 @@ export const useVehicleBookings = () => {
       } else if (status === 'cancelled') {
         // Notification push au locataire (annulation par le propriétaire)
         const vehicleTitle = (booking.vehicle as any)?.title || `${(booking.vehicle as any)?.brand || ''} ${(booking.vehicle as any)?.model || ''}`.trim();
+        const wasPending = booking.status === 'pending';
         sendPushToUser(
           booking.renter_id,
-          'Réservation véhicule annulée',
-          `Le propriétaire a annulé votre réservation pour "${vehicleTitle}".`,
+          wasPending ? 'Demande refusée' : 'Réservation véhicule annulée',
+          wasPending
+            ? `Le propriétaire n'a pas pu accepter votre demande pour "${vehicleTitle}". Si vous avez payé, vous serez remboursé intégralement sous 72 heures ouvrées.`
+            : `Le propriétaire a annulé votre réservation pour "${vehicleTitle}".`,
           { type: PUSH_TYPE_VEHICLE_BOOKING, bookingId: booking.id }
         ).catch(() => {});
         notifyAdminsBookingChange({

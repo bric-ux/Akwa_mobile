@@ -637,10 +637,13 @@ export const useHostBookings = () => {
           );
 
           // Notification push au voyageur (annulation par l'hôte)
+          const wasPending = bookingData.status === 'pending';
           sendPushToUser(
             bookingData.guest_id,
-            'Réservation annulée',
-            `L'hôte a annulé votre réservation pour "${bookingData.properties.title}".`,
+            wasPending ? 'Demande refusée' : 'Réservation annulée',
+            wasPending
+              ? `L'hôte n'a pas pu accepter votre demande pour "${bookingData.properties.title}". Si vous avez payé, vous serez remboursé intégralement sous 72 heures ouvrées.`
+              : `L'hôte a annulé votre réservation pour "${bookingData.properties.title}".`,
             { type: PUSH_TYPE_PROPERTY_BOOKING, bookingId: bookingData.id }
           ).catch(() => {});
 
