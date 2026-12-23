@@ -499,6 +499,13 @@ const AdminDashboardScreen: React.FC = () => {
           onPress: () => navigation.navigate('AdminConversations'),
         },
         {
+          title: 'Arrivées',
+          description: 'Confirmations d’entrée voyageur et hôte',
+          icon: 'key-outline',
+          route: 'AdminArrivals',
+          onPress: () => navigation.navigate('AdminArrivals'),
+        },
+        {
           title: 'Signalements',
           description: 'Annonces et discussions signalées',
           icon: 'flag-outline',
