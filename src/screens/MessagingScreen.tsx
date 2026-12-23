@@ -21,6 +21,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AttachButton, PendingMediaTray, ProposeListingButton, ProtectionBanner, sendPendingMedia } from '../components/messaging/ChatTools';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { MAX_MEDIA_PER_SEND } from '../lib/messageAttachments';
+import ChatImageViewer from '../components/messaging/ChatImageViewer';
 import type { MessageExtra } from '../hooks/useMessaging';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
@@ -125,6 +126,7 @@ const MessagingScreen: React.FC = () => {
   }, [showConversations, isInTabNavigator, navigation]);
   
   const [pendingMedia, setPendingMedia] = useState<ImagePickerAsset[]>([]);
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [mediaProgress, setMediaProgress] = useState<{ done: number; total: number } | null>(null);
   const flatListRef = useRef<FlatList>(null);
   const inputRef = useRef<TextInput>(null);
@@ -524,6 +526,11 @@ const MessagingScreen: React.FC = () => {
     );
   }
 
+  // Photos de la conversation, dans l'ordre, pour la visionneuse plein écran.
+  const chatImages = messages
+    .filter((m: Message) => m.message_type === 'image' && !!m.file_url)
+    .map((m: Message) => ({ id: m.id, uri: m.file_url as string }));
+
   const renderMessage = ({ item }: { item: Message }) => {
     const conv = selectedConversation;
     const isMe = item.sender_id === user?.id;
@@ -544,7 +551,21 @@ const MessagingScreen: React.FC = () => {
             : 'Co-hôte'
           : undefined;
     return (
-      <MessageBubble message={item} isOwn={isMe} isTeam={isTeam} label={label} showAvatar={false} />
+      <MessageBubble
+        message={item}
+        isOwn={isMe}
+        isTeam={isTeam}
+        label={label}
+        showAvatar={false}
+        onPress={
+          item.message_type === 'image' && item.file_url
+            ? () => {
+                const i = chatImages.findIndex((img) => img.id === item.id);
+                setViewerIndex(i >= 0 ? i : 0);
+              }
+            : undefined
+        }
+      />
     );
   };
 
@@ -783,6 +804,7 @@ const MessagingScreen: React.FC = () => {
         </View>
         </>
         )}
+        <ChatImageViewer images={chatImages} index={viewerIndex} onClose={() => setViewerIndex(null)} />
       </KeyboardAvoidingView>
     );
   };
