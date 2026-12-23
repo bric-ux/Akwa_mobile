@@ -43,6 +43,7 @@ type ConversationRow = {
 };
 
 type Message = {
+  sender_id: string;
   id: string;
   sender_name: string | null;
   message: string | null;
@@ -196,6 +197,38 @@ const AdminConversationsScreen: React.FC = () => {
       return;
     }
     setMessages(((data as { messages?: Message[] })?.messages || []) as Message[]);
+  };
+
+  // Avertissement à l'auteur d'un message signalé : aperçu, puis envoi dans son fil « Service AkwaHome ».
+  const warnUser = async (userId: string, name: string) => {
+    if (!target) return;
+    const { data, error } = await supabase.functions.invoke('admin-conduct-warning', {
+      body: { conversationId: target.conversation_id, userId, preview: true },
+    });
+    if (error || !data?.text) {
+      Alert.alert('Aperçu impossible', error?.message || data?.error || 'Erreur');
+      return;
+    }
+    const title = `${data.level === 2 ? 'Dernier avertissement' : 'Avertissement'} à ${name}`;
+    const info = `${data.has_push ? 'Avec notification sur son téléphone.' : 'Sans notification (pas d’app ou notifications coupées).'}${data.previous ? ` Déjà ${data.previous} avertissement(s).` : ''}`;
+    Alert.alert(title, `${info}\n\n${data.text}`, [
+      { text: 'Annuler', style: 'cancel' },
+      {
+        text: 'Envoyer',
+        style: 'destructive',
+        onPress: async () => {
+          const { data: res, error: sendErr } = await supabase.functions.invoke('admin-conduct-warning', {
+            body: { conversationId: target.conversation_id, userId },
+          });
+          if (sendErr || !res?.ok) {
+            Alert.alert('Envoi impossible', sendErr?.message || res?.error || 'Erreur');
+            return;
+          }
+          Alert.alert('Envoyé', `${name} le reçoit dans « Service AkwaHome »${res.push_sent ? ', avec une notification' : ''}.`);
+          load();
+        },
+      },
+    ]);
   };
 
   const markReviewed = async () => {
@@ -399,6 +432,12 @@ const AdminConversationsScreen: React.FC = () => {
                         {m.file_name || 'Pièce jointe'}
                       </Text>
                     ) : null}
+                    {m.flag_reasons?.length && m.sender_id ? (
+                      <TouchableOpacity style={styles.warnButton} onPress={() => warnUser(m.sender_id, m.sender_name || 'Utilisateur')}>
+                        <Ionicons name="warning-outline" size={16} color="#8a5a00" />
+                        <Text style={styles.warnButtonText}>Avertir {m.sender_name || 'l’auteur'}</Text>
+                      </TouchableOpacity>
+                    ) : null}
                   </View>
                 ))}
                 {target && target.open_flags > 0 ? (
@@ -491,6 +530,8 @@ const styles = StyleSheet.create({
   modalContent: { padding: 16, paddingBottom: 40 },
   reasonRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 },
   reasonText: { fontSize: 14, color: '#333', flex: 1 },
+  warnButton: { marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', borderWidth: 1, borderColor: '#f0c36d', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 },
+  warnButtonText: { color: '#8a5a00', fontWeight: '600', fontSize: 13.5 },
   primaryButton: { marginTop: 16, backgroundColor: ACCENT, borderRadius: 10, paddingVertical: 13, alignItems: 'center' },
   primaryButtonText: { color: '#fff', fontWeight: '600', fontSize: 15 },
   message: { backgroundColor: '#fff', borderRadius: 10, padding: 12, marginBottom: 8, borderWidth: 1, borderColor: '#eee' },

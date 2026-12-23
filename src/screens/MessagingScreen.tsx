@@ -18,6 +18,8 @@ import {
   Image,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AttachButton, ProposeListingButton, ProtectionBanner } from '../components/messaging/ChatTools';
+import type { MessageExtra } from '../hooks/useMessaging';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
 import { useAuth } from '../services/AuthContext';
@@ -352,6 +354,11 @@ const MessagingScreen: React.FC = () => {
     }
   };
 
+  const sendExtra = async (text: string, extra: MessageExtra) => {
+    if (!selectedConversation || !user) return;
+    await sendMessage(selectedConversation.id, text, user.id, extra);
+  };
+
   const handleBackToConversations = useCallback(() => {
     const listingPropertyId =
       propertyId ?? selectedConversation?.property?.id ?? (selectedConversation as any)?.property_id;
@@ -677,6 +684,10 @@ const MessagingScreen: React.FC = () => {
           />
         </View>
 
+        {!isAdminSupportConversation(selectedConversation) ? (
+          <ProtectionBanner viewerIsGuest={user?.id === selectedConversation.guest_id} />
+        ) : null}
+
         {/* Messages */}
         <FlatList
           ref={flatListRef}
@@ -705,6 +716,12 @@ const MessagingScreen: React.FC = () => {
         ) : (
         <View style={styles.inputContainer}>
           <View style={styles.inputWrapper}>
+            {!isAdminSupportConversation(selectedConversation) && user ? (
+              <AttachButton conversationId={selectedConversation.id} userId={user.id} onSend={sendExtra} disabled={sending} />
+            ) : null}
+            {!isAdminSupportConversation(selectedConversation) && (selectedConversation as any).property_id && user && user.id !== selectedConversation.guest_id ? (
+              <ProposeListingButton hostId={selectedConversation.host_id} onSend={sendExtra} disabled={sending} />
+            ) : null}
             <TextInput
               ref={inputRef}
               style={styles.textInput}

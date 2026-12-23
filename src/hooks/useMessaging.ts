@@ -9,6 +9,15 @@ import {
   AKWAHOME_SUPPORT_TITLE,
 } from '../constants/supportMessaging';
 
+/** Pièce jointe ou carte d'annonce envoyée avec un message. */
+export type MessageExtra = {
+  message_type: 'image' | 'video' | 'listing';
+  file_url?: string | null;
+  file_name?: string | null;
+  file_size?: number | null;
+  metadata?: Record<string, unknown> | null;
+};
+
 export const useMessaging = () => {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -307,7 +316,8 @@ export const useMessaging = () => {
   const sendMessage = useCallback(async (
     conversationId: string, 
     message: string, 
-    senderId: string
+    senderId: string,
+    extra?: MessageExtra
   ) => {
     setSending(true);
     setError(null);
@@ -332,8 +342,12 @@ export const useMessaging = () => {
           conversation_id: conversationId,
           sender_id: senderId,
           message: message.trim(),
-          message_type: 'text',
-        })
+          message_type: extra?.message_type ?? 'text',
+          ...(extra?.file_url ? { file_url: extra.file_url } : {}),
+          ...(extra?.file_name ? { file_name: extra.file_name } : {}),
+          ...(extra?.file_size ? { file_size: extra.file_size } : {}),
+          ...(extra?.metadata ? { metadata: extra.metadata } : {}),
+        } as never)
         .select('*')
         .single();
 
@@ -363,13 +377,15 @@ export const useMessaging = () => {
       };
 
       setMessages(prev => [...prev, newMessage]);
+      // Texte tel qu'enregistré (coordonnées masquées par le serveur) : c'est lui qui part en notification.
+      const sentText = String((data as { message?: string }).message ?? '').trim();
 
       // Mettre à jour la conversation
       await supabase
         .from('conversations')
         .update({ 
           updated_at: new Date().toISOString(),
-          last_message: message.trim()
+          last_message: sentText
         })
         .eq('id', conversationId);
 
@@ -403,7 +419,7 @@ export const useMessaging = () => {
               (conversation as { monthly_rental_listings?: { title?: string } | null }).monthly_rental_listings?.title ||
               'votre annonce';
           const preview =
-            message.trim().length > 120 ? `${message.trim().slice(0, 117)}…` : message.trim();
+            sentText.length > 120 ? `${sentText.slice(0, 117)}…` : sentText;
 
           await sendPushToUser(
             recipientId,
@@ -436,7 +452,7 @@ export const useMessaging = () => {
                 recipientName: `${recipientProfile.first_name ?? ''} ${recipientProfile.last_name ?? ''}`.trim(),
                 senderName,
                 propertyTitle: itemTitle,
-                message: message.trim(),
+                message: sentText,
                 conversationId,
                 isAdminSupport,
               },
