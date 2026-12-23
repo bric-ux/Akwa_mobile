@@ -388,6 +388,8 @@ export type RootStackParamList = {
   AdminMediaLibrary: undefined;
   AdminFeatureFlags: undefined;
   AdminConversations: { conversationId?: string; tab?: 'all' | 'flagged' } | undefined;
+  AdminArrivals: undefined;
+  ArrivalCheck: { bookingId: string };
   AdminReports: { reportId?: string } | undefined;
   AdminPromoCampaigns: undefined;
   EditProperty: { propertyId: string };

@@ -35,6 +35,16 @@ export function navigateFromPushData(
 
   const type = data.type || 'general';
 
+  // Confirmation d'arrivée (edge function arrival-check) : voyageur et hôte.
+  if (data.action === 'arrival' && data.bookingId) {
+    navigationRef.navigate('ArrivalCheck', { bookingId: data.bookingId });
+    return true;
+  }
+  if (type === 'admin_arrival_check') {
+    navigationRef.navigate('AdminArrivals');
+    return true;
+  }
+
   // Voyage de groupe : message, paiement d'une part, réservation (edge function trip-notify).
   if (type === 'trip' && data.tripId) {
     navigationRef.navigate('Trip', { id: data.tripId });
