@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Modal, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Image, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import type { ImagePickerAsset } from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../services/supabase';
-import { attachmentFallbackText, pickMessageMedia, uploadMessageAttachment } from '../../lib/messageAttachments';
+import { MAX_MEDIA_PER_SEND, attachmentFallbackText, pickMessageMedia, uploadMessageAttachment } from '../../lib/messageAttachments';
 import type { MessageExtra } from '../../hooks/useMessaging';
 
 type Send = (text: string, extra: MessageExtra) => Promise<void>;
@@ -21,38 +22,90 @@ export function ProtectionBanner({ viewerIsGuest }: { viewerIsGuest: boolean }) 
   );
 }
 
-/** Bouton trombone : photo ou vidéo depuis la galerie. */
-export function AttachButton({ conversationId, userId, onSend, disabled }: {
-  conversationId: string;
-  userId: string;
-  onSend: Send;
+/** Bouton trombone : ajoute des photos / vidéos à la sélection (envoyées avec le bouton Envoyer). */
+export function AttachButton({ onPick, remaining, disabled }: {
+  onPick: (assets: ImagePickerAsset[]) => void;
+  remaining: number;
   disabled?: boolean;
 }) {
-  const [busy, setBusy] = useState(false);
   const press = async () => {
+    if (remaining <= 0) {
+      Alert.alert('Maximum atteint', `${MAX_MEDIA_PER_SEND} photos ou vidéos par envoi.`);
+      return;
+    }
     try {
-      const asset = await pickMessageMedia();
-      if (!asset) return;
-      setBusy(true);
-      const up = await uploadMessageAttachment(conversationId, userId, asset);
-      await onSend(attachmentFallbackText(up.kind), {
-        message_type: up.kind,
-        file_url: up.url,
-        file_name: up.name,
-        file_size: up.size,
-        metadata: { path: up.path },
-      });
+      const assets = await pickMessageMedia(remaining);
+      if (assets.length) onPick(assets);
     } catch (e) {
-      Alert.alert('Envoi impossible', e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
+      Alert.alert('Galerie indisponible', e instanceof Error ? e.message : String(e));
     }
   };
   return (
-    <TouchableOpacity onPress={press} disabled={disabled || busy} style={styles.iconBtn} accessibilityLabel="Joindre une photo ou une vidéo">
-      {busy ? <ActivityIndicator size="small" color="#555" /> : <Ionicons name="attach" size={24} color="#555" />}
+    <TouchableOpacity onPress={press} disabled={disabled} style={styles.iconBtn} accessibilityLabel="Ajouter des photos ou des vidéos">
+      <Ionicons name="attach" size={24} color="#555" />
     </TouchableOpacity>
   );
+}
+
+/** Sélection en attente, au-dessus de la zone de saisie : miniatures avec croix pour retirer. */
+export function PendingMediaTray({ items, onRemove, uploading }: {
+  items: ImagePickerAsset[];
+  onRemove: (index: number) => void;
+  uploading?: { done: number; total: number } | null;
+}) {
+  if (!items.length) return null;
+  return (
+    <View style={styles.tray}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 12 }}>
+        {items.map((a, i) => (
+          <View key={`${a.uri}-${i}`} style={styles.thumbWrap}>
+            {a.type === 'video' ? (
+              <View style={[styles.thumb, styles.videoThumb]}>
+                <Ionicons name="play" size={22} color="#fff" />
+                {a.duration ? <Text style={styles.duration}>{Math.round(a.duration / 1000)} s</Text> : null}
+              </View>
+            ) : (
+              <Image source={{ uri: a.uri }} style={styles.thumb} />
+            )}
+            {!uploading ? (
+              <TouchableOpacity style={styles.remove} onPress={() => onRemove(i)} hitSlop={8} accessibilityLabel="Retirer">
+                <Ionicons name="close" size={14} color="#fff" />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        ))}
+      </ScrollView>
+      {uploading ? (
+        <Text style={styles.trayInfo}>Envoi {Math.min(uploading.done + 1, uploading.total)} / {uploading.total}…</Text>
+      ) : (
+        <Text style={styles.trayInfo}>{items.length} sélectionné{items.length > 1 ? 's' : ''} · touchez Envoyer</Text>
+      )}
+    </View>
+  );
+}
+
+/** Envoie la sélection, une pièce jointe par message. Renvoie le nombre envoyé. */
+export async function sendPendingMedia(
+  conversationId: string,
+  userId: string,
+  items: ImagePickerAsset[],
+  onSend: Send,
+  onProgress?: (done: number) => void,
+): Promise<number> {
+  let done = 0;
+  for (const asset of items) {
+    const up = await uploadMessageAttachment(conversationId, userId, asset);
+    await onSend(attachmentFallbackText(up.kind), {
+      message_type: up.kind,
+      file_url: up.url,
+      file_name: up.name,
+      file_size: up.size,
+      metadata: { path: up.path },
+    });
+    done += 1;
+    onProgress?.(done);
+  }
+  return done;
 }
 
 type HostListing = { id: string; title: string; price_per_night: number | null; location_label: string | null };
@@ -147,6 +200,13 @@ export function ProposeListingButton({ hostId, onSend, disabled }: { hostId: str
 const styles = StyleSheet.create({
   banner: { flexDirection: 'row', gap: 8, backgroundColor: '#eef7ef', borderBottomWidth: 1, borderBottomColor: '#d6ecd8', paddingHorizontal: 14, paddingVertical: 8 },
   bannerText: { flex: 1, fontSize: 12.5, lineHeight: 18, color: '#1f5f2a' },
+  tray: { backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: '#eee', paddingTop: 10, paddingBottom: 6 },
+  thumbWrap: { width: 72, height: 72 },
+  thumb: { width: 72, height: 72, borderRadius: 10, backgroundColor: '#eee' },
+  videoThumb: { backgroundColor: '#222', alignItems: 'center', justifyContent: 'center' },
+  duration: { position: 'absolute', bottom: 4, right: 6, color: '#fff', fontSize: 11, fontWeight: '600' },
+  remove: { position: 'absolute', top: -6, right: -6, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.75)', alignItems: 'center', justifyContent: 'center' },
+  trayInfo: { fontSize: 12, color: '#777', paddingHorizontal: 12, paddingTop: 6 },
   iconBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', justifyContent: 'flex-end' },
   sheet: { backgroundColor: '#fff', borderTopLeftRadius: 18, borderTopRightRadius: 18, padding: 18, paddingBottom: 32, gap: 10 },
