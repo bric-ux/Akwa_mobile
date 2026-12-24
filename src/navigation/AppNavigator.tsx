@@ -41,6 +41,7 @@ import HostProfileScreen from '../screens/HostProfileScreen';
 import HostBookingsScreen from '../screens/HostBookingsScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 import HelpAssistantScreen from '../screens/HelpAssistantScreen';
+import ReviewPrompt from '../components/ReviewPrompt';
 import ZipGameScreen from '../screens/ZipGameScreen';
 import ZipLeaderboardScreen from '../screens/ZipLeaderboardScreen';
 import GameHubScreen from '../screens/GameHubScreen';
@@ -1662,6 +1663,7 @@ const AppNavigator = () => {
       <WaveReturnHandler />
       {updateRequired ? null : <FeatureAnnouncementModal navigationRef={navigationRef} />}
       <PhoneRequiredPrompt suppressed={updateRequired} />
+      <ReviewPrompt navigationRef={navigationRef} suppressed={updateRequired} />
       </AuthSessionFade>
       </AdminNotificationsProvider>
       </ToastProvider>

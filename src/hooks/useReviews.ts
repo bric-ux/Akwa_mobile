@@ -119,6 +119,7 @@ export const useReviews = () => {
   const submitReview = async (reviewData: {
     propertyId: string;
     bookingId: string;
+    overallRating: number;
     locationRating: number;
     cleanlinessRating: number;
     valueRating: number;
@@ -130,9 +131,8 @@ export const useReviews = () => {
       return { success: false };
     }
 
-    if (reviewData.locationRating === 0 || reviewData.cleanlinessRating === 0 || 
-        reviewData.valueRating === 0 || reviewData.communicationRating === 0) {
-      setError('Veuillez noter tous les critères');
+    if (!reviewData.overallRating) {
+      setError('Choisissez une note de 1 à 5 étoiles');
       return { success: false };
     }
 
@@ -146,10 +146,12 @@ export const useReviews = () => {
           property_id: reviewData.propertyId,
           reviewer_id: user.id,
           booking_id: reviewData.bookingId,
-          location_rating: reviewData.locationRating,
-          cleanliness_rating: reviewData.cleanlinessRating,
-          value_rating: reviewData.valueRating,
-          communication_rating: reviewData.communicationRating,
+          rating: reviewData.overallRating,
+          // Détail facultatif : seulement les critères notés
+          location_rating: reviewData.locationRating || null,
+          cleanliness_rating: reviewData.cleanlinessRating || null,
+          value_rating: reviewData.valueRating || null,
+          communication_rating: reviewData.communicationRating || null,
           comment: reviewData.comment || null
         } as any);
 
@@ -193,12 +195,7 @@ export const useReviews = () => {
         if (propertyData && hostProfile && (hostProfile as any).email) {
           const hostName = `${(hostProfile as any).first_name || ''} ${(hostProfile as any).last_name || ''}`.trim() || 'Hôte';
           const guestName = `${user.user_metadata?.first_name || ''} ${user.user_metadata?.last_name || ''}`.trim() || 'Voyageur';
-          const averageRating = (
-            reviewData.locationRating +
-            reviewData.cleanlinessRating +
-            reviewData.valueRating +
-            reviewData.communicationRating
-          ) / 4;
+          const averageRating = reviewData.overallRating;
 
           await sendNewPropertyReview(
             (hostProfile as any).email,
@@ -226,12 +223,7 @@ export const useReviews = () => {
           .maybeSingle();
 
         if (guestReviewRow) {
-          const avgRating = (
-            reviewData.locationRating +
-            reviewData.cleanlinessRating +
-            reviewData.valueRating +
-            reviewData.communicationRating
-          ) / 4;
+          const avgRating = reviewData.overallRating;
           const guestName = `${user.user_metadata?.first_name || ''} ${user.user_metadata?.last_name || ''}`.trim() || 'Voyageur';
           const { data: userProfile } = await supabase.from('profiles').select('email').eq('user_id', user.id).single();
           const { data: propData } = await supabase.from('properties').select('title, host_id').eq('id', reviewData.propertyId).single();
