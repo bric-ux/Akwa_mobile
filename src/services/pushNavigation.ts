@@ -1,5 +1,6 @@
 import type { NavigationContainerRef } from '@react-navigation/native';
 import type { RootStackParamList } from '../types';
+import { showSeasonalPopup } from './seasonalPopup';
 
 /** Types de `data.type` alignés avec sendPushToUser côté hooks */
 export const PUSH_TYPE_MESSAGE = 'message';
@@ -42,6 +43,12 @@ export function navigateFromPushData(
   }
   if (type === 'admin_arrival_check') {
     navigationRef.navigate('AdminArrivals');
+    return true;
+  }
+
+  // Message de fête (edge function seasonal-push) : la fenêtre animée s'ouvre par-dessus l'écran en cours.
+  if (type === 'seasonal' && data.campaign) {
+    showSeasonalPopup(data.campaign);
     return true;
   }
 
