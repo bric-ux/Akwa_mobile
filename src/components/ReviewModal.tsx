@@ -34,6 +34,8 @@ const ReviewModal: React.FC<ReviewModalProps> = ({
 }) => {
   const { t } = useLanguage();
   const { submitReview, loading, error } = useReviews();
+  const [overallRating, setOverallRating] = useState(0);
+  const [showDetails, setShowDetails] = useState(false);
   const [locationRating, setLocationRating] = useState(0);
   const [cleanlinessRating, setCleanlinessRating] = useState(0);
   const [valueRating, setValueRating] = useState(0);
@@ -43,10 +45,10 @@ const ReviewModal: React.FC<ReviewModalProps> = ({
   const insets = useSafeAreaInsets();
 
   const handleSubmit = async () => {
-    if (locationRating === 0 || cleanlinessRating === 0 || valueRating === 0 || communicationRating === 0) {
+    if (overallRating === 0) {
       Alert.alert(
         t('common.error') || 'Erreur',
-        'Veuillez noter tous les critères.'
+        'Choisissez une note de 1 à 5 étoiles.'
       );
       return;
     }
@@ -54,6 +56,7 @@ const ReviewModal: React.FC<ReviewModalProps> = ({
     const result = await submitReview({
       propertyId,
       bookingId,
+      overallRating,
       locationRating,
       cleanlinessRating,
       valueRating,
@@ -69,6 +72,8 @@ const ReviewModal: React.FC<ReviewModalProps> = ({
           {
             text: t('common.ok') || 'OK',
             onPress: () => {
+              setOverallRating(0);
+              setShowDetails(false);
               setLocationRating(0);
               setCleanlinessRating(0);
               setValueRating(0);
@@ -138,10 +143,6 @@ const ReviewModal: React.FC<ReviewModalProps> = ({
     );
   };
 
-  const averageRating = locationRating > 0 && cleanlinessRating > 0 && valueRating > 0 && communicationRating > 0
-    ? ((locationRating + cleanlinessRating + valueRating + communicationRating) / 4).toFixed(1)
-    : 0;
-
   return (
     <Modal
       visible={visible}
@@ -169,43 +170,62 @@ const ReviewModal: React.FC<ReviewModalProps> = ({
               keyboardShouldPersistTaps="handled"
             >
               <View style={styles.section}>
-                <RatingCategory
-                  title="Localisation (Facilité à trouver)"
-                  icon="location"
-                  rating={locationRating}
-                  setRating={setLocationRating}
-                />
+                {/* Note globale : seule note obligatoire */}
+                <View style={styles.overallBlock}>
+                  <Text style={styles.overallTitle}>Comment s'est passé votre séjour ?</Text>
+                  <View style={styles.overallStars}>
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <TouchableOpacity
+                        key={star}
+                        onPress={() => setOverallRating(star)}
+                        style={styles.starButton}
+                        hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
+                        accessibilityLabel={`${star} étoile${star > 1 ? 's' : ''}`}
+                      >
+                        <Ionicons
+                          name={star <= overallRating ? 'star' : 'star-outline'}
+                          size={42}
+                          color={star <= overallRating ? '#FFD700' : '#ccc'}
+                        />
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  <Text style={styles.overallLabel}>
+                    {['', 'Décevant', 'Moyen', 'Bien', 'Très bien', 'Excellent'][overallRating]}
+                  </Text>
+                </View>
 
-                <RatingCategory
-                  title="Propreté du logement"
-                  icon="sparkles"
-                  rating={cleanlinessRating}
-                  setRating={setCleanlinessRating}
-                />
-
-                <RatingCategory
-                  title="Rapport qualité/prix"
-                  icon="dollar"
-                  rating={valueRating}
-                  setRating={setValueRating}
-                />
-
-                <RatingCategory
-                  title="Communication"
-                  icon="message"
-                  rating={communicationRating}
-                  setRating={setCommunicationRating}
-                />
-
-                {/* Moyenne */}
-                {averageRating > 0 && (
-                  <View style={styles.averageContainer}>
-                    <Text style={styles.averageLabel}>Note moyenne</Text>
-                    <View style={styles.averageValueContainer}>
-                      <Ionicons name="star" size={24} color="#FFD700" />
-                      <Text style={styles.averageValue}>{averageRating}</Text>
-                      <Text style={styles.averageMax}>/5</Text>
-                    </View>
+                {/* Détail facultatif */}
+                {!showDetails ? (
+                  <TouchableOpacity onPress={() => setShowDetails(true)} style={styles.detailsToggle}>
+                    <Text style={styles.detailsToggleText}>Détailler ma note (facultatif)</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <View style={styles.detailsBox}>
+                    <RatingCategory
+                      title="Localisation (Facilité à trouver)"
+                      icon="location"
+                      rating={locationRating}
+                      setRating={setLocationRating}
+                    />
+                    <RatingCategory
+                      title="Propreté du logement"
+                      icon="sparkles"
+                      rating={cleanlinessRating}
+                      setRating={setCleanlinessRating}
+                    />
+                    <RatingCategory
+                      title="Rapport qualité/prix"
+                      icon="dollar"
+                      rating={valueRating}
+                      setRating={setValueRating}
+                    />
+                    <RatingCategory
+                      title="Communication"
+                      icon="message"
+                      rating={communicationRating}
+                      setRating={setCommunicationRating}
+                    />
                   </View>
                 )}
 
@@ -248,10 +268,10 @@ const ReviewModal: React.FC<ReviewModalProps> = ({
                 style={[
                   styles.button,
                   styles.submitButton,
-                  (loading || locationRating === 0 || cleanlinessRating === 0 || valueRating === 0 || communicationRating === 0) && styles.submitButtonDisabled,
+                  (loading || overallRating === 0) && styles.submitButtonDisabled,
                 ]}
                 onPress={handleSubmit}
-                disabled={loading || locationRating === 0 || cleanlinessRating === 0 || valueRating === 0 || communicationRating === 0}
+                disabled={loading || overallRating === 0}
               >
                 {loading ? (
                   <ActivityIndicator size="small" color="#fff" />
@@ -268,6 +288,45 @@ const ReviewModal: React.FC<ReviewModalProps> = ({
 };
 
 const styles = StyleSheet.create({
+  overallBlock: {
+    alignItems: 'center',
+    paddingVertical: 8,
+    marginBottom: 12,
+  },
+  overallTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#333',
+    marginBottom: 10,
+    textAlign: 'center',
+  },
+  overallStars: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+  },
+  overallLabel: {
+    fontSize: 14,
+    color: '#666',
+    marginTop: 6,
+    minHeight: 18,
+  },
+  detailsToggle: {
+    alignItems: 'center',
+    paddingVertical: 10,
+    marginBottom: 8,
+  },
+  detailsToggleText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#2E7D32',
+  },
+  detailsBox: {
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 12,
+  },
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.5)',

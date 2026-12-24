@@ -111,48 +111,58 @@ const PropertyReviews: React.FC<PropertyReviewsProps> = ({ propertyId, hostId })
               </View>
 
               {/* Notes détaillées */}
+              {(review.location_rating || review.cleanliness_rating || review.value_rating || review.communication_rating) ? (
               <View style={styles.ratingsGrid}>
+                {review.location_rating ? (
                 <View style={styles.ratingItem}>
                   <Ionicons name="location" size={14} color="#666" />
                   <View style={styles.ratingItemContent}>
                     <Text style={styles.ratingItemLabel}>Localisation</Text>
                     <View style={styles.ratingItemValue}>
                       <Ionicons name="star" size={12} color="#ffc107" />
-                      <Text style={styles.ratingItemNumber}>{review.location_rating || 0}/5</Text>
+                      <Text style={styles.ratingItemNumber}>{review.location_rating}/5</Text>
                     </View>
                   </View>
                 </View>
+                ) : null}
+                {review.cleanliness_rating ? (
                 <View style={styles.ratingItem}>
                   <Ionicons name="sparkles" size={14} color="#666" />
                   <View style={styles.ratingItemContent}>
                     <Text style={styles.ratingItemLabel}>Propreté</Text>
                     <View style={styles.ratingItemValue}>
                       <Ionicons name="star" size={12} color="#ffc107" />
-                      <Text style={styles.ratingItemNumber}>{review.cleanliness_rating || 0}/5</Text>
+                      <Text style={styles.ratingItemNumber}>{review.cleanliness_rating}/5</Text>
                     </View>
                   </View>
                 </View>
+                ) : null}
+                {review.value_rating ? (
                 <View style={styles.ratingItem}>
                   <Ionicons name="cash" size={14} color="#666" />
                   <View style={styles.ratingItemContent}>
                     <Text style={styles.ratingItemLabel}>Qualité/Prix</Text>
                     <View style={styles.ratingItemValue}>
                       <Ionicons name="star" size={12} color="#ffc107" />
-                      <Text style={styles.ratingItemNumber}>{review.value_rating || 0}/5</Text>
+                      <Text style={styles.ratingItemNumber}>{review.value_rating}/5</Text>
                     </View>
                   </View>
                 </View>
+                ) : null}
+                {review.communication_rating ? (
                 <View style={styles.ratingItem}>
                   <Ionicons name="chatbubble-ellipses" size={14} color="#666" />
                   <View style={styles.ratingItemContent}>
                     <Text style={styles.ratingItemLabel}>Communication</Text>
                     <View style={styles.ratingItemValue}>
                       <Ionicons name="star" size={12} color="#ffc107" />
-                      <Text style={styles.ratingItemNumber}>{review.communication_rating || 0}/5</Text>
+                      <Text style={styles.ratingItemNumber}>{review.communication_rating}/5</Text>
                     </View>
                   </View>
                 </View>
+                ) : null}
               </View>
+              ) : null}
 
               {/* Commentaire */}
               {review.comment && (
