@@ -42,6 +42,8 @@ import HostBookingsScreen from '../screens/HostBookingsScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 import HelpAssistantScreen from '../screens/HelpAssistantScreen';
 import ReviewPrompt from '../components/ReviewPrompt';
+import ChristmasPopup from '../components/ChristmasPopup';
+import { useSeasonalCampaign } from '../services/seasonalPopup';
 import ZipGameScreen from '../screens/ZipGameScreen';
 import ZipLeaderboardScreen from '../screens/ZipLeaderboardScreen';
 import GameHubScreen from '../screens/GameHubScreen';
@@ -650,6 +652,7 @@ const HotelOwnerTabNavigator = () => {
 const AppNavigator = () => {
   const navigationRef = useNavigationContainerRef<RootStackParamList>();
   const { user, loading: authLoading, updateRequired } = useAuth();
+  const seasonalCampaign = useSeasonalCampaign();
   const { monthlyRental, hotel: hotelEnabled } = useFeatureFlags();
   const hasCheckedMode = React.useRef(false);
 
@@ -1663,7 +1666,8 @@ const AppNavigator = () => {
       <WaveReturnHandler />
       {updateRequired ? null : <FeatureAnnouncementModal navigationRef={navigationRef} />}
       <PhoneRequiredPrompt suppressed={updateRequired} />
-      <ReviewPrompt navigationRef={navigationRef} suppressed={updateRequired} />
+      <ReviewPrompt navigationRef={navigationRef} suppressed={updateRequired || !!seasonalCampaign} />
+      {updateRequired ? null : <ChristmasPopup />}
       </AuthSessionFade>
       </AdminNotificationsProvider>
       </ToastProvider>
