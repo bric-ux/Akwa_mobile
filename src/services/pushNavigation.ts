@@ -45,6 +45,14 @@ export function navigateFromPushData(
     return true;
   }
 
+  // Versement envoyé par AkwaHome (edge function payout-paid-notify) : page Versements de l'espace concerné.
+  if (type === 'payout_paid') {
+    if (data.kind === 'vehicle') navigationRef.navigate('VehicleOwnerSpace', { screen: 'VehicleOwnerPayoutsTab' });
+    else if (data.kind === 'hotel') navigationRef.navigate('HotelOwnerSpace', { screen: 'HotelPayoutsTab' });
+    else navigationRef.navigate('HostSpace', { screen: 'HostPayoutsTab' });
+    return true;
+  }
+
   // Voyage de groupe : message, paiement d'une part, réservation (edge function trip-notify).
   if (type === 'trip' && data.tripId) {
     navigationRef.navigate('Trip', { id: data.tripId });
