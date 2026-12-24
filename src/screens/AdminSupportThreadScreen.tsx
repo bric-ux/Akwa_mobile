@@ -77,6 +77,8 @@ const AdminSupportThreadScreen: React.FC = () => {
         .limit(500);
       const list = (msgs as Msg[]) || [];
       setMessages(list);
+      // Messages de l'utilisateur lus par l'équipe (pastille et « vu » côté utilisateur).
+      void (supabase as any).rpc('admin_mark_support_read', { p_conversation_id: id }).then(() => {}, () => {});
       const ids = Array.from(new Set([gid, ...list.map((m) => m.sender_id)].filter(Boolean))) as string[];
       if (ids.length) {
         const { data: profs } = await supabase.from('profiles').select('user_id, first_name, last_name').in('user_id', ids);
