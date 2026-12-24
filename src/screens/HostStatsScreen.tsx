@@ -507,14 +507,6 @@ const HostStatsScreen: React.FC = () => {
             
             <View style={styles.statsContainer}>
               <StatCard
-                title="Visiteurs uniques"
-                value={currentStats.totalVisitors}
-                icon="eye-outline"
-                color="#e74c3c"
-                subtitle="Personnes ayant vu vos propriétés"
-              />
-              
-              <StatCard
                 title="Vues totales"
                 value={currentStats.totalViews}
                 icon="analytics-outline"
@@ -539,14 +531,6 @@ const HostStatsScreen: React.FC = () => {
             
             <View style={styles.statsContainer}>
               <StatCard
-                title="Visiteurs uniques du mois"
-                value={currentStats.totalVisitors}
-                icon="eye-outline"
-                color="#e74c3c"
-                subtitle="Personnes ayant vu vos propriétés"
-              />
-              
-              <StatCard
                 title="Vues du mois"
                 value={currentStats.totalViews}
                 icon="analytics-outline"
@@ -564,7 +548,6 @@ const HostStatsScreen: React.FC = () => {
             <Text style={styles.summaryTitle}>Résumé des performances</Text>
             <Text style={styles.summaryText}>
               Vous gérez {currentStats.totalProperties} propriété{currentStats.totalProperties > 1 ? 's' : ''} avec un taux d'occupation de {currentStats.occupancyRate}%.
-              {currentStats.totalVisitors > 0 && ` Vos propriétés ont été vues par ${currentStats.totalVisitors} visiteurs uniques.`}
               {currentStats.averageRating > 0 && ` Votre note moyenne est de ${currentStats.averageRating}/5.`}
             </Text>
           </View>
