@@ -3,6 +3,7 @@ import { ActivityIndicator, Alert, FlatList, Image, Modal, ScrollView, StyleShee
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../services/supabase';
+import { getPricesForDateBatch } from '../../utils/priceCalculator';
 import { MAX_MEDIA_PER_SEND, attachmentFallbackText, pickMessageMedia, uploadMessageAttachment } from '../../lib/messageAttachments';
 import type { MessageExtra } from '../../hooks/useMessaging';
 
@@ -132,7 +133,14 @@ export function ProposeListingButton({ hostId, onSend, disabled }: { hostId: str
       .eq('hidden_by_admin', false)
       .order('created_at', { ascending: false })
       .limit(50);
-    setItems((data || []) as HostListing[]);
+    const rows = (data || []) as HostListing[];
+    // Prix du jour : prix personnalisé s'il y en a un, sinon prix de base.
+    const prices = await getPricesForDateBatch(
+      rows.map((r) => r.id),
+      new Date(),
+      new Map(rows.map((r) => [r.id, r.price_per_night || 0])),
+    );
+    setItems(rows.map((r) => ({ ...r, price_per_night: r.price_per_night ? prices.get(r.id) ?? r.price_per_night : r.price_per_night })));
   };
 
   const send = async () => {

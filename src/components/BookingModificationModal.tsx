@@ -144,7 +144,9 @@ const BookingModificationModal: React.FC<BookingModificationModalProps> = ({
       const { data, error } = await supabase
         .from('property_dynamic_pricing')
         .select('start_date, end_date, price_per_night')
-        .eq('property_id', stay.propertyId);
+        .eq('property_id', stay.propertyId)
+        // Même règle que le reste de l'app : périodes qui se chevauchent → la plus ancienne gagne.
+        .order('start_date', { ascending: true });
       if (error) throw error;
       if (!cancelled) setFrozen({ stay, specialPrices: data ?? [] });
     })().catch((error) => console.error('Chargement du prix réservé impossible:', error));

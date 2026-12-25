@@ -1,6 +1,10 @@
 import { useMemo } from 'react';
 import { Property } from '../types';
 
+// Trier sur le prix affiché (prix personnalisé du jour ou de la date d'arrivée), pas sur le prix de base.
+const shownPrice = (p: { dynamic_price_today?: number | null; price_per_night?: number | null }) =>
+  p.dynamic_price_today ?? p.price_per_night ?? 0;
+
 export type SortOption = 'popular' | 'price_asc' | 'price_desc' | 'rating' | 'rating_desc' | 'newest' | 'recent' | '';
 
 export const usePropertySorting = (properties: Property[], sortBy: SortOption | string) => {
@@ -28,7 +32,7 @@ export const usePropertySorting = (properties: Property[], sortBy: SortOption | 
         if (__DEV__) {
           console.log('📊 Tri prix croissant avant:', sorted.map((p) => ({ title: p.title, price: p.price_per_night })));
         }
-        const sortedAsc = sorted.sort((a, b) => (a.price_per_night || 0) - (b.price_per_night || 0));
+        const sortedAsc = sorted.sort((a, b) => shownPrice(a) - shownPrice(b));
         if (__DEV__) {
           console.log('📊 Tri prix croissant après:', sortedAsc.map((p) => ({ title: p.title, price: p.price_per_night })));
         }
@@ -38,7 +42,7 @@ export const usePropertySorting = (properties: Property[], sortBy: SortOption | 
         if (__DEV__) {
           console.log('📊 Tri prix décroissant avant:', sorted.map((p) => ({ title: p.title, price: p.price_per_night })));
         }
-        const sortedDesc = sorted.sort((a, b) => (b.price_per_night || 0) - (a.price_per_night || 0));
+        const sortedDesc = sorted.sort((a, b) => shownPrice(b) - shownPrice(a));
         if (__DEV__) {
           console.log('📊 Tri prix décroissant après:', sortedDesc.map((p) => ({ title: p.title, price: p.price_per_night })));
         }
