@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { supabase } from '../../services/supabase';
+import { getPriceForDate } from '../../utils/priceCalculator';
 
 type Listing = {
   id: string;
@@ -29,10 +30,13 @@ async function loadListing(propertyId: string): Promise<Listing | null> {
   const photos = ((d.property_photos || []) as { url: string; is_main: boolean | null; display_order: number | null }[])
     .slice()
     .sort((a, b) => Number(!!b.is_main) - Number(!!a.is_main) || (a.display_order ?? 99) - (b.display_order ?? 99));
+  // Prix du jour : prix personnalisé s'il y en a un, sinon prix de base.
+  const base = d.price_per_night ?? null;
+  const today = base ? await getPriceForDate(d.id, new Date(), base) : base;
   const listing: Listing = {
     id: d.id,
     title: d.title,
-    price_per_night: d.price_per_night ?? null,
+    price_per_night: today,
     location_label: d.location_label ?? null,
     bedrooms: d.bedrooms ?? null,
     photo: photos[0]?.url ?? null,

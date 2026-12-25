@@ -133,7 +133,7 @@ const SearchMapView: React.FC<SearchMapViewProps> = ({ properties, onPropertyPre
       
       // Préparer les données de toutes les propriétés du groupe
       const groupData = groupProps.map(property => {
-        const price = property.price_per_night || 0;
+        const price = property.dynamic_price_today ?? property.price_per_night ?? 0;
         const title = property.title || 'Propriété';
         const distance = property.distance;
         
@@ -606,7 +606,7 @@ const SearchMapView: React.FC<SearchMapViewProps> = ({ properties, onPropertyPre
                     <Text style={styles.priceBadgeLabel}>À partir de</Text>
                     <View style={styles.priceBadgeRow}>
                       <Text style={styles.priceBadgeText}>
-                        {formatPrice(selectedProperty.price_per_night)}
+                        {formatPrice(selectedProperty.dynamic_price_today ?? selectedProperty.price_per_night)}
                       </Text>
                       <Text style={styles.priceBadgeSubtext}>/nuit</Text>
                     </View>
