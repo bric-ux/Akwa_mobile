@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../services/supabase";
+import { getPricesForDateBatch } from "../utils/priceCalculator";
 import {
   idealFor,
   isShortListingName,
@@ -40,25 +41,45 @@ export function useListingFacts(property: ResidenceSibling | null | undefined, l
     };
   }, [hostId]);
 
+  // Prix du jour (prix personnalisé s'il y en a un) pour l'annonce et les autres logements de la résidence.
+  const [special, setSpecial] = useState<Record<string, number>>({});
+  const priceIdsKey = [property?.id, ...hostListings.map((o) => o.id)].filter(Boolean).join(",");
+  useEffect(() => {
+    if (!priceIdsKey) return;
+    let cancelled = false;
+    (async () => {
+      const ids = priceIdsKey.split(",");
+      const res = await getPricesForDateBatch(ids, new Date(), new Map());
+      const m: Record<string, number> = Object.fromEntries(res);
+      if (!cancelled) setSpecial(m);
+    })().catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [priceIdsKey]);
+
   return useMemo(() => {
     if (!property?.id) return null;
+    const priced = <T extends { id: string; price_per_night?: unknown }>(o: T): T =>
+      Number(special[o.id]) > 0 ? { ...o, price_per_night: Number(special[o.id]) } : o;
+    const p = priced(property);
     // L'annonce affichée fait foi (données complètes), les autres viennent de la requête.
-    const all = [property, ...hostListings.filter((o) => o.id !== property.id)];
-    const short = isShortListingName(property.title);
-    const headlineFr = listingHeadlines(all, "fr").get(property.id) || "";
-    const headline = lang === "en" ? listingHeadlines(all, "en").get(property.id) || "" : headlineFr;
-    const siblings = sameResidence(property, all);
+    const all = [p, ...hostListings.filter((o) => o.id !== p.id).map(priced)];
+    const short = isShortListingName(p.title);
+    const headlineFr = listingHeadlines(all, "fr").get(p.id) || "";
+    const headline = lang === "en" ? listingHeadlines(all, "en").get(p.id) || "" : headlineFr;
+    const siblings = sameResidence(p, all);
     const headlinesUi = lang === "en" ? listingHeadlines(all, "en") : listingHeadlines(all, "fr");
     return {
       /** Le nom de l'hôte est trop court pour distinguer l'annonce : on affiche le titre descriptif. */
       useHeadline: short && !!headline,
       headline,
       headlineFr,
-      ideal: idealFor(property, lang),
-      perPerson: pricePerPerson(property),
-      features: listingFeatures(property, lang),
-      position: residencePosition(property, siblings, lang),
+      ideal: idealFor(p, lang),
+      perPerson: pricePerPerson(p),
+      features: listingFeatures(p, lang),
+      position: residencePosition(p, siblings, lang),
       siblings: siblings.map((s) => ({ ...s, headline: headlinesUi.get(s.id) || s.title || "" })),
     };
-  }, [property, hostListings, lang]);
+  }, [property, hostListings, lang, special]);
 }
