@@ -52,6 +52,14 @@ export function navigateFromPushData(
     return true;
   }
 
+  // Rappel « mettez à jour votre calendrier » (edge function seasonal-push, audience hôtes) :
+  // calendrier du logement s'il n'y en a qu'un, sinon la liste des logements de l'hôte.
+  if (type === 'host_calendar') {
+    if (data.propertyId) navigationRef.navigate('PropertyCalendar', { propertyId: data.propertyId });
+    else navigationRef.navigate('MyProperties');
+    return true;
+  }
+
   // Versement envoyé par AkwaHome (edge function payout-paid-notify) : page Versements de l'espace concerné.
   if (type === 'payout_paid') {
     if (data.kind === 'vehicle') navigationRef.navigate('VehicleOwnerSpace', { screen: 'VehicleOwnerPayoutsTab' });
