@@ -24,6 +24,8 @@ import {
 import { useBlockedDates, BlockedDate } from '../hooks/useBlockedDates';
 import { useICalSync, ICalLink } from '../hooks/useICalSync';
 import { supabase } from '../services/supabase';
+import { useAuth } from '../services/AuthContext';
+import { ListingSwitcher, NightsCalendarBody, NightsSaveBar, useNightsCalendar } from '../components/host/NightsCalendar';
 import * as Clipboard from 'expo-clipboard';
 
 const ICAL_PLATFORMS = [
@@ -44,11 +46,12 @@ const PropertyCalendarScreen: React.FC = () => {
   const { getICalLinks, addICalLink, syncCalendar, removeICalLink, clearSyncedBlockedDates, loading: icalLoading } = useICalSync();
 
   const [blockedDatesList, setBlockedDatesList] = useState<BlockedDate[]>([]);
-  const [selectedStartDate, setSelectedStartDate] = useState<Date | null>(null);
-  const [selectedEndDate, setSelectedEndDate] = useState<Date | null>(null);
-  const [reason, setReason] = useState('');
-  const [isSelectingRange, setIsSelectingRange] = useState(false);
-  const [currentMonth, setCurrentMonth] = useState(new Date());
+  const { user } = useAuth();
+  const [currentMonth, setCurrentMonth] = useState(() => {
+    const d = new Date();
+    return new Date(d.getFullYear(), d.getMonth(), 1);
+  });
+  const [savedAt, setSavedAt] = useState<number | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [icalLinks, setICalLinks] = useState<ICalLink[]>([]);
   const [showICalForm, setShowICalForm] = useState(false);
@@ -159,66 +162,17 @@ const PropertyCalendarScreen: React.FC = () => {
     setRefreshing(false);
   };
 
-  const handleDatePress = (date: Date) => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const compareDate = new Date(date);
-    compareDate.setHours(0, 0, 0, 0);
-
-    if (compareDate < today) return; // Pas de dates passées
-    // Une case = une nuit. Le jour de départ peut être une nuit déjà prise (le conflit
-    // éventuel est vérifié à l'enregistrement) ; l'arrivée doit être une nuit libre.
-    const choosingDeparture = !!selectedStartDate && !selectedEndDate;
-    if (!choosingDeparture && isDateUnavailable(date)) return;
-
-    if (!selectedStartDate || (selectedStartDate && selectedEndDate)) {
-      // Nouvelle sélection
-      setSelectedStartDate(date);
-      setSelectedEndDate(null);
-      setIsSelectingRange(true);
-    } else if (selectedStartDate && !selectedEndDate) {
-      // Compléter la plage
-      if (date >= selectedStartDate) {
-        setSelectedEndDate(date);
-        setIsSelectingRange(false);
-      } else {
-        // Si la date sélectionnée est avant la date de début, inverser
-        setSelectedEndDate(selectedStartDate);
-        setSelectedStartDate(date);
-        setIsSelectingRange(false);
-      }
-    }
-  };
-
-  // Fonction pour formater une date en YYYY-MM-DD sans problème de fuseau horaire
-  const formatDateToISO = (date: Date): string => {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  };
-
-  const handleBlockDates = async () => {
-    if (!selectedStartDate || !selectedEndDate) {
-      Alert.alert('Erreur', 'Veuillez sélectionner une période');
-      return;
-    }
-
-    // Sélection arrivée → départ ; en base on stocke la dernière nuit bloquée (fin inclusive).
-    const startDateStr = formatDateToISO(selectedStartDate);
-    const endDateStr = lastBlockedNight(startDateStr, formatDateToISO(selectedEndDate));
-
-    const result = await blockDates(propertyId, startDateStr, endDateStr, reason);
-
-    if (result.success) {
-      setSelectedStartDate(null);
-      setSelectedEndDate(null);
-      setReason('');
-      setIsSelectingRange(false);
+  const cal = useNightsCalendar({
+    propertyId,
+    blockedRows: blockedDatesList,
+    isNightTaken: isDateUnavailable,
+    userId: user?.id,
+    onSaved: async () => {
+      setSavedAt(Date.now());
       await loadBlockedDates();
       await refetch();
-    }
-  };
+    },
+  });
 
   const handleUnblock = async (id: string) => {
     Alert.alert(
@@ -241,65 +195,6 @@ const PropertyCalendarScreen: React.FC = () => {
     );
   };
 
-  // Fonction pour obtenir le type de blocage d'une date
-  const getDateBlockType = (date: Date): 'reserved' | 'blocked' | 'synced' | 'available' => {
-    const dateStr = formatDateToISO(date);
-    // Une case = une nuit. Réservations : le jour du départ est libre (fin exclusive) ;
-    // dates bloquées / iCal : end_date est la dernière nuit bloquée (fin inclusive).
-    const unavailable = unavailableDates.find(period => {
-      return period.endExclusive === false
-        ? dateStr >= period.start_date && dateStr <= period.end_date
-        : dateStr >= period.start_date && dateStr < period.end_date;
-    });
-    
-    if (!unavailable) return 'available';
-    
-    // Vérifier si c'est une date bloquée manuellement
-    const blockingEntry = blockedDatesList.find(blocked => {
-      return dateStr >= blocked.start_date && dateStr <= blocked.end_date;
-    });
-
-    if (blockingEntry) {
-      const reason = String(blockingEntry.reason || '');
-      if (reason.startsWith('Synchronisation')) return 'synced';
-      return 'blocked';
-    }
-
-    return 'reserved';
-  };
-
-  // Fonction pour générer les jours du mois
-  const getDaysInMonth = (date: Date) => {
-    const year = date.getFullYear();
-    const month = date.getMonth();
-    const firstDay = new Date(year, month, 1);
-    const lastDay = new Date(year, month + 1, 0);
-    const daysInMonth = lastDay.getDate();
-    const startingDayOfWeek = firstDay.getDay();
-
-    const days = [];
-    
-    // Ajouter les jours vides du début
-    for (let i = 0; i < startingDayOfWeek; i++) {
-      days.push(null);
-    }
-
-    // Ajouter les jours du mois
-    for (let day = 1; day <= daysInMonth; day++) {
-      days.push(new Date(year, month, day));
-    }
-
-    return days;
-  };
-
-  const formatDate = (date: Date) => {
-    return date.toLocaleDateString('fr-FR', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    });
-  };
-
   const formatDateShort = (date: Date) => {
     return date.toLocaleDateString('fr-FR', {
       day: 'numeric',
@@ -307,27 +202,13 @@ const PropertyCalendarScreen: React.FC = () => {
     });
   };
 
-  const navigateMonth = (direction: 'prev' | 'next') => {
-    const newMonth = new Date(currentMonth);
-    if (direction === 'prev') {
-      newMonth.setMonth(newMonth.getMonth() - 1);
-    } else {
-      newMonth.setMonth(newMonth.getMonth() + 1);
-    }
-    setCurrentMonth(newMonth);
-  };
-
-  const days = getDaysInMonth(currentMonth);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color="#333" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Calendrier de disponibilité</Text>
+        <Text style={styles.headerTitle}>Calendrier</Text>
         <View style={styles.placeholder} />
       </View>
 
@@ -337,155 +218,14 @@ const PropertyCalendarScreen: React.FC = () => {
           <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
         }
       >
-        {/* Calendrier */}
+        <ListingSwitcher
+          propertyId={propertyId}
+          userId={user?.id}
+          onSwitch={(id) => (navigation as any).replace('PropertyCalendar', { propertyId: id })}
+        />
         <View style={styles.calendarSection}>
-          <View style={styles.calendarHeader}>
-            <TouchableOpacity onPress={() => navigateMonth('prev')}>
-              <Ionicons name="chevron-back" size={24} color="#e67e22" />
-            </TouchableOpacity>
-            <Text style={styles.monthTitle}>
-              {currentMonth.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}
-            </Text>
-            <TouchableOpacity onPress={() => navigateMonth('next')}>
-              <Ionicons name="chevron-forward" size={24} color="#e67e22" />
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.calendarGrid}>
-            {/* Jours de la semaine */}
-            {['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'].map((day, index) => (
-              <View key={index} style={styles.dayHeader}>
-                <Text style={styles.dayHeaderText}>{day}</Text>
-              </View>
-            ))}
-
-            {/* Jours du mois */}
-            {days.map((date, index) => {
-              if (!date) {
-                return <View key={`empty-${index}`} style={styles.dayCell} />;
-              }
-
-              const dateStr = formatDateToISO(date);
-              const isPast = date < today;
-              const unavailable = isDateUnavailable(date);
-              const blockType = getDateBlockType(date);
-              const isSelected = selectedStartDate && selectedEndDate &&
-                date >= selectedStartDate && date <= selectedEndDate;
-              const isStart = selectedStartDate && date.getTime() === selectedStartDate.getTime();
-              const isEnd = selectedEndDate && date.getTime() === selectedEndDate.getTime();
-              const isAvailable = !isPast && !unavailable;
-
-              return (
-                <TouchableOpacity
-                  key={dateStr}
-                  style={[
-                    styles.dayCell,
-                    isPast && styles.dayCellPast,
-                    isAvailable && styles.dayCellAvailable,
-                    unavailable && blockType === 'reserved' && styles.dayCellReserved,
-                    unavailable && blockType === 'blocked' && styles.dayCellBlocked,
-                    unavailable && blockType === 'synced' && styles.dayCellSynced,
-                    isSelected && styles.dayCellSelected,
-                    isStart && styles.dayCellStart,
-                    isEnd && styles.dayCellEnd,
-                  ]}
-                  onPress={() => handleDatePress(date)}
-                  disabled={isPast || (unavailable && !(selectedStartDate && !selectedEndDate))}
-                >
-                  <Text
-                    style={[
-                      styles.dayText,
-                      isPast && styles.dayTextPast,
-                      isAvailable && styles.dayTextAvailable,
-                      unavailable && blockType === 'reserved' && styles.dayTextReserved,
-                      unavailable && blockType === 'blocked' && styles.dayTextBlocked,
-                      unavailable && blockType === 'synced' && styles.dayTextSynced,
-                      isSelected && styles.dayTextSelected,
-                    ]}
-                  >
-                    {date.getDate()}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
+          <NightsCalendarBody cal={cal} month={currentMonth} setMonth={setCurrentMonth} />
         </View>
-
-        {/* Section de sélection */}
-        {(selectedStartDate || isSelectingRange) && (
-          <View style={styles.selectionSection}>
-            <View style={[
-              styles.selectionCard,
-              isSelectingRange && styles.selectionCardActive
-            ]}>
-              <Text style={styles.selectionTitle}>
-                {isSelectingRange ? 'Sélection en cours...' : 'Période sélectionnée'}
-              </Text>
-              {selectedStartDate && (
-                <Text style={styles.selectionDate}>
-                  Arrivée le {formatDate(selectedStartDate)}
-                </Text>
-              )}
-              {selectedEndDate && (
-                <Text style={styles.selectionDate}>
-                  Départ le {formatDate(selectedEndDate)}
-                </Text>
-              )}
-              {selectedStartDate && selectedEndDate && (
-                <Text style={styles.selectionDays}>
-                  {(() => {
-                    const nights = blockedNightsCount(
-                      formatDateToISO(selectedStartDate),
-                      lastBlockedNight(formatDateToISO(selectedStartDate), formatDateToISO(selectedEndDate))
-                    );
-                    return `${nights} nuit${nights > 1 ? 's' : ''} bloquée${nights > 1 ? 's' : ''}`;
-                  })()}
-                </Text>
-              )}
-            </View>
-
-            <View style={styles.inputSection}>
-              <Text style={styles.label}>Raison (optionnel)</Text>
-              <TextInput
-                style={styles.textInput}
-                value={reason}
-                onChangeText={setReason}
-                placeholder="Ex: Travaux, vacances personnelles..."
-                multiline
-              />
-            </View>
-
-            <View style={styles.actionButtons}>
-              <TouchableOpacity
-                style={[styles.actionButton, styles.blockButton]}
-                onPress={handleBlockDates}
-                disabled={blockedLoading || !selectedStartDate || !selectedEndDate || isSelectingRange}
-              >
-                {blockedLoading ? (
-                  <ActivityIndicator color="#fff" />
-                ) : (
-                  <>
-                    <Ionicons name="close-circle" size={20} color="#fff" />
-                    <Text style={styles.actionButtonText}>Bloquer</Text>
-                  </>
-                )}
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.actionButton, styles.cancelButton]}
-                onPress={() => {
-                  setSelectedStartDate(null);
-                  setSelectedEndDate(null);
-                  setReason('');
-                  setIsSelectingRange(false);
-                }}
-              >
-                <Ionicons name="close" size={20} color="#fff" />
-                <Text style={styles.actionButtonText}>Annuler</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
 
         {/* Périodes indisponibles */}
         <View style={styles.section}>
@@ -661,33 +401,8 @@ const PropertyCalendarScreen: React.FC = () => {
           </View>
         </View>
 
-        {/* Légende */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Légende</Text>
-          <View style={styles.legend}>
-            <View style={styles.legendItem}>
-              <View style={[styles.legendColor, { backgroundColor: '#4CAF50' }]} />
-              <Text style={styles.legendText}>Disponible</Text>
-            </View>
-            <View style={styles.legendItem}>
-              <View style={[styles.legendColor, { backgroundColor: '#e67e22' }]} />
-              <Text style={styles.legendText}>Réservé</Text>
-            </View>
-            <View style={styles.legendItem}>
-              <View style={[styles.legendColor, { backgroundColor: '#6c5ce7' }]} />
-              <Text style={styles.legendText}>Bloqué (Airbnb, Booking…)</Text>
-            </View>
-            <View style={styles.legendItem}>
-              <View style={[styles.legendColor, { backgroundColor: '#e74c3c' }]} />
-              <Text style={styles.legendText}>Bloqué manuellement</Text>
-            </View>
-            <View style={styles.legendItem}>
-              <View style={[styles.legendColor, { backgroundColor: '#9e9e9e' }]} />
-              <Text style={styles.legendText}>Date passée</Text>
-            </View>
-          </View>
-        </View>
       </ScrollView>
+      <NightsSaveBar cal={cal} savedAt={savedAt} />
     </SafeAreaView>
   );
 };
@@ -723,14 +438,8 @@ const styles = StyleSheet.create({
   },
   calendarSection: {
     backgroundColor: '#fff',
-    margin: 20,
-    borderRadius: 12,
-    padding: 15,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+    paddingBottom: 16,
+    marginBottom: 12,
   },
   calendarHeader: {
     flexDirection: 'row',
