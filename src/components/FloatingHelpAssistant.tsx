@@ -15,8 +15,8 @@ import {
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import HelpAssistantPanel from './HelpAssistantPanel';
+import { TAB_BAR_SPACE } from '../navigation/floatingTabBar';
 
-const TAB_BAR_EXTRA = 52;
 
 /** Contenu modale : hook insets à l’intérieur d’un SafeAreaProvider (Modal hors arbre par défaut). */
 const HelpAssistantModalBody: React.FC<{ onClose: () => void }> = ({ onClose }) => {
@@ -61,7 +61,8 @@ const HelpAssistantModalBody: React.FC<{ onClose: () => void }> = ({ onClose }) 
 const FloatingHelpAssistant: React.FC = () => {
   const [open, setOpen] = useState(false);
   const insets = useSafeAreaInsets();
-  const fabBottom = insets.bottom + TAB_BAR_EXTRA;
+  // Au-dessus du menu du bas flottant (hauteur + marge, voir floatingTabBar.tsx).
+  const fabBottom = Math.max(insets.bottom + 52, TAB_BAR_SPACE);
 
   return (
     <>

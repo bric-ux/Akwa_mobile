@@ -11,15 +11,16 @@ import { tabBarCollapse, tabBarHidden } from './tabBarScroll';
  * (voir tabBarScroll.ts). Posée par-dessus l'écran : les listes des écrans d'onglets
  * ajoutent TAB_BAR_SPACE_STYLE en bas pour que leur dernier élément passe au-dessus.
  */
-const BAR_HEIGHT = 60;
+const BAR_HEIGHT = 64;
 const RADIUS = BAR_HEIGHT / 2;
 const bottomInset = initialWindowMetrics?.insets.bottom ?? 0;
 // Au-dessus de la barre d'accueil de l'iPhone, sans trop monter.
 const BAR_BOTTOM = Math.max(Math.round(bottomInset * 0.7), 12);
-// Pilule compacte et centrée : jamais toute la largeur, même sur les grands téléphones.
-const BAR_MAX_WIDTH = 360;
+// Presque toute la largeur sur téléphone (comme Instagram : ~73 pt par onglet sur 5),
+// plafonnée sur tablette pour ne pas s'étirer.
+const BAR_MAX_WIDTH = 560;
 const screenWidth = Dimensions.get('window').width;
-const SIDE = Math.max(18, Math.round((screenWidth - BAR_MAX_WIDTH) / 2));
+const SIDE = Math.max(12, Math.round((screenWidth - BAR_MAX_WIDTH) / 2));
 
 function TabBarGlass() {
   return (
