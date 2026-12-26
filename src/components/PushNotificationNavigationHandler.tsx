@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useCallback } from 'react';
 import * as Notifications from 'expo-notifications';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { NavigationContainerRef } from '@react-navigation/native';
 import { useAuth } from '../services/AuthContext';
 import type { RootStackParamList } from '../types';
@@ -12,8 +13,32 @@ type Props = {
   navigationRef: React.RefObject<NavigationContainerRef<RootStackParamList> | null>;
 };
 
-/** Ignorer une « dernière notif » trop ancienne (ouverture app depuis l’icône alors qu’une vieille notif est encore « last »). */
-const MAX_AGE_LAST_RESPONSE_MS = 600_000;
+/**
+ * App lancée depuis une notification touchée tard (reçue le matin, touchée l'après-midi) : on l'ouvre quand même.
+ * Une notification déjà traitée (mémorisée sur le téléphone) n'est jamais rouverte au lancement depuis l'icône.
+ */
+const MAX_AGE_LAST_RESPONSE_MS = 3 * 24 * 3600_000;
+const HANDLED_KEY = 'push_handled_ids_v1';
+
+async function readHandled(): Promise<string[]> {
+  try {
+    const raw = await AsyncStorage.getItem(HANDLED_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+async function rememberHandled(id: string): Promise<void> {
+  try {
+    const list = await readHandled();
+    if (list.includes(id)) return;
+    await AsyncStorage.setItem(HANDLED_KEY, JSON.stringify([...list, id].slice(-40)));
+  } catch {
+    /* mémoire optionnelle */
+  }
+}
 
 /**
  * Au tap sur une push : ouvre l’écran adapté (messages, détail résa logement ou véhicule).
@@ -48,8 +73,9 @@ export function PushNotificationNavigationHandler({ navigationRef }: Props) {
         return;
       }
 
-      const done = navigateFromPushData(nav, raw as Record<string, unknown>);
-      if (done) handledIds.current.add(id);
+      navigateFromPushData(nav, raw as Record<string, unknown>);
+      handledIds.current.add(id);
+      void rememberHandled(id);
     },
     [navigationRef, user?.id]
   );
@@ -71,6 +97,8 @@ export function PushNotificationNavigationHandler({ navigationRef }: Props) {
       if (cancelled) return;
       const last = await Notifications.getLastNotificationResponseAsync();
       if (cancelled || !last) return;
+      const handled = await readHandled();
+      if (cancelled || handled.includes(last.notification.request.identifier)) return;
       tryHandle(last, { allowStale: false });
     };
     void run();
