@@ -31,7 +31,8 @@ import { Conversation, Message } from '../types';
 import ConversationList from '../components/ConversationList';
 import MessageBubble from '../components/MessageBubble';
 import { useLanguage } from '../contexts/LanguageContext';
-import BottomNavigationBar from '../components/BottomNavigationBar';
+import ScreenBackButton from '../components/ScreenBackButton';
+import { safeGoBack } from '../utils/navigation';
 import GuestModePlaceholder from '../components/GuestModePlaceholder';
 import { akwaHomeLogo } from '../utils/brandLogo';
 import { useTabNotificationBadges } from '../contexts/TabNotificationBadgesContext';
@@ -60,8 +61,7 @@ const MessagingScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
   
   // Détecter si on est dans le TabNavigator (MessagingTab) ou dans le Stack (Messaging)
-  // Si route.name est 'MessagingTab', on est dans le TabNavigator et on ne doit pas afficher le BottomNavigationBar
-  // Si route.name est 'Messaging', on est dans le Stack et on doit afficher le BottomNavigationBar
+  // Dans le Stack, l'écran ne montre que la conversation demandée : le retour quitte l'écran, sans passer par la liste.
   const isInTabNavigator =
     route.name === 'MessagingTab' ||
     route.name === 'HostMessagingTab' ||
@@ -111,7 +111,7 @@ const MessagingScreen: React.FC = () => {
   }, [cohostNamesConvId]);
   const [reportOpen, setReportOpen] = useState(false);
   const [newMessage, setNewMessage] = useState('');
-  const [showConversations, setShowConversations] = useState(true);
+  const [showConversations, setShowConversations] = useState(isInTabNavigator || !conversationId);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [openedFromParam, setOpenedFromParam] = useState(false);
@@ -226,7 +226,8 @@ const MessagingScreen: React.FC = () => {
       refreshTabBadges();
       return () => {
         // Quand l'écran perd le focus (on quitte), réinitialiser si on était dans une conversation ouverte depuis une propriété
-        if (openedFromParam) {
+        // (onglets seulement : par-dessus les onglets, la conversation reste affichée).
+        if (isInTabNavigator && openedFromParam) {
           setOpenedFromParam(false);
           lastLoadedConversationId.current = null;
           clearMessages();
@@ -234,7 +235,7 @@ const MessagingScreen: React.FC = () => {
           setShowConversations(true);
         }
       };
-    }, [openedFromParam, clearMessages, refreshTabBadges])
+    }, [isInTabNavigator, openedFromParam, clearMessages, refreshTabBadges])
   );
 
   // Configuration du temps réel
@@ -397,35 +398,26 @@ const MessagingScreen: React.FC = () => {
       setPendingMedia([]);
     };
 
+    // Ouvert par-dessus les onglets : on quitte l'écran sans repasser par la liste.
+    if (!isInTabNavigator) {
+      const routes = navigation.getState()?.routes ?? [];
+      const messagingIndex = routes.findIndex((r) => r.key === route.key);
+      const isBelow = (name: string) => routes.slice(0, Math.max(messagingIndex, 0)).some((r) => r.name === name);
+      if (listingPropertyId && !isBelow('PropertyDetails')) {
+        (navigation as any).replace('PropertyDetails', { propertyId: listingPropertyId });
+      } else if (!listingPropertyId && listingVehicleId && !isBelow('VehicleDetails')) {
+        (navigation as any).replace('VehicleDetails', { vehicleId: listingVehicleId });
+      } else {
+        safeGoBack(navigation as any);
+      }
+      return;
+    }
+
     const returnToListing = () => {
       resetChatState();
       if (listingPropertyId) {
-        const state = navigation.getState();
-        const propertyDetailsIndex = state.routes.findIndex((r) => r.name === 'PropertyDetails');
-        const messagingIndex = state.routes.findIndex((r) => r.name === 'Messaging');
-        if (
-          route.name === 'Messaging' &&
-          propertyDetailsIndex >= 0 &&
-          messagingIndex > propertyDetailsIndex
-        ) {
-          navigation.goBack();
-          return;
-        }
         (navigation as any).navigate('PropertyDetails', { propertyId: listingPropertyId });
-        return;
-      }
-      if (listingVehicleId) {
-        const state = navigation.getState();
-        const vehicleDetailsIndex = state.routes.findIndex((r) => r.name === 'VehicleDetails');
-        const messagingIndex = state.routes.findIndex((r) => r.name === 'Messaging');
-        if (
-          route.name === 'Messaging' &&
-          vehicleDetailsIndex >= 0 &&
-          messagingIndex > vehicleDetailsIndex
-        ) {
-          navigation.goBack();
-          return;
-        }
+      } else if (listingVehicleId) {
         (navigation as any).navigate('VehicleDetails', { vehicleId: listingVehicleId });
       }
     };
@@ -445,15 +437,10 @@ const MessagingScreen: React.FC = () => {
         return;
       }
       resetChatState();
-      return;
-    }
-
-    // Liste des conversations sur la pile racine
-    if (route.name === 'Messaging') {
-      resetChatState();
-      navigation.goBack();
     }
   }, [
+    isInTabNavigator,
+    route.key,
     propertyId,
     vehicleId,
     selectedConversation,
@@ -521,7 +508,6 @@ const MessagingScreen: React.FC = () => {
         titleKey="guest.messagesTitle"
         subtitleKey="guest.messagesSubtitle"
         isInTabNavigator={isInTabNavigator}
-        bottomNavScreen="messages"
       />
     );
   }
@@ -572,6 +558,7 @@ const MessagingScreen: React.FC = () => {
   const renderConversationList = () => (
     <View style={styles.conversationContainer}>
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) }]}>
+        {!isInTabNavigator && <ScreenBackButton />}
         <Text style={styles.headerTitle}>{t('messaging.title')}</Text>
         <TouchableOpacity
           style={styles.searchButton}
@@ -830,9 +817,6 @@ const MessagingScreen: React.FC = () => {
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right', 'bottom']}>
       {showConversations ? renderConversationList() : renderChatView()}
-      
-      {/* Menu de navigation en bas - seulement si on est dans le Stack, pas dans le TabNavigator */}
-      {showConversations && !isInTabNavigator && <BottomNavigationBar activeScreen="messages" />}
     </SafeAreaView>
   );
 };

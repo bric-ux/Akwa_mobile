@@ -5,10 +5,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { useAuth } from '../services/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
-import BottomNavigationBar from './BottomNavigationBar';
+import ScreenBackButton from './ScreenBackButton';
 import { TRAVELER_COLORS } from '../constants/colors';
-
-export type GuestBottomNavScreen = 'explorer' | 'recherche' | 'messages' | 'favoris' | 'compte';
 
 interface GuestModePlaceholderProps {
   icon: keyof typeof Ionicons.glyphMap;
@@ -16,9 +14,8 @@ interface GuestModePlaceholderProps {
   titleKey?: string;
   /** Clé i18n pour le texte sous le titre (ex. guest.messagesSubtitle) */
   subtitleKey: string;
+  /** false = écran ouvert par-dessus les onglets : on affiche un bouton retour. */
   isInTabNavigator: boolean;
-  /** Barre du bas custom uniquement hors onglets système */
-  bottomNavScreen?: GuestBottomNavScreen;
 }
 
 /**
@@ -29,7 +26,6 @@ const GuestModePlaceholder: React.FC<GuestModePlaceholderProps> = ({
   titleKey = 'profile.guestTitle',
   subtitleKey,
   isInTabNavigator,
-  bottomNavScreen = 'explorer',
 }) => {
   const navigation = useNavigation();
   const { t } = useLanguage();
@@ -51,6 +47,7 @@ const GuestModePlaceholder: React.FC<GuestModePlaceholderProps> = ({
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+      {!isInTabNavigator && <ScreenBackButton />}
       <View style={[styles.centerContainer, styles.content]}>
         <Ionicons name={icon} size={48} color="#94a3b8" />
         <Text style={styles.title}>{t(titleKey)}</Text>
@@ -59,7 +56,6 @@ const GuestModePlaceholder: React.FC<GuestModePlaceholderProps> = ({
           <Text style={styles.primaryButtonText}>{t('guest.cta')}</Text>
         </TouchableOpacity>
       </View>
-      {!isInTabNavigator && <BottomNavigationBar activeScreen={bottomNavScreen} />}
     </SafeAreaView>
   );
 };

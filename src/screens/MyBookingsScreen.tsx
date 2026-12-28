@@ -869,7 +869,6 @@ const MyBookingsScreen: React.FC = () => {
         titleKey="guest.bookingsTitle"
         subtitleKey="guest.bookingsSubtitle"
         isInTabNavigator={isInTabNavigator}
-        bottomNavScreen="explorer"
       />
     );
   }

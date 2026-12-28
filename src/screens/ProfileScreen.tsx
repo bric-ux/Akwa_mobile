@@ -20,7 +20,7 @@ import { useVehicles } from '../hooks/useVehicles';
 import { useFeatureFlags } from '../contexts/FeatureFlagsContext';
 import { HOST_COLORS, VEHICLE_COLORS, MONTHLY_RENTAL_COLORS, TRAVELER_COLORS, HOTEL_COLORS } from '../constants/colors';
 import { APP_VERSION } from '../constants/appVersion';
-import BottomNavigationBar from '../components/BottomNavigationBar';
+import ScreenBackButton from '../components/ScreenBackButton';
 import ProfileLoadingSkeleton from '../components/ProfileLoadingSkeleton';
 import {
   displayEmailOrPhone,
@@ -641,6 +641,7 @@ const ProfileScreen: React.FC = () => {
     return (
       <Animated.View style={{ flex: 1, opacity: contentOpacity }}>
       <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+        {!isInTabNavigator && <ScreenBackButton />}
         <View style={[styles.centerContainer, styles.guestContent]}>
           <Ionicons name="person-circle-outline" size={48} color="#94a3b8" />
           <Text style={styles.guestTitle}>{t('guest.accountTitle')}</Text>
@@ -653,7 +654,6 @@ const ProfileScreen: React.FC = () => {
             <Text style={styles.guestPrimaryButtonText}>{t('guest.cta')}</Text>
           </TouchableOpacity>
         </View>
-        {!isInTabNavigator && <BottomNavigationBar activeScreen="compte" />}
       </SafeAreaView>
       </Animated.View>
     );
@@ -667,6 +667,7 @@ const ProfileScreen: React.FC = () => {
   return (
     <Animated.View style={{ flex: 1, opacity: contentOpacity }}>
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+      {!isInTabNavigator && <ScreenBackButton />}
       <ScrollView 
         contentContainerStyle={[[styles.scrollContainer, { paddingBottom: 80 }], TAB_BAR_SPACE_STYLE]}
         onScroll={onTabScroll}
@@ -1032,9 +1033,6 @@ const ProfileScreen: React.FC = () => {
           onClose={handleCloseEmailVerification}
         />
       )}
-      
-      {/* Menu de navigation en bas - seulement si on est dans le Stack, pas dans le TabNavigator */}
-      {!isInTabNavigator && <BottomNavigationBar activeScreen="compte" />}
     </SafeAreaView>
     </Animated.View>
   );

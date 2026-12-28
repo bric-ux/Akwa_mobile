@@ -26,8 +26,6 @@ export const translations: Record<string, Record<string, string>> = {
     'tab.listings': 'Logements',
     'tab.hostListings': 'Annonces',
     'tab.earnings': 'Revenus',
-    'nav.backToSearch': 'Retour à la recherche',
-    'nav.backToSearchDesc': 'Voulez-vous vraiment retourner sur la recherche de résidences meublées ?',
     
     // Settings
     'settings.title': 'Paramètres',
@@ -2694,8 +2692,6 @@ export const translations: Record<string, Record<string, string>> = {
     'tab.listings': 'Listings',
     'tab.hostListings': 'Listings',
     'tab.earnings': 'Earnings',
-    'nav.backToSearch': 'Back to search',
-    'nav.backToSearchDesc': 'Do you really want to go back to furnished residence search?',
     
     // Settings
     'settings.title': 'Settings',
