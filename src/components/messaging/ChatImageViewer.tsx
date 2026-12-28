@@ -143,7 +143,13 @@ export default function ChatImageViewer({ images, index, onClose }: {
           />
         ) : null}
         <View style={[styles.top, { paddingTop: insets.top + 8 }]} pointerEvents="box-none">
-          <Text style={styles.counter}>{images.length > 1 ? `${current + 1} / ${images.length}` : ''}</Text>
+          {images.length > 1 ? (
+            <View style={styles.counterPill}>
+              <Text style={styles.counter}>{`${current + 1} / ${images.length}`}</Text>
+            </View>
+          ) : (
+            <View />
+          )}
           <TouchableOpacity onPress={onClose} style={styles.close} hitSlop={12} accessibilityLabel="Fermer">
             <Ionicons name="close" size={26} color="#fff" />
           </TouchableOpacity>
@@ -158,6 +164,8 @@ const styles = StyleSheet.create({
   page: { width: W, height: H, overflow: 'hidden' },
   image: { width: W, height: H },
   top: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16 },
+  // Fond sombre + liseré clair : lisible sur une photo blanche comme sur le fond noir.
+  counterPill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: 'rgba(0,0,0,0.65)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.45)' },
   counter: { color: '#fff', fontSize: 15, fontWeight: '600' },
-  close: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center' },
+  close: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(0,0,0,0.65)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.45)', alignItems: 'center', justifyContent: 'center' },
 });
