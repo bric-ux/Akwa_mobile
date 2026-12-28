@@ -19,26 +19,31 @@ interface ExpandableTextProps {
 const ExpandableText: React.FC<ExpandableTextProps> = ({ text, style, lineHeight }) => {
   const { t } = useLanguage();
   const { fontScale } = useWindowDimensions();
-  // null : pas encore mesuré. Le texte est alors rendu en entier dans un cadre limité, sans saut à l'écran.
+  // null : pas encore mesuré, texte affiché replié en attendant.
   const [isLong, setIsLong] = useState<boolean | null>(null);
   const [open, setOpen] = useState(false);
   const line = lineHeight * fontScale;
 
   return (
     <View>
-      <View style={isLong === null ? { maxHeight: line * (COLLAPSED_LINES + MIN_HIDDEN_LINES), overflow: 'hidden' } : undefined}>
+      <Text style={style} numberOfLines={open || isLong === false ? undefined : COLLAPSED_LINES}>
+        {text}
+      </Text>
+      {/* Copie invisible, hors du flux, pour connaître la vraie hauteur : dans un cadre à hauteur
+          limitée, iOS et Android mesurent le texte déjà coupé et il semble toujours court. */}
+      {isLong === null ? (
         <Text
-          style={[style, styles.text]}
-          numberOfLines={isLong && !open ? COLLAPSED_LINES : undefined}
-          onLayout={
-            isLong === null
-              ? (e) => setIsLong(e.nativeEvent.layout.height > line * (COLLAPSED_LINES + MIN_HIDDEN_LINES + 0.5))
-              : undefined
+          style={[style, styles.measure]}
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          onLayout={(e) =>
+            setIsLong(e.nativeEvent.layout.height > line * (COLLAPSED_LINES + MIN_HIDDEN_LINES + 0.5))
           }
         >
           {text}
         </Text>
-      </View>
+      ) : null}
       {isLong ? (
         <TouchableOpacity
           style={styles.button}
@@ -55,7 +60,7 @@ const ExpandableText: React.FC<ExpandableTextProps> = ({ text, style, lineHeight
 };
 
 const styles = StyleSheet.create({
-  text: { flexShrink: 0 },
+  measure: { position: 'absolute', top: 0, left: 0, right: 0, opacity: 0 },
   button: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, minHeight: 44, marginTop: 4 },
   buttonText: { fontSize: 15, fontWeight: '700', color: '#1e293b', textDecorationLine: 'underline' },
 });
