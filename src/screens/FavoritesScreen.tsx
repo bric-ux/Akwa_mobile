@@ -24,7 +24,7 @@ import PropertyCard from '../components/PropertyCard';
 import VehicleCard from '../components/VehicleCard';
 import HotelEstablishmentCard from '../components/HotelEstablishmentCard';
 import MonthlyRentalListingCard from '../components/MonthlyRentalListingCard';
-import BottomNavigationBar from '../components/BottomNavigationBar';
+import ScreenBackButton from '../components/ScreenBackButton';
 import GuestModePlaceholder from '../components/GuestModePlaceholder';
 import { TAB_BAR_SPACE_STYLE } from '../navigation/floatingTabBar';
 import { onTabScroll } from '../navigation/tabBarScroll';
@@ -109,7 +109,6 @@ const FavoritesScreen: React.FC = () => {
         titleKey="guest.favoritesTitle"
         subtitleKey="guest.favoritesSubtitle"
         isInTabNavigator={isInTabNavigator}
-        bottomNavScreen="favoris"
       />
     );
   }
@@ -117,10 +116,10 @@ const FavoritesScreen: React.FC = () => {
   if (loading && favorites.length + vehicleFavorites.length + hotelFavorites.length + monthlyFavorites.length === 0) {
     return (
       <View style={[styles.container, { paddingTop: insets.top }]}>
+        {!isInTabNavigator && <ScreenBackButton />}
         <View style={styles.centerContainer}>
           <Text style={styles.loadingText}>{t('favorites.loading')}</Text>
         </View>
-        {!isInTabNavigator && <BottomNavigationBar activeScreen="favoris" />}
       </View>
     );
   }
@@ -131,6 +130,7 @@ const FavoritesScreen: React.FC = () => {
   if (totalCount === 0) {
     return (
       <View style={[styles.container, { paddingTop: insets.top }]}>
+        {!isInTabNavigator && <ScreenBackButton />}
         <View style={styles.centerContainer}>
           <Ionicons name="heart-outline" size={80} color="#ccc" />
           <Text style={styles.emptyTitle}>{t('favorites.noFavorites')}</Text>
@@ -138,7 +138,6 @@ const FavoritesScreen: React.FC = () => {
             {t('favorites.noFavoritesDesc')}
           </Text>
         </View>
-        {!isInTabNavigator && <BottomNavigationBar activeScreen="favoris" />}
       </View>
     );
   }
@@ -156,6 +155,7 @@ const FavoritesScreen: React.FC = () => {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
+      {!isInTabNavigator && <ScreenBackButton />}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>{t('favorites.title')}</Text>
         <Text style={styles.headerSubtitle}>
@@ -244,8 +244,6 @@ const FavoritesScreen: React.FC = () => {
           showsVerticalScrollIndicator={false}
         />
       )}
-
-      {!isInTabNavigator && <BottomNavigationBar activeScreen="favoris" />}
     </View>
   );
 };
