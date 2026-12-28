@@ -41,6 +41,7 @@ import { supabase } from '../services/supabase';
 import { getPriceForDate, getAveragePriceForPeriod } from '../utils/priceCalculator';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useListingFacts } from '../hooks/useListingFacts';
+import ExpandableText from '../components/ExpandableText';
 import ListingBrief from '../components/ListingBrief';
 import { useCurrency } from '../hooks/useCurrency';
 import PropertyReviews from '../components/PropertyReviews';
@@ -582,10 +583,11 @@ const PropertyDetailsScreen: React.FC = () => {
         {/* Description */}
         {(() => {
           const desc = localizedListingText(language, property.description, property.description_en);
-          return desc ? (
+          const about = desc ? sanitizePublicDescription(desc) : '';
+          return about ? (
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>{t('property.about')}</Text>
-              <Text style={styles.description}>{sanitizePublicDescription(desc)}</Text>
+              <ExpandableText key={about} text={about} style={styles.description} lineHeight={24} />
             </View>
           ) : null;
         })()}
