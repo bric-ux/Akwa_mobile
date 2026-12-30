@@ -63,6 +63,43 @@ export async function fetchUnavailablePropertyIds(
   return unavailable;
 }
 
+type StayCheck = (propertyIds: string[]) => Promise<Set<string>>;
+const STAY_CHECK_TTL_MS = 20 * 1000;
+let lastStayCheck: { key: string; at: number; check: StayCheck } | null = null;
+
+/**
+ * Lance la vérification des dates tout de suite, sur tous les logements en ligne, PENDANT que la
+ * recherche tourne : l'affichage n'attend pas une étape de plus. La fonction renvoyée donne,
+ * parmi les logements trouvés, ceux qui sont pris. Erreur si la vérification est impossible.
+ */
+export function startStayCheck(checkIn: string, checkOut: string, fresh = false): StayCheck {
+  const key = `${checkIn}|${checkOut}`;
+  if (!fresh && lastStayCheck?.key === key && Date.now() - lastStayCheck.at < STAY_CHECK_TTL_MS) {
+    return lastStayCheck.check;
+  }
+  const all = (async () => {
+    const { data, error } = await supabase
+      .from('properties')
+      .select('id')
+      .eq('is_active', true)
+      .eq('is_hidden', false);
+    if (error) throw error;
+    const ids = (data || []).map((row) => row.id as string);
+    return { known: new Set(ids), taken: await fetchUnavailablePropertyIds(ids, checkIn, checkOut) };
+  })();
+  all.catch(() => {
+    if (lastStayCheck?.key === key) lastStayCheck = null;
+  });
+  const check: StayCheck = async (propertyIds) => {
+    const { known, taken } = await all;
+    const missing = propertyIds.filter((id) => !known.has(id));
+    if (missing.length === 0) return taken;
+    return new Set([...taken, ...(await fetchUnavailablePropertyIds(missing, checkIn, checkOut))]);
+  };
+  lastStayCheck = { key, at: Date.now(), check };
+  return check;
+}
+
 /** Repli tant que la migration n'est pas en ligne : une requête par logement. */
 async function fetchUnavailablePropertyIdsFallback(
   propertyIds: string[],

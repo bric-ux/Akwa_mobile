@@ -324,6 +324,20 @@ async function resolveLocationIdsForSearchTermUncached(
     }
   }
 
+  // Ville, commune et quartier cherchés en même temps : un aller-retour de moins.
+  const communeOrNeighborhood = Promise.all([
+    supabase
+      .from('locations')
+      .select('id, name, type, parent_id, latitude, longitude')
+      .eq('type', 'commune')
+      .ilike('name', `%${term}%`),
+    supabase
+      .from('locations')
+      .select('id, name, type, parent_id, latitude, longitude')
+      .eq('type', 'neighborhood')
+      .ilike('name', `%${term}%`),
+  ]);
+
   const { data: cityData } = await supabase
     .from('locations')
     .select('id, name, latitude, longitude')
@@ -371,18 +385,7 @@ async function resolveLocationIdsForSearchTermUncached(
     return result;
   }
 
-  const [{ data: communeData }, { data: neighborhoodData }] = await Promise.all([
-    supabase
-      .from('locations')
-      .select('id, name, type, parent_id, latitude, longitude')
-      .eq('type', 'commune')
-      .ilike('name', `%${term}%`),
-    supabase
-      .from('locations')
-      .select('id, name, type, parent_id, latitude, longitude')
-      .eq('type', 'neighborhood')
-      .ilike('name', `%${term}%`),
-  ]);
+  const [{ data: communeData }, { data: neighborhoodData }] = await communeOrNeighborhood;
 
   if (communeData && communeData.length > 0) {
     const communeIds = communeData.map((c) => c.id);
