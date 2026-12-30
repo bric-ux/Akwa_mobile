@@ -19,7 +19,7 @@ export const GAME_RULES_TEXT = [
   'Mot à Mot : chaque indice ajoute 15 secondes à votre temps.',
   'Seuls les joueurs connectés gagnent des points. Les parties jouées avant de vous connecter sur le même appareil sont ajoutées à votre compte.',
   "En cas d'égalité, le joueur qui a joué le plus de jours passe devant, puis le meilleur temps total.",
-  "Le gagnant est contacté par AkwaHome en début de mois suivant. La nuit est à réserver dans les 3 mois, selon les disponibilités. Les comptes de l'équipe AkwaHome ne sont pas classés.",
+  "Le gagnant est contacté par AkwaHome en début de mois suivant. La nuit est à réserver dans les 3 mois, selon les disponibilités.",
 ];
 
 /** Nombre de jours avant la fin du mois (Abidjan = UTC). */

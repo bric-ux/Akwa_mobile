@@ -1106,20 +1106,14 @@ export const useProperties = (options?: UsePropertiesOptions) => {
         
         // Via la fonction SQL publique : la table bookings est illisible pour un visiteur (RLS),
         // une lecture directe renverrait une liste vide et tout paraîtrait disponible.
-        let unavailableIds: Set<string> | null = null;
-        try {
-          unavailableIds = await fetchUnavailablePropertyIds(
-            filteredData.map((p) => p.id),
-            normalizedCheckIn,
-            normalizedCheckOut,
-          );
-        } catch (availabilityErr) {
-          logError('❌ Erreur vérification disponibilité, on conserve toutes les propriétés:', availabilityErr);
-        }
-
-        const availableProperties = unavailableIds
-          ? filteredData.filter((property) => !unavailableIds!.has(property.id))
-          : [...filteredData];
+        // Si la vérification échoue, l'erreur remonte (écran « Réessayer ») : ne jamais afficher
+        // des logements dont les dates n'ont pas été vérifiées.
+        const unavailableIds = await fetchUnavailablePropertyIds(
+          filteredData.map((p) => p.id),
+          normalizedCheckIn,
+          normalizedCheckOut,
+        );
+        const availableProperties = filteredData.filter((property) => !unavailableIds.has(property.id));
         
         if (__DEV__) {
           console.log(`📅 Filtrage par disponibilité: ${filteredData.length} → ${availableProperties.length} propriétés disponibles`);
@@ -1301,9 +1295,9 @@ export const useProperties = (options?: UsePropertiesOptions) => {
       
     } catch (err) {
       console.error('Erreur lors du chargement des propriétés:', err);
-      setError('Erreur lors du chargement des propriétés');
+      if (searchSeq.current === seq) setError('Erreur lors du chargement des propriétés');
     } finally {
-      setLoading(false);
+      if (searchSeq.current === seq) setLoading(false);
     }
   }, [source]);
 

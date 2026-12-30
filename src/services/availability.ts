@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { addDaysStr } from '../utils/blockedNights';
 
 /**
  * Disponibilités lisibles par tous (visiteurs non connectés compris).
@@ -35,6 +36,8 @@ export async function fetchUnavailablePropertyIds(
 ): Promise<Set<string>> {
   const unavailable = new Set<string>();
   if (propertyIds.length === 0) return unavailable;
+  // Départ égal à l'arrivée : compter une nuit (sinon la fonction SQL ne renvoie rien).
+  if (checkOut <= checkIn) checkOut = addDaysStr(checkIn, 1);
 
   for (let i = 0; i < propertyIds.length; i += RPC_CHUNK) {
     const chunk = propertyIds.slice(i, i + RPC_CHUNK);
