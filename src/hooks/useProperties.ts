@@ -27,10 +27,18 @@ import { log, logError, logWarn } from '../utils/logger';
 import { getPricesForDateBatch } from '../utils/priceCalculator';
 import { resolveLocationIdsForSearchTerm } from '../lib/resolveSearchLocations';
 import { sortByPlaceMatch } from '../lib/placeMatchRank';
-import { fetchUnavailablePropertyIds } from '../services/availability';
+import { startStayCheck } from '../services/availability';
 
 const SEARCH_LIST_TTL_MS = 2 * 60 * 1000;
 const searchListCache = new Map<string, { at: number; data: Property[] }>();
+
+/** Même recherche = même clé : le tri se fait sur le téléphone, il ne doit rien recharger. */
+const searchKey = (source: string, filters?: SearchFilters): string => {
+  const useful = Object.entries(filters || {})
+    .filter(([k, v]) => k !== 'sortBy' && k !== 'rentalType' && v != null && v !== '')
+    .sort(([a], [b]) => (a < b ? -1 : 1));
+  return JSON.stringify({ source, filters: useful });
+};
 
 const AMENITY_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -315,6 +323,7 @@ export const useProperties = (options?: UsePropertiesOptions) => {
   const source: 'home' | 'search' = options?.source ?? 'search';
   const [properties, setProperties] = useState<Property[]>([]);
   const searchSeq = useRef(0);
+  const inflight = useRef<{ key: string; promise: Promise<void> } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   
@@ -480,7 +489,7 @@ export const useProperties = (options?: UsePropertiesOptions) => {
     }
   }, [amenitiesCache]);
 
-  const fetchProperties = useCallback(async (
+  const runSearch = useCallback(async (
     filters?: SearchFilters,
     options?: { forceRefresh?: boolean },
   ) => {
@@ -488,7 +497,7 @@ export const useProperties = (options?: UsePropertiesOptions) => {
     try {
       setError(null);
 
-      const cacheKey = JSON.stringify({ source, filters: filters || {} });
+      const cacheKey = searchKey(source, filters);
       const cached = searchListCache.get(cacheKey);
       const cacheFresh = Boolean(cached && Date.now() - cached.at < SEARCH_LIST_TTL_MS);
       if (cached) {
@@ -514,6 +523,21 @@ export const useProperties = (options?: UsePropertiesOptions) => {
           propertyType: filters.propertyType ?? null,
         });
       }
+
+      const normalizeDate = (date: string | Date): string => {
+        if (typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)) return date;
+        const d = new Date(date);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      };
+      // Lancée maintenant, lue juste avant l'affichage : les deux avancent en même temps.
+      const stayCheck =
+        filters?.checkIn && filters?.checkOut
+          ? startStayCheck(
+              normalizeDate(filters.checkIn),
+              normalizeDate(filters.checkOut),
+              options?.forceRefresh,
+            )
+          : null;
 
       // Récupérer les location_ids à filtrer
       let locationIds: string[] | null = null;
@@ -1080,39 +1104,13 @@ export const useProperties = (options?: UsePropertiesOptions) => {
       filteredData = propertiesWithDistance;
 
       // Filtrer par disponibilité si des dates sont spécifiées (un appel SQL pour toute la liste)
-      if (filters?.checkIn && filters?.checkOut && filteredData.length > 0) {
-        if (__DEV__) console.log(`📅 Filtrage par disponibilité: ${filters.checkIn} - ${filters.checkOut}`);
-        
-        const normalizeDate = (date: string | Date | null | undefined): string => {
-          if (!date) return '';
-          if (typeof date === 'string') {
-            if (/^\d{4}-\d{2}-\d{2}$/.test(date)) return date;
-            const dateObj = new Date(date);
-            const year = dateObj.getFullYear();
-            const month = String(dateObj.getMonth() + 1).padStart(2, '0');
-            const day = String(dateObj.getDate()).padStart(2, '0');
-            return `${year}-${month}-${day}`;
-          }
-          const year = date.getFullYear();
-          const month = String(date.getMonth() + 1).padStart(2, '0');
-          const day = String(date.getDate()).padStart(2, '0');
-          return `${year}-${month}-${day}`;
-        };
-        
-        const normalizedCheckIn = normalizeDate(filters.checkIn);
-        const normalizedCheckOut = normalizeDate(filters.checkOut);
-        
-        if (__DEV__) console.log(`📅 Dates normalisées: ${normalizedCheckIn} - ${normalizedCheckOut}`);
+      if (stayCheck && filteredData.length > 0) {
         
         // Via la fonction SQL publique : la table bookings est illisible pour un visiteur (RLS),
         // une lecture directe renverrait une liste vide et tout paraîtrait disponible.
         // Si la vérification échoue, l'erreur remonte (écran « Réessayer ») : ne jamais afficher
         // des logements dont les dates n'ont pas été vérifiées.
-        const unavailableIds = await fetchUnavailablePropertyIds(
-          filteredData.map((p) => p.id),
-          normalizedCheckIn,
-          normalizedCheckOut,
-        );
+        const unavailableIds = await stayCheck(filteredData.map((p) => p.id));
         const availableProperties = filteredData.filter((property) => !unavailableIds.has(property.id));
         
         if (__DEV__) {
@@ -1300,6 +1298,20 @@ export const useProperties = (options?: UsePropertiesOptions) => {
       if (searchSeq.current === seq) setLoading(false);
     }
   }, [source]);
+
+  /** Une recherche identique déjà en cours n'est pas relancée. */
+  const fetchProperties = useCallback(
+    (filters?: SearchFilters, options?: { forceRefresh?: boolean }): Promise<void> => {
+      const key = searchKey(source, filters);
+      if (!options?.forceRefresh && inflight.current?.key === key) return inflight.current.promise;
+      const promise = runSearch(filters, options).finally(() => {
+        if (inflight.current?.promise === promise) inflight.current = null;
+      });
+      inflight.current = { key, promise };
+      return promise;
+    },
+    [runSearch, source],
+  );
 
   const getPropertyById = useCallback(async (id: string) => {
     try {
@@ -1534,7 +1546,7 @@ export const useProperties = (options?: UsePropertiesOptions) => {
   // Rafraîchissement forcé : même pipeline que fetchProperties (filtres dates / rayon / etc.)
   const refreshProperties = useCallback(async (filters?: SearchFilters) => {
     console.log('🔄 Rafraîchissement forcé des propriétés (cache ignoré)');
-    const cacheKey = JSON.stringify({ source, filters: filters || {} });
+    const cacheKey = searchKey(source, filters);
     searchListCache.delete(cacheKey);
     await fetchProperties(filters, { forceRefresh: true });
   }, [fetchProperties, source]);
