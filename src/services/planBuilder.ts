@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { fetchUnavailablePropertyIds } from './availability';
 import { getAveragePriceForPeriod } from '../utils/priceCalculator';
 import { calculateFinalPrice } from '../hooks/usePricing';
 import { findPlanVehicles, resolveCity, type PlanVehicle } from './planVehicles';
@@ -111,12 +112,13 @@ async function stayTotal(p: Record<string, any>, checkIn: string, checkOut: stri
   return Math.round(r.finalTotal);
 }
 
+/** Même vérification que la recherche. Dates impossibles à vérifier : logement non proposé. */
 async function isAvailable(propertyId: string, checkIn: string, checkOut: string) {
-  const { data, error } = await supabase.rpc('get_unavailable_dates', { property_id_param: propertyId });
-  if (error) return false;
-  return !((data ?? []) as { start_date: string; end_date: string }[]).some(
-    (r) => checkIn < String(r.end_date).slice(0, 10) && checkOut > String(r.start_date).slice(0, 10),
-  );
+  try {
+    return !(await fetchUnavailablePropertyIds([propertyId], checkIn, checkOut)).has(propertyId);
+  } catch {
+    return false;
+  }
 }
 
 /** Toutes les photos, sans doublon ni vide (tables de photos + colonne images). */

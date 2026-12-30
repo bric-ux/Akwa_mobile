@@ -258,17 +258,32 @@ const SearchScreen: React.FC = () => {
         ? hotelSearchQuery
         : shortTermSearchQuery;
 
+  const guestsTotal = adults + children + babies;
+  // Les dates affichées peuvent venir de la mémoire du téléphone sans être dans `filters` :
+  // toujours les joindre, sinon des logements bloqués reviennent dans les résultats.
+  const withStay = useCallback(
+    (f: SearchFilters): SearchFilters => ({
+      ...f,
+      checkIn: checkIn || undefined,
+      checkOut: checkOut || undefined,
+      adults,
+      children,
+      babies,
+      guests: guestsTotal,
+    }),
+    [checkIn, checkOut, adults, children, babies, guestsTotal],
+  );
+
   useEffect(() => {
     if (!hasSubmittedSearch || rentalType !== 'short_term') return;
     if (shortTermSearchQuery) {
-      fetchProperties({ ...filters, city: shortTermSearchQuery });
+      fetchProperties(withStay({ ...filters, city: shortTermSearchQuery }));
     } else {
-      fetchProperties(filters);
+      fetchProperties(withStay(filters));
     }
-  }, [hasSubmittedSearch, shortTermSearchQuery, filters, rentalType]);
+  }, [hasSubmittedSearch, shortTermSearchQuery, filters, rentalType, withStay]);
 
   // Reporting : recherche et filtres utilisés (anonyme), une fois les résultats affichés.
-  const guestsTotal = adults + children + babies;
   useSearchLogOnResults('residences', properties, loading, hasSubmittedSearch && rentalType === 'short_term', () => ({
     destination: shortTermSearchQuery || filters.city,
     checkIn,
@@ -299,12 +314,12 @@ const SearchScreen: React.FC = () => {
       if (v > lastHandledCatalogVersionRef.current) {
         lastHandledCatalogVersionRef.current = v;
         if (shortTermSearchQuery) {
-          refreshProperties({ ...filters, city: shortTermSearchQuery });
+          refreshProperties(withStay({ ...filters, city: shortTermSearchQuery }));
         } else {
-          refreshProperties(filters);
+          refreshProperties(withStay(filters));
         }
       }
-    }, [hasSubmittedSearch, rentalType, shortTermSearchQuery, filters, refreshProperties])
+    }, [hasSubmittedSearch, rentalType, shortTermSearchQuery, filters, refreshProperties, withStay])
   );
 
   const onRefresh = useCallback(async () => {
@@ -312,14 +327,14 @@ const SearchScreen: React.FC = () => {
     setRefreshing(true);
     try {
       if (shortTermSearchQuery) {
-        await refreshProperties({ ...filters, city: shortTermSearchQuery });
+        await refreshProperties(withStay({ ...filters, city: shortTermSearchQuery }));
       } else {
-        await refreshProperties(filters);
+        await refreshProperties(withStay(filters));
       }
     } finally {
       setRefreshing(false);
     }
-  }, [hasSubmittedSearch, rentalType, shortTermSearchQuery, filters, refreshProperties]);
+  }, [hasSubmittedSearch, rentalType, shortTermSearchQuery, filters, refreshProperties, withStay]);
 
   useEffect(() => {
     if (!hasSubmittedSearch || rentalType !== 'monthly') return;
@@ -404,12 +419,12 @@ const SearchScreen: React.FC = () => {
             guests: adults + children + babies,
           });
         } else {
-          await fetchProperties({
+          await fetchProperties(withStay({
             ...filters,
             city: '',
             centerLat: undefined,
             centerLng: undefined,
-          });
+          }));
         }
       } finally {
         setIsSearching(false);
@@ -1086,7 +1101,7 @@ const SearchScreen: React.FC = () => {
           <Text style={styles.errorText}>{t('common.error')}: {error}</Text>
           <TouchableOpacity
             style={styles.retryButton}
-            onPress={() => fetchProperties({ ...filters, city: shortTermSearchQuery })}
+            onPress={() => fetchProperties(withStay({ ...filters, city: shortTermSearchQuery }))}
           >
             <Text style={styles.retryButtonText}>{t('common.retry')}</Text>
           </TouchableOpacity>
@@ -1226,7 +1241,7 @@ const SearchScreen: React.FC = () => {
             onPress={() => {
               setFilters({});
               setShortTermSearchQuery('');
-              fetchProperties({});
+              fetchProperties(withStay({}));
             }}
           >
             <Text style={styles.clearFiltersButtonText}>{t('search.clearFilters')}</Text>
