@@ -399,7 +399,7 @@ const PropertyDetailsScreen: React.FC = () => {
   const renderDetailBackButton = () => (
     <TouchableOpacity
       style={[styles.backButton, { top: insets.top + 4 }]}
-      onPress={() => navigation.goBack()}
+      onPress={() => (navigation.canGoBack() ? navigation.goBack() : (navigation as any).navigate('Home'))}
       activeOpacity={0.8}
       accessibilityLabel={t('common.back')}
     >

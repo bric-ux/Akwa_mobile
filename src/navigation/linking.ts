@@ -79,6 +79,8 @@ function toCanonicalProfilePath(path: string): string {
 export const appLinking: LinkingOptions<RootStackParamList> = {
   prefixes: APP_LINK_PREFIXES,
   config: {
+    // Accueil placé sous l'écran ouvert par un lien : la flèche de retour a toujours où aller.
+    initialRouteName: 'Home',
     screens: {
       Home: '',
       Search: 'search',

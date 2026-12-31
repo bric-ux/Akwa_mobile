@@ -215,6 +215,10 @@ const PropertyManagementScreen: React.FC = () => {
     navigation.navigate('PropertyReviews', { propertyId } as never);
   };
 
+  const handleViewAsTraveler = () => {
+    (navigation as any).navigate('PropertyDetails', { propertyId });
+  };
+
   const handleShareProperty = useCallback(() => {
     if (!property) return;
     shareListingLink({
@@ -349,6 +353,17 @@ const PropertyManagementScreen: React.FC = () => {
           >
             <Ionicons name="star-outline" size={24} color="#fbbf24" />
             <Text style={styles.actionButtonText}>Avis</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.travelerViewSection}>
+          <TouchableOpacity
+            style={styles.travelerViewButton}
+            onPress={handleViewAsTraveler}
+            accessibilityRole="button"
+          >
+            <Ionicons name="eye-outline" size={20} color="#2E7D32" />
+            <Text style={styles.travelerViewText}>Voir mon logement en tant que voyageur</Text>
           </TouchableOpacity>
         </View>
 
@@ -508,6 +523,29 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     textAlign: 'center',
     marginTop: 4,
+  },
+  travelerViewSection: {
+    paddingHorizontal: 20,
+    paddingVertical: 15,
+    backgroundColor: '#fff',
+  },
+  travelerViewButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    minHeight: 48,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#2E7D32',
+    backgroundColor: '#fff',
+  },
+  travelerViewText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#2E7D32',
+    flexShrink: 1,
   },
   deleteSection: {
     paddingHorizontal: 20,
