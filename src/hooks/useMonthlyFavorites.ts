@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../services/supabase';
 import { useAuth } from '../services/AuthContext';
+import { createSharedIdLoader } from '../lib/sharedIdLoader';
 import type { MonthlyRentalListing } from '../types';
 
 let globalMonthlyFavoritesCache: Set<string> = new Set();
@@ -9,6 +10,19 @@ let globalMonthlyCacheListeners: Set<() => void> = new Set();
 const notifyMonthlyCacheListeners = () => {
   globalMonthlyCacheListeners.forEach((listener) => listener());
 };
+
+/** Une seule lecture des favoris pour toutes les cartes affichées. */
+const favoritesLoader = createSharedIdLoader(
+  async (userId) => {
+    const { data, error } = await supabase.from('monthly_rental_listing_favorites').select('listing_id').eq('user_id', userId);
+    if (error) throw error;
+    return (data ?? []).map((item) => item.listing_id as string);
+  },
+  (ids) => {
+    globalMonthlyFavoritesCache = ids;
+    notifyMonthlyCacheListeners();
+  },
+);
 
 /** Favoris locations bail longue durée (`monthly_rental_listing_favorites`). */
 export const useMonthlyFavorites = () => {
@@ -21,6 +35,7 @@ export const useMonthlyFavorites = () => {
     if (user) {
       void loadMonthlyFavoritesCache();
     } else {
+      favoritesLoader.invalidate();
       globalMonthlyFavoritesCache.clear();
       notifyMonthlyCacheListeners();
     }
@@ -34,17 +49,12 @@ export const useMonthlyFavorites = () => {
     };
   }, []);
 
-  const loadMonthlyFavoritesCache = async () => {
+  const loadMonthlyFavoritesCache = async (force = false) => {
     if (!user) return;
     try {
-      const { data } = await supabase
-        .from('monthly_rental_listing_favorites')
-        .select('listing_id')
-        .eq('user_id', user.id);
-      globalMonthlyFavoritesCache = new Set(data?.map((item) => item.listing_id) || []);
-      notifyMonthlyCacheListeners();
+      await favoritesLoader.load(user.id, force);
     } catch (e) {
-      console.error('Erreur cache favoris bail longue durée:', e);
+      console.error('Erreur lors du chargement des favoris:', e);
     }
   };
 
@@ -68,6 +78,7 @@ export const useMonthlyFavorites = () => {
           .delete()
           .eq('id', existing.id);
         if (err) throw err;
+        favoritesLoader.invalidate();
         globalMonthlyFavoritesCache.delete(listingId);
         notifyMonthlyCacheListeners();
         return false;
@@ -78,6 +89,7 @@ export const useMonthlyFavorites = () => {
         listing_id: listingId,
       });
       if (err) throw err;
+      favoritesLoader.invalidate();
       globalMonthlyFavoritesCache.add(listingId);
       notifyMonthlyCacheListeners();
       return true;
@@ -140,6 +152,7 @@ export const useMonthlyFavorites = () => {
         .eq('user_id', user.id)
         .eq('listing_id', listingId);
       if (err) throw err;
+      favoritesLoader.invalidate();
       globalMonthlyFavoritesCache.delete(listingId);
       notifyMonthlyCacheListeners();
     } catch (err: any) {
@@ -160,7 +173,7 @@ export const useMonthlyFavorites = () => {
     getFavorites,
     isFavoriteSync,
     removeFavorite,
-    refreshCache: loadMonthlyFavoritesCache,
+    refreshCache: () => loadMonthlyFavoritesCache(true),
     cacheVersion,
   };
 };

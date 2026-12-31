@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../services/supabase';
 import { useAuth } from '../services/AuthContext';
+import { createSharedIdLoader } from '../lib/sharedIdLoader';
 import type { HotelEstablishmentPublic } from './useApprovedHotelEstablishments';
 
 let globalHotelFavoritesCache: Set<string> = new Set();
@@ -9,6 +10,19 @@ let globalHotelCacheListeners: Set<() => void> = new Set();
 const notifyHotelCacheListeners = () => {
   globalHotelCacheListeners.forEach((listener) => listener());
 };
+
+/** Une seule lecture des favoris pour toutes les cartes affichées. */
+const favoritesLoader = createSharedIdLoader(
+  async (userId) => {
+    const { data, error } = await supabase.from('saved_hotel_establishments').select('hotel_establishment_id').eq('user_id', userId);
+    if (error) throw error;
+    return (data ?? []).map((item) => item.hotel_establishment_id as string);
+  },
+  (ids) => {
+    globalHotelFavoritesCache = ids;
+    notifyHotelCacheListeners();
+  },
+);
 
 /** Favoris établissements hôteliers (`saved_hotel_establishments`). */
 export const useHotelFavorites = () => {
@@ -21,6 +35,7 @@ export const useHotelFavorites = () => {
     if (user) {
       void loadHotelFavoritesCache();
     } else {
+      favoritesLoader.invalidate();
       globalHotelFavoritesCache.clear();
       notifyHotelCacheListeners();
     }
@@ -34,19 +49,12 @@ export const useHotelFavorites = () => {
     };
   }, []);
 
-  const loadHotelFavoritesCache = async () => {
+  const loadHotelFavoritesCache = async (force = false) => {
     if (!user) return;
     try {
-      const { data } = await supabase
-        .from('saved_hotel_establishments')
-        .select('hotel_establishment_id')
-        .eq('user_id', user.id);
-      globalHotelFavoritesCache = new Set(
-        data?.map((item) => item.hotel_establishment_id) || [],
-      );
-      notifyHotelCacheListeners();
+      await favoritesLoader.load(user.id, force);
     } catch (e) {
-      console.error('Erreur cache favoris hôtels:', e);
+      console.error('Erreur lors du chargement des favoris:', e);
     }
   };
 
@@ -70,6 +78,7 @@ export const useHotelFavorites = () => {
           .delete()
           .eq('id', existing.id);
         if (err) throw err;
+        favoritesLoader.invalidate();
         globalHotelFavoritesCache.delete(establishmentId);
         notifyHotelCacheListeners();
         return false;
@@ -80,6 +89,7 @@ export const useHotelFavorites = () => {
         hotel_establishment_id: establishmentId,
       });
       if (err) throw err;
+      favoritesLoader.invalidate();
       globalHotelFavoritesCache.add(establishmentId);
       notifyHotelCacheListeners();
       return true;
@@ -146,6 +156,7 @@ export const useHotelFavorites = () => {
         .eq('user_id', user.id)
         .eq('hotel_establishment_id', establishmentId);
       if (err) throw err;
+      favoritesLoader.invalidate();
       globalHotelFavoritesCache.delete(establishmentId);
       notifyHotelCacheListeners();
     } catch (err: any) {
@@ -166,7 +177,7 @@ export const useHotelFavorites = () => {
     getFavorites,
     isFavoriteSync,
     removeFavorite,
-    refreshCache: loadHotelFavoritesCache,
+    refreshCache: () => loadHotelFavoritesCache(true),
     cacheVersion,
   };
 };
