@@ -858,6 +858,16 @@ const SearchScreen: React.FC = () => {
     await handleSearch(query, { forceFetch: true });
   };
 
+  // Arrivée depuis un bouton « Voir les logements à … » : résultats affichés sans repasser par le formulaire.
+  const autoSearchDone = useRef(false);
+  useEffect(() => {
+    const destination = route.params?.destination;
+    if (!route.params?.autoSearch || !destination || rentalType !== 'short_term' || autoSearchDone.current) return;
+    autoSearchDone.current = true;
+    void handleSearchButtonPress(destination);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route.params, rentalType]);
+
   const handleDateGuestsChange = (dates: { checkIn?: string; checkOut?: string }, guests: { adults: number; children: number; babies: number }) => {
     console.log('📅 SearchScreen - handleDateGuestsChange appelé:', { dates, guests });
     

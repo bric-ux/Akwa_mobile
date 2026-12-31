@@ -260,6 +260,8 @@ export type RootStackParamList = {
   Search: {
     destination?: string;
     initialRentalType?: 'short_term' | 'monthly' | 'hotel' | 'all';
+    /** Affiche directement les logements de la destination (avec initialRentalType : 'short_term'). */
+    autoSearch?: boolean;
     /** @deprecated utiliser initialRentalType */
     rentalType?: 'short_term' | 'monthly' | 'hotel';
   };

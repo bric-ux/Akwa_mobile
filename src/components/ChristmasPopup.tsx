@@ -11,7 +11,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { closeSeasonalPopup, useSeasonalCampaign } from '../services/seasonalPopup';
+import { closeSeasonalPopup, isNewYearCampaign, useSeasonalCampaign } from '../services/seasonalPopup';
 
 /**
  * Fenêtre de Noël, ouverte au tap sur la notification (type « seasonal », edge function seasonal-push).
@@ -34,7 +34,8 @@ const to = (v: Animated.Value, toValue: number, duration: number, easing = Easin
   Animated.timing(v, { toValue, duration, easing, ...ND });
 
 const ChristmasPopup: React.FC = () => {
-  const campaign = useSeasonalCampaign();
+  const current = useSeasonalCampaign();
+  const campaign = isNewYearCampaign(current) ? null : current;
   const [visible, setVisible] = useState(false);
   const { width: sw, height: sh } = useWindowDimensions();
   const W = Math.min(sw - 44, 380);

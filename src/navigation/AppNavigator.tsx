@@ -43,6 +43,7 @@ import SettingsScreen from '../screens/SettingsScreen';
 import HelpAssistantScreen from '../screens/HelpAssistantScreen';
 import ReviewPrompt from '../components/ReviewPrompt';
 import ChristmasPopup from '../components/ChristmasPopup';
+import NewYearPopup from '../components/NewYearPopup';
 import { useSeasonalCampaign } from '../services/seasonalPopup';
 import ZipGameScreen from '../screens/ZipGameScreen';
 import ZipLeaderboardScreen from '../screens/ZipLeaderboardScreen';
@@ -1668,10 +1669,11 @@ const AppNavigator = () => {
       </SaveSheetProvider>
       <StripeReturnHandler navigationRef={navigationRef} />
       <WaveReturnHandler />
-      {updateRequired ? null : <FeatureAnnouncementModal navigationRef={navigationRef} />}
+      {updateRequired || seasonalCampaign ? null : <FeatureAnnouncementModal navigationRef={navigationRef} />}
       <PhoneRequiredPrompt suppressed={updateRequired} />
       <ReviewPrompt navigationRef={navigationRef} suppressed={updateRequired || !!seasonalCampaign} />
       {updateRequired ? null : <ChristmasPopup />}
+      {updateRequired ? null : <NewYearPopup navigationRef={navigationRef} />}
       </AuthSessionFade>
       </AdminNotificationsProvider>
       </ToastProvider>
