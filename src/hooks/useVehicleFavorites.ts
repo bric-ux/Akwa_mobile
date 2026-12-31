@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../services/supabase';
 import { useAuth } from '../services/AuthContext';
+import { createSharedIdLoader } from '../lib/sharedIdLoader';
 import { Vehicle } from '../types';
 
 export interface SavedVehicle {
@@ -19,6 +20,19 @@ const notifyVehicleCacheListeners = () => {
   globalVehicleCacheListeners.forEach(listener => listener());
 };
 
+/** Une seule lecture des favoris pour toutes les cartes affichées. */
+const favoritesLoader = createSharedIdLoader(
+  async (userId) => {
+    const { data, error } = await supabase.from('saved_vehicles').select('vehicle_id').eq('user_id', userId);
+    if (error) throw error;
+    return (data ?? []).map((item) => item.vehicle_id as string);
+  },
+  (ids) => {
+    globalVehicleFavoritesCache = ids;
+    notifyVehicleCacheListeners();
+  },
+);
+
 export const useVehicleFavorites = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,6 +44,7 @@ export const useVehicleFavorites = () => {
     if (user) {
       loadVehicleFavoritesCache();
     } else {
+      favoritesLoader.invalidate();
       globalVehicleFavoritesCache.clear();
       notifyVehicleCacheListeners();
     }
@@ -48,19 +63,12 @@ export const useVehicleFavorites = () => {
     };
   }, []);
 
-  const loadVehicleFavoritesCache = async () => {
+  const loadVehicleFavoritesCache = async (force = false) => {
     if (!user) return;
-
     try {
-      const { data } = await supabase
-        .from('saved_vehicles')
-        .select('vehicle_id')
-        .eq('user_id', user.id);
-
-      globalVehicleFavoritesCache = new Set(data?.map(item => item.vehicle_id) || []);
-      notifyVehicleCacheListeners();
-    } catch (error) {
-      console.error('Erreur lors du chargement du cache des favoris véhicules:', error);
+      await favoritesLoader.load(user.id, force);
+    } catch (e) {
+      console.error('Erreur lors du chargement des favoris:', e);
     }
   };
 
@@ -91,6 +99,7 @@ export const useVehicleFavorites = () => {
         if (error) throw error;
         
         // Mettre à jour le cache global
+        favoritesLoader.invalidate();
         globalVehicleFavoritesCache.delete(vehicleId);
         notifyVehicleCacheListeners();
         
@@ -104,6 +113,7 @@ export const useVehicleFavorites = () => {
         if (error) throw error;
         
         // Mettre à jour le cache global
+        favoritesLoader.invalidate();
         globalVehicleFavoritesCache.add(vehicleId);
         notifyVehicleCacheListeners();
         
@@ -215,6 +225,7 @@ export const useVehicleFavorites = () => {
       
       // Mettre à jour le cache si nécessaire
       if (isFav) {
+        favoritesLoader.invalidate();
         globalVehicleFavoritesCache.add(vehicleId);
         notifyVehicleCacheListeners();
       }
@@ -244,6 +255,7 @@ export const useVehicleFavorites = () => {
       if (error) throw error;
       
       // Mettre à jour le cache global
+      favoritesLoader.invalidate();
       globalVehicleFavoritesCache.delete(vehicleId);
       notifyVehicleCacheListeners();
     } catch (err: any) {
@@ -268,7 +280,7 @@ export const useVehicleFavorites = () => {
     isFavorite,
     isFavoriteSync,
     removeFavorite,
-    refreshCache: loadVehicleFavoritesCache,
+    refreshCache: () => loadVehicleFavoritesCache(true),
     cacheVersion // Exposer cacheVersion pour que les composants puissent réagir aux changements
   };
 };

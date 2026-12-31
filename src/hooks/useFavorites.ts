@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { supabase } from '../services/supabase';
 import { useAuth } from '../services/AuthContext';
+import { createSharedIdLoader } from '../lib/sharedIdLoader';
 import { Property } from '../types';
 
 export interface SavedProperty {
@@ -19,6 +20,19 @@ const notifyCacheListeners = () => {
   globalCacheListeners.forEach(listener => listener());
 };
 
+/** Une seule lecture des favoris pour toutes les cartes affichées. */
+const favoritesLoader = createSharedIdLoader(
+  async (userId) => {
+    const { data, error } = await supabase.from('saved_properties').select('property_id').eq('user_id', userId);
+    if (error) throw error;
+    return (data ?? []).map((item) => item.property_id as string);
+  },
+  (ids) => {
+    globalFavoritesCache = ids;
+    notifyCacheListeners();
+  },
+);
+
 export const useFavorites = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,6 +44,7 @@ export const useFavorites = () => {
     if (user) {
       loadFavoritesCache();
     } else {
+      favoritesLoader.invalidate();
       globalFavoritesCache.clear();
       notifyCacheListeners();
     }
@@ -48,19 +63,12 @@ export const useFavorites = () => {
     };
   }, []);
 
-  const loadFavoritesCache = async () => {
+  const loadFavoritesCache = async (force = false) => {
     if (!user) return;
-
     try {
-      const { data } = await supabase
-        .from('saved_properties')
-        .select('property_id')
-        .eq('user_id', user.id);
-
-      globalFavoritesCache = new Set(data?.map(item => item.property_id) || []);
-      notifyCacheListeners();
-    } catch (error) {
-      console.error('Erreur lors du chargement du cache des favoris:', error);
+      await favoritesLoader.load(user.id, force);
+    } catch (e) {
+      console.error('Erreur lors du chargement des favoris:', e);
     }
   };
 
@@ -91,6 +99,7 @@ export const useFavorites = () => {
         if (error) throw error;
         
         // Mettre à jour le cache global
+        favoritesLoader.invalidate();
         globalFavoritesCache.delete(propertyId);
         notifyCacheListeners();
         
@@ -104,6 +113,7 @@ export const useFavorites = () => {
         if (error) throw error;
         
         // Mettre à jour le cache global
+        favoritesLoader.invalidate();
         globalFavoritesCache.add(propertyId);
         notifyCacheListeners();
         
@@ -247,6 +257,9 @@ export const useFavorites = () => {
         .eq('property_id', propertyId);
 
       if (error) throw error;
+      favoritesLoader.invalidate();
+      globalFavoritesCache.delete(propertyId);
+      notifyCacheListeners();
     } catch (err: any) {
       console.error('Error removing favorite:', err);
       setError(err.message || 'Impossible de retirer des favoris');
@@ -272,6 +285,6 @@ export const useFavorites = () => {
     isFavorite,
     isFavoriteSync,
     removeFavorite,
-    refreshCache: loadFavoritesCache
+    refreshCache: () => loadFavoritesCache(true)
   };
 };
