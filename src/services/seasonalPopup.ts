@@ -17,6 +17,9 @@ export function closeSeasonalPopup() {
   listeners.forEach((l) => l(null));
 }
 
+/** Nouvel An : surprise NewYearPopup ; les autres campagnes gardent la fenêtre de Noël. */
+export const isNewYearCampaign = (campaign: string | null) => !!campaign && campaign.startsWith('nouvel-an');
+
 /** Campagne à afficher (null : aucune). */
 export function useSeasonalCampaign(): string | null {
   const [campaign, setCampaign] = useState<string | null>(pending);

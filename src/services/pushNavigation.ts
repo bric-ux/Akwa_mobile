@@ -47,7 +47,8 @@ export function navigateFromPushData(
   }
 
   // Message de fête (edge function seasonal-push) : la fenêtre animée s'ouvre par-dessus l'écran en cours.
-  if (type === 'seasonal' && data.campaign) {
+  // Nouvel An : type à part, pour que les versions sans la surprise n'ouvrent pas la fenêtre de Noël.
+  if ((type === 'seasonal' || type === 'new_year') && data.campaign) {
     showSeasonalPopup(data.campaign);
     return true;
   }
