@@ -4,6 +4,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { WebView } from 'react-native-webview';
 import { AKWA_LEAFLET_BASEMAP_JS, AKWA_MAP_BASE_CSS } from '../lib/mapBasemap';
 
+/**
+ * Texte inséré dans le script de la carte : une apostrophe (« M'pouto ») arrêtait tout le script,
+ * et la carte restait vide.
+ */
+const toInlineScriptString = (value: string): string =>
+  JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+
 interface PropertyMapProps {
   latitude?: number;
   longitude?: number;
@@ -31,17 +41,6 @@ const PropertyMap: React.FC<PropertyMapProps> = ({
   const hasPoint = Number.isFinite(Number(latitude)) && Number.isFinite(Number(longitude));
   const mapLatitude = hasPoint ? Number(latitude) : defaultLatitude;
   const mapLongitude = hasPoint ? Number(longitude) : defaultLongitude;
-  
-  console.log('🗺️ Coordonnées de la carte:', { 
-    latitude, 
-    longitude, 
-    mapLatitude, 
-    mapLongitude,
-    locationName,
-    cityName,
-    neighborhoodName,
-    usingDefault: !latitude || !longitude
-  });
   
   const getFullAddress = () => {
     if (locationName?.trim()) return locationName.trim();
@@ -88,7 +87,7 @@ const PropertyMap: React.FC<PropertyMapProps> = ({
           })
         }).addTo(map);
         
-        marker.bindPopup('${getFullAddress()}');
+        marker.bindPopup(document.createTextNode(${toInlineScriptString(getFullAddress())}));
       </script>
     </body>
     </html>

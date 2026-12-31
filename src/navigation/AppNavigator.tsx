@@ -648,6 +648,17 @@ const HotelOwnerTabNavigator = () => {
   );
 };
 
+/** Écrans que l'on peut ouvrir depuis un lien (voir linking.ts). */
+const LINKED_SCREENS = new Set<string>([
+  'PropertyDetails',
+  'VehicleDetails',
+  'HostProfile',
+  'PlanShare',
+  'GroupPayment',
+  'HostBookings',
+  'HostVehicleBookings',
+]);
+
 // Main Stack Navigator
 const AppNavigator = () => {
   const navigationRef = useNavigationContainerRef<RootStackParamList>();
@@ -661,6 +672,19 @@ const AppNavigator = () => {
       hasCheckedMode.current = false;
     }
   }, [user]);
+
+  /** Ouvre l'espace préféré ; un écran ouvert par un lien reste affiché, l'espace est placé dessous. */
+  const enterSpace = (space: keyof RootStackParamList) => {
+    const root = navigationRef.getRootState();
+    const top = root?.routes[root.index ?? root.routes.length - 1];
+    const keepTop = !!top && LINKED_SCREENS.has(top.name);
+    navigationRef.dispatch(
+      CommonActions.reset({
+        index: keepTop ? 1 : 0,
+        routes: keepTop ? [{ name: space }, top] : [{ name: space }],
+      } as Parameters<typeof CommonActions.reset>[0])
+    );
+  };
 
   React.useEffect(() => {
     const checkAndNavigate = async () => {
@@ -707,12 +731,7 @@ const AppNavigator = () => {
                     profile?.is_host || (properties && properties.length > 0) || (await fetchHasCohostAccess());
 
                   if (isHost) {
-                    navigationRef.dispatch(
-                      CommonActions.reset({
-                        index: 0,
-                        routes: [{ name: 'HostSpace' }],
-                      })
-                    );
+                    enterSpace('HostSpace');
                   } else {
                     // L'utilisateur n'est pas hôte, réinitialiser le mode préféré
                     await AsyncStorage.setItem('preferredMode', 'traveler');
@@ -726,12 +745,7 @@ const AppNavigator = () => {
                     .limit(1);
 
                   if (vehicles && vehicles.length > 0) {
-                    navigationRef.dispatch(
-                      CommonActions.reset({
-                        index: 0,
-                        routes: [{ name: 'VehicleOwnerSpace' }],
-                      })
-                    );
+                    enterSpace('VehicleOwnerSpace');
                   } else {
                     // L'utilisateur n'a pas de véhicules, réinitialiser le mode préféré
                     await AsyncStorage.setItem('preferredMode', 'traveler');
@@ -743,12 +757,7 @@ const AppNavigator = () => {
                     .eq('owner_id', user.id)
                     .limit(1);
                   if (listings && listings.length > 0) {
-                    navigationRef.dispatch(
-                      CommonActions.reset({
-                        index: 0,
-                        routes: [{ name: 'MonthlyRentalOwnerSpace' }],
-                      })
-                    );
+                    enterSpace('MonthlyRentalOwnerSpace');
                   } else {
                     await AsyncStorage.setItem('preferredMode', 'traveler');
                   }
@@ -759,12 +768,7 @@ const AppNavigator = () => {
                     .eq('host_id', user.id)
                     .limit(1);
                   if (hotels && hotels.length > 0) {
-                    navigationRef.dispatch(
-                      CommonActions.reset({
-                        index: 0,
-                        routes: [{ name: 'HotelOwnerSpace' }],
-                      })
-                    );
+                    enterSpace('HotelOwnerSpace');
                   } else {
                     await AsyncStorage.setItem('preferredMode', 'traveler');
                   }
